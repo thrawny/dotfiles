@@ -75,6 +75,8 @@ class PortForwardManager:
         self.pf: PortForward = pf
         self.running: bool = True
         self.current_wait: float = self.INITIAL_RETRY_WAIT
+        self.lock: threading.Lock = threading.Lock()
+        self.process: subprocess.Popen[str] | None = None
 
     def log(self, message: str) -> None:
         """Log message with timestamp and port-forward name."""
@@ -99,10 +101,20 @@ class PortForwardManager:
         ]
 
         try:
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=None)
-            return result.returncode, result.stdout, result.stderr
+            with self.lock:
+                if not self.running:
+                    return 0, "", ""
+                process = subprocess.Popen(
+                    cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+                )
+                self.process = process
+            stdout, stderr = process.communicate()
+            return process.returncode, stdout, stderr
         except Exception as e:
             return 1, "", str(e)
+        finally:
+            with self.lock:
+                self.process = None
 
     def start(self) -> None:
         """Start managing the port-forward with continuous reconnection."""
@@ -153,8 +165,11 @@ class PortForwardManager:
             )
 
     def stop(self) -> None:
-        """Stop the port-forward."""
-        self.running = False
+        """Stop the port-forward, including a kubectl that is still running."""
+        with self.lock:
+            self.running = False
+            if self.process is not None:
+                self.process.terminate()
 
 
 def load_config() -> list[PortForward]:
