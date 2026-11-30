@@ -331,7 +331,10 @@ def hand_off(args: argparse.Namespace) -> int:
 
     The worker's /handoff command writes the handoff file, then clears the
     session and runs /takeoff on it. The brief on stdin goes to the new session
-    once takeoff's turn has ended.
+    once takeoff's turn has ended. A takeoff turn still running at
+    HANDOFF_TAKEOFF_WAIT counts as handed off: the new session reads the handoff
+    and starts the work, which can take longer than any wait. The marker stays
+    then, so the watch absorbs that turn's end.
     """
     goal = " ".join(args.goal).strip()
     if HANDOFF_STAY in goal.split():
@@ -352,6 +355,7 @@ def hand_off(args: argparse.Namespace) -> int:
             raise MotoError(f"{name} is {status}; wait for it to finish its turn")
         old = task.get("session")
         task["handoff"] = {"at": time.time(), "old": old}
+    running = False
     try:
         backend.prompt(task["agent"], task["pane_id"], f"/handoff {goal}".strip())
         new = wait_for(
@@ -362,20 +366,28 @@ def hand_off(args: argparse.Namespace) -> int:
         )
         with tasks_for_update():
             record("handoff", name, old=old, new=new, goal=goal)
-        wait_for(
-            lambda: took_off(name),
-            HANDOFF_TAKEOFF_WAIT,
-            f"{name}'s takeoff turn did not end within {age(HANDOFF_TAKEOFF_WAIT)}",
-        )
+        try:
+            wait_for(
+                lambda: took_off(name),
+                HANDOFF_TAKEOFF_WAIT,
+                f"{name}'s takeoff turn did not end within {age(HANDOFF_TAKEOFF_WAIT)}",
+            )
+        except MotoError:
+            if not takeoff_running(name):
+                raise
+            running = True
     except BaseException:
         with tasks_for_update() as tasks:
             if name in tasks:
                 tasks[name].pop("handoff", None)
         raise
-    with tasks_for_update() as tasks:
-        if name in tasks:
-            settled(tasks[name], live_agents().get(task["pane_id"]))
-    print(f"Handed {name} off to session {new}.")
+    if running:
+        print(f"Handed {name} off to session {new}; its takeoff turn is still running.")
+    else:
+        with tasks_for_update() as tasks:
+            if name in tasks:
+                settled(tasks[name], live_agents().get(task["pane_id"]))
+        print(f"Handed {name} off to session {new}.")
     if brief:
         print(f"Sent to {tell_task(name, brief, sender)}.")
     return 0
@@ -405,6 +417,18 @@ def took_off(name: str) -> bool:
         return False
     turn, _ = last_turn(task, agent)
     return turn is not None
+
+
+def takeoff_running(name: str) -> bool:
+    """Whether the worker's new session is in a turn, so takeoff has begun.
+
+    An idle pane after the new session started means takeoff never began.
+    """
+    task = read_tasks().get(name)
+    if task is None:
+        return False
+    agent = live_agents().get(task["pane_id"])
+    return bool(agent and agent.get("agent_status") in BUSY)
 
 
 def settled(task: dict[str, Any], agent: dict[str, Any] | None) -> None:

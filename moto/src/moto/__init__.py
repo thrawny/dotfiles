@@ -80,7 +80,8 @@ moto log prints those lines.
 moto handoff moves a worker to a fresh session in the same pane. It checks that
 the worker is idle, submits /handoff to its pane as typed, with no [driver] tag,
 so the handoff mod runs it, then waits for the session start hook to record the
-new session and for the takeoff turn to end. It logs a handoff event with both
+new session and for the takeoff turn to end, or to still run after 15 minutes,
+which counts as handed off. It logs a handoff event with both
 session ids and the goal, and then sends the brief from stdin, tagged as moto
 tell tags it. While a handoff runs, a marker on the task makes the watch absorb
 the handoff turn and the takeoff turn, since neither needs the driver.

@@ -3141,6 +3141,47 @@ def test_handoff_waits_for_the_new_session_and_takeoff_then_briefs_it(
     assert (logged["old"], logged["new"], logged["goal"]) == ("s1", "s2", "ship it")
 
 
+def test_handoff_succeeds_when_takeoff_is_still_running_at_the_deadline(
+    moto: ModuleType,
+):
+    with moto.tasks_for_update() as tasks:
+        tasks["abc-1"] = task(session="s1")
+
+    status = ["idle"]
+
+    def herdr(*args: str) -> dict[str, Any]:
+        if args[2:] == ("abc-1", "/handoff ship it"):
+            assert attach_hook(moto, "w1:p1", "s2") == 0
+            status[0] = "working"  # takeoff's turn runs in the new session
+        return {}
+
+    # The new session is mid-turn: takeoff began, so the handoff worked, and the
+    # marker stays so the watch absorbs the turn's end.
+    with (
+        patch.object(moto, "live_agents", side_effect=lambda: live(status[0], 5)),
+        patch.object(moto, "herdr", side_effect=herdr),
+        patch.object(moto, "HANDOFF_TAKEOFF_WAIT", 0),
+        patch.object(moto.time, "sleep"),
+    ):
+        assert handoff(moto) == 0
+    saved = moto.read_tasks()["abc-1"]
+    assert saved["session"] == "s2"
+    assert saved["handoff"]["new"] == "s2"
+    # An idle pane with no reply means takeoff never began, which still fails.
+    with moto.tasks_for_update() as tasks:
+        tasks["abc-1"] = task(session="s1")
+    status[0] = "idle"
+    with (
+        patch.object(moto, "live_agents", return_value=live("idle", 6)),
+        patch.object(moto, "herdr", side_effect=herdr),
+        patch.object(moto, "HANDOFF_TAKEOFF_WAIT", 0),
+        patch.object(moto.time, "sleep"),
+        pytest.raises(moto.MotoError, match="takeoff turn did not end"),
+    ):
+        handoff(moto)
+    assert "handoff" not in moto.read_tasks()["abc-1"]
+
+
 def test_handoff_refuses_a_busy_worker_and_times_out_without_a_new_session(
     moto: ModuleType,
 ):
