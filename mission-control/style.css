@@ -844,3 +844,49 @@ body.review-mode {
 	background: var(--mod-bg);
 	border-color: var(--accent);
 }
+
+/* The key list that ? opens on the review page. */
+.review-page > .key-help {
+	width: max-content;
+	max-width: calc(100vw - 2rem);
+	margin: auto;
+	outline: none;
+	padding: 1rem 1.25rem;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--bg);
+	color: var(--fg);
+	font-size: 0.85rem;
+}
+.key-help::backdrop {
+	background: color-mix(in srgb, var(--bg) 40%, transparent);
+}
+.key-help h2 {
+	margin: 0 0 0.75rem;
+	font-size: 0.95rem;
+}
+.key-help dl {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 0.4rem 1rem;
+	margin: 0;
+}
+.key-help dt {
+	display: flex;
+	gap: 0.25rem;
+	justify-content: flex-end;
+}
+.key-help dd {
+	margin: 0;
+	color: var(--muted);
+}
+.key-help kbd {
+	padding: 0 0.35rem;
+	border: 1px solid var(--line);
+	border-radius: 4px;
+	background: var(--code-bg);
+	font:
+		0.8rem "CaskaydiaMono Nerd Font",
+		ui-monospace,
+		monospace;
+}

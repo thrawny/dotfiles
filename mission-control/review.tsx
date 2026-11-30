@@ -536,7 +536,68 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 					)}
 				</>
 			)}
+			<KeyHelp />
 		</div>
+	);
+}
+
+const KEYS: [string, string][] = [
+	["Space, Tab", "Next file, one at a time. Shift: the file before"],
+	["j, k", "Next or previous file"],
+	["Home, End", "The description, or the bottom of the page"],
+	["f", "One file at a time, or all files"],
+	["x", "Fold or unfold the current file"],
+	["w", "Full width or reading width"],
+	["a, s", "Diff or API view"],
+	["C, P", "Comments or unexported declarations, in the API view"],
+	["n, p", "Next or previous pull request to review"],
+	["Enter", "Post the armed approval"],
+	["Escape", "Cancel the approval, or close the comment box"],
+	["g", "Back to the list"],
+	["?", "This list"],
+];
+
+// The review keys, shown by ?. Escape or a click outside closes it.
+function KeyHelp() {
+	const dialog = useRef<HTMLDialogElement>(null);
+	const active = useContext(Active);
+	useEffect(() => {
+		if (!active) return;
+		const onKey = (event: KeyboardEvent) => {
+			if (
+				event.key !== "?" ||
+				event.metaKey ||
+				event.ctrlKey ||
+				isTyping(event)
+			)
+				return;
+			const box = dialog.current;
+			if (!box) return;
+			if (box.open) box.close();
+			else box.showModal();
+			event.preventDefault();
+			event.stopPropagation();
+		};
+		window.addEventListener("keydown", onKey, true);
+		return () => window.removeEventListener("keydown", onKey, true);
+	}, [active]);
+	return (
+		// closedby="any" closes it on a click outside, as on Escape.
+		<dialog class="key-help" ref={dialog} {...{ closedby: "any" }}>
+			<h2>Keys</h2>
+			<dl>
+				{KEYS.map(([keys, text]) => (
+					<>
+						<dt>
+							{keys.split(", ").map((key) => (
+								<kbd>{key}</kbd>
+							))}
+						</dt>
+						<dd>{text}</dd>
+					</>
+				))}
+			</dl>
+		</dialog>
 	);
 }
 
