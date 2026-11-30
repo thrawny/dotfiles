@@ -7,7 +7,6 @@ from typing import NoReturn
 
 # pyright: basic
 
-ASSIGNMENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 REDACT_NAME_PARTS = (
     "API_KEY",
     "API_TOKEN",
@@ -64,75 +63,142 @@ def exec_real_binary(name: str) -> NoReturn:
     os.execv(real_binary, [real_binary, *sys.argv[1:]])
 
 
+NO_ARG, REQUIRED_ARG, OPTIONAL_ARG = "none", "required", "optional"
+# GNU coreutils' option sets. Any option outside them goes to the real binary,
+# which rejects it before printing anything.
+ENV_LONG_OPTIONS = {
+    "block-signal": OPTIONAL_ARG,
+    "chdir": REQUIRED_ARG,
+    "debug": NO_ARG,
+    "default-signal": OPTIONAL_ARG,
+    "help": NO_ARG,
+    "ignore-environment": NO_ARG,
+    "ignore-signal": OPTIONAL_ARG,
+    "list-signal-handling": NO_ARG,
+    "null": NO_ARG,
+    "split-string": REQUIRED_ARG,
+    "unset": REQUIRED_ARG,
+    "version": NO_ARG,
+}
+ENV_SHORT_OPTIONS = {
+    "0": "null",
+    "C": "chdir",
+    "S": "split-string",
+    "i": "ignore-environment",
+    "u": "unset",
+    "v": "debug",
+}
+PRINTENV_LONG_OPTIONS = {"help": NO_ARG, "null": NO_ARG, "version": NO_ARG}
+PRINTENV_SHORT_OPTIONS = {"0": "null"}
+
+
+def parse_options(
+    argv: list[str], short_options: dict[str, str], long_options: dict[str, str]
+) -> tuple[list[tuple[str, str | None]], list[str]] | None:
+    """Split argv the way GNU getopt_long does for env and printenv.
+
+    Options stop at the first operand. Short options may be bundled and take
+    an attached value (-0uNAME), and a long option may be shortened to any
+    unambiguous prefix (--deb). Returns None for an argv the real binary has to
+    judge: an unknown, ambiguous or incomplete option.
+    """
+    options: list[tuple[str, str | None]] = []
+    index = 0
+    while index < len(argv):
+        arg = argv[index]
+        if arg == "--":
+            return options, argv[index + 1 :]
+        if arg == "-" or not arg.startswith("-"):
+            break
+        index += 1
+
+        if arg.startswith("--"):
+            prefix, separator, attached = arg[2:].partition("=")
+            names = [prefix] if prefix in long_options else [
+                name for name in long_options if name.startswith(prefix)
+            ]
+            if not prefix or len(names) != 1:
+                return None
+            name = names[0]
+            kind = long_options[name]
+            value = attached if separator else None
+            if kind == NO_ARG and value is not None:
+                return None
+            if kind == REQUIRED_ARG and value is None:
+                if index >= len(argv):
+                    return None
+                value = argv[index]
+                index += 1
+            options.append((name, value))
+            continue
+
+        position = 1
+        while position < len(arg):
+            name = short_options.get(arg[position])
+            if name is None:
+                return None
+            position += 1
+            if long_options[name] != REQUIRED_ARG:
+                options.append((name, None))
+                continue
+            if position < len(arg):
+                options.append((name, arg[position:]))
+            elif index < len(argv):
+                options.append((name, argv[index]))
+                index += 1
+            else:
+                return None
+            break
+
+    return options, argv[index:]
+
+
 def parse_env_print_request(argv: list[str]):
+    parsed = parse_options(argv, ENV_SHORT_OPTIONS, ENV_LONG_OPTIONS)
+    if parsed is None:
+        return None
+    options, operands = parsed
+
     null_output = False
     ignore_environment = False
     unset_names: list[str] = []
+    for name, value in options:
+        if name == "null":
+            null_output = True
+        elif name == "ignore-environment":
+            ignore_environment = True
+        elif name == "unset" and value:
+            unset_names.append(value)
+        elif name in ("chdir", "split-string", "help", "version", "unset"):
+            # A command runs, nothing from the environment is printed, or the
+            # real env rejects the empty name.
+            return None
+        # --debug and the signal options do not change the printed environment.
+
+    # A lone "-" right after the options means -i.
+    if operands[:1] == ["-"]:
+        ignore_environment = True
+        operands = operands[1:]
+
     assignments: dict[str, str] = {}
-    parsing_options = True
-    index = 0
-
-    while index < len(argv):
-        arg = argv[index]
-
-        if parsing_options and arg == "--":
-            parsing_options = False
-            index += 1
-            continue
-
-        if parsing_options:
-            if arg in ("-0", "--null"):
-                null_output = True
-                index += 1
-                continue
-            if arg in ("-i", "--ignore-environment", "-"):
-                ignore_environment = True
-                index += 1
-                continue
-            if arg in ("-u", "--unset"):
-                if index + 1 >= len(argv):
-                    return None
-                unset_names.append(argv[index + 1])
-                index += 2
-                continue
-            if arg.startswith("--unset="):
-                unset_names.append(arg.split("=", 1)[1])
-                index += 1
-                continue
-            if arg.startswith("-"):
-                return None
-
-        if ASSIGNMENT_RE.match(arg):
-            name, value = arg.split("=", 1)
-            assignments[name] = value
-            index += 1
-            continue
-
-        return None
+    for operand in operands:
+        if "=" not in operand:
+            # A command follows. The real env runs it with the environment.
+            return None
+        name, value = operand.split("=", 1)
+        assignments[name] = value
 
     return null_output, ignore_environment, unset_names, assignments
 
 
 def parse_printenv_request(argv: list[str]):
-    null_output = False
-    names: list[str] = []
-    parsing_options = True
-
-    for arg in argv:
-        if parsing_options and arg == "--":
-            parsing_options = False
-            continue
-
-        if parsing_options:
-            if arg in ("-0", "--null"):
-                null_output = True
-                continue
-            if arg.startswith("-"):
-                return None
-
-        names.append(arg)
-
-    return null_output, names
+    parsed = parse_options(argv, PRINTENV_SHORT_OPTIONS, PRINTENV_LONG_OPTIONS)
+    if parsed is None:
+        return None
+    options, names = parsed
+    if any(name in ("help", "version") for name, _ in options):
+        return None
+    return any(name == "null" for name, _ in options), names
 
 
 def secret_names_from_environment() -> set[str]:
