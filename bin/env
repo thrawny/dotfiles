@@ -7,7 +7,6 @@ from typing import NoReturn
 
 # pyright: basic
 
-ASSIGNMENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 REDACT_NAME_PARTS = (
     "API_KEY",
     "API_TOKEN",
@@ -64,75 +63,188 @@ def exec_real_binary(name: str) -> NoReturn:
     os.execv(real_binary, [real_binary, *sys.argv[1:]])
 
 
-def parse_env_print_request(argv: list[str]):
-    null_output = False
-    ignore_environment = False
-    unset_names: list[str] = []
-    assignments: dict[str, str] = {}
-    parsing_options = True
-    index = 0
+NO_ARG, REQUIRED_ARG, OPTIONAL_ARG = "none", "required", "optional"
+# GNU coreutils' option sets. Under SANDBOX=1 an option outside them is
+# refused rather than passed on: a newer real env may accept it and print the
+# environment in the clear.
+ENV_LONG_OPTIONS = {
+    "argv0": REQUIRED_ARG,
+    "block-signal": OPTIONAL_ARG,
+    "chdir": REQUIRED_ARG,
+    "debug": NO_ARG,
+    "default-signal": OPTIONAL_ARG,
+    "env0-from": REQUIRED_ARG,
+    "help": NO_ARG,
+    "ignore-environment": NO_ARG,
+    "ignore-signal": OPTIONAL_ARG,
+    "list-signal-handling": NO_ARG,
+    "null": NO_ARG,
+    "split-string": REQUIRED_ARG,
+    "unset": REQUIRED_ARG,
+    "version": NO_ARG,
+}
+ENV_SHORT_OPTIONS = {
+    "0": "null",
+    "C": "chdir",
+    "S": "split-string",
+    "a": "argv0",
+    "i": "ignore-environment",
+    "u": "unset",
+    "v": "debug",
+}
+PRINTENV_LONG_OPTIONS = {"help": NO_ARG, "null": NO_ARG, "version": NO_ARG}
+PRINTENV_SHORT_OPTIONS = {"0": "null"}
 
+
+class Refused(Exception):
+    """An argv the shim cannot prove prints nothing in the clear."""
+
+
+def split_string(value: str) -> list[str]:
+    # GNU -S has quotes, escapes, ${VAR} expansion, # comments and more
+    # separators than a shell. A string with none of them splits on spaces
+    # and tabs alike in both; anything else is refused, not guessed at.
+    for char in value:
+        if char in "\"'#$\\" or (not char.isprintable() and char != "\t"):
+            raise Refused("this -S string is not supported in the sandbox")
+    return [word for word in value.replace("\t", " ").split(" ") if word]
+
+
+def parse_options(
+    argv: list[str], short_options: dict[str, str], long_options: dict[str, str]
+) -> tuple[list[tuple[str, str | None]], list[str]]:
+    """Split argv the way GNU getopt_long does for env and printenv.
+
+    Options stop at the first operand. Short options may be bundled and take
+    an attached value (-0uNAME), and a long option may be shortened to any
+    unambiguous prefix (--deb). The words of a -S string take its place and are
+    parsed in turn. Raises Refused for an unknown, ambiguous or incomplete
+    option.
+    """
+    argv = list(argv)
+    options: list[tuple[str, str | None]] = []
+    index = 0
     while index < len(argv):
         arg = argv[index]
+        if arg == "--":
+            return options, argv[index + 1 :]
+        if arg == "-" or not arg.startswith("-"):
+            break
+        index += 1
 
-        if parsing_options and arg == "--":
-            parsing_options = False
-            index += 1
-            continue
-
-        if parsing_options:
-            if arg in ("-0", "--null"):
-                null_output = True
+        parsed: list[tuple[str, str | None]] = []
+        if arg.startswith("--"):
+            prefix, separator, attached = arg[2:].partition("=")
+            names = (
+                [prefix]
+                if prefix in long_options
+                else [name for name in long_options if name.startswith(prefix)]
+            )
+            if not prefix or len(names) != 1:
+                raise Refused(f"unrecognized or ambiguous option '{arg}'")
+            name = names[0]
+            kind = long_options[name]
+            value = attached if separator else None
+            if kind == NO_ARG and value is not None:
+                raise Refused(f"option '--{name}' doesn't allow an argument")
+            if kind == REQUIRED_ARG and value is None:
+                if index >= len(argv):
+                    raise Refused(f"option '--{name}' requires an argument")
+                value = argv[index]
                 index += 1
-                continue
-            if arg in ("-i", "--ignore-environment", "-"):
-                ignore_environment = True
-                index += 1
-                continue
-            if arg in ("-u", "--unset"):
-                if index + 1 >= len(argv):
-                    return None
-                unset_names.append(argv[index + 1])
-                index += 2
-                continue
-            if arg.startswith("--unset="):
-                unset_names.append(arg.split("=", 1)[1])
-                index += 1
-                continue
-            if arg.startswith("-"):
-                return None
+            parsed.append((name, value))
+        else:
+            position = 1
+            while position < len(arg):
+                name = short_options.get(arg[position])
+                if name is None:
+                    raise Refused(f"invalid option -- '{arg[position]}'")
+                position += 1
+                if long_options[name] != REQUIRED_ARG:
+                    parsed.append((name, None))
+                    continue
+                if position < len(arg):
+                    parsed.append((name, arg[position:]))
+                elif index < len(argv):
+                    parsed.append((name, argv[index]))
+                    index += 1
+                else:
+                    raise Refused(f"option requires an argument -- '{name[0]}'")
+                break
 
-        if ASSIGNMENT_RE.match(arg):
-            name, value = arg.split("=", 1)
-            assignments[name] = value
-            index += 1
-            continue
+        for name, value in parsed:
+            if name == "split-string" and value is not None:
+                argv[index:index] = split_string(value)
+            else:
+                options.append((name, value))
 
+    return options, argv[index:]
+
+
+def read_env0_file(path: str) -> list[tuple[str, str]]:
+    try:
+        entries = Path(path).read_bytes().decode().split("\0")
+    except (OSError, UnicodeDecodeError) as error:
+        raise Refused(f"cannot read {path}: {error}") from error
+    if entries and entries[-1] == "":
+        entries.pop()
+    pairs = []
+    for entry in entries:
+        name, separator, value = entry.partition("=")
+        if not separator:
+            raise Refused(f"invalid entry in {path}: {entry!r}")
+        pairs.append((name, value))
+    return pairs
+
+
+def parse_env_print_request(argv: list[str]):
+    """The environment env would print, or None when the real env should run.
+
+    The real env runs only to start a command or to answer --help/--version.
+    """
+    options, operands = parse_options(argv, ENV_SHORT_OPTIONS, ENV_LONG_OPTIONS)
+
+    # A lone "-" right after the options means -i.
+    ignore_environment = operands[:1] == ["-"]
+    if ignore_environment:
+        operands = operands[1:]
+
+    assignments: list[tuple[str, str]] = []
+    while operands and "=" in operands[0]:
+        name, value = operands.pop(0).split("=", 1)
+        assignments.append((name, value))
+    if operands:
+        # A command follows. The real env runs it with the environment.
         return None
 
-    return null_output, ignore_environment, unset_names, assignments
+    null_output = False
+    unset_names: list[str] = []
+    env0_assignments: list[tuple[str, str]] = []
+    for name, value in options:
+        if name in ("help", "version"):
+            return None
+        if name in ("argv0", "chdir"):
+            raise Refused(f"must specify command with --{name}")
+        if name == "null":
+            null_output = True
+        elif name == "ignore-environment":
+            ignore_environment = True
+        elif name == "unset":
+            if not value:
+                raise Refused("cannot unset '': Invalid argument")
+            unset_names.append(value)
+        elif name == "env0-from" and value is not None:
+            env0_assignments.extend(read_env0_file(value))
+        # --debug and the signal options do not change the printed environment.
+
+    return null_output, ignore_environment, unset_names, env0_assignments + assignments
 
 
 def parse_printenv_request(argv: list[str]):
-    null_output = False
-    names: list[str] = []
-    parsing_options = True
-
-    for arg in argv:
-        if parsing_options and arg == "--":
-            parsing_options = False
-            continue
-
-        if parsing_options:
-            if arg in ("-0", "--null"):
-                null_output = True
-                continue
-            if arg.startswith("-"):
-                return None
-
-        names.append(arg)
-
-    return null_output, names
+    options, names = parse_options(argv, PRINTENV_SHORT_OPTIONS, PRINTENV_LONG_OPTIONS)
+    if any(name in ("help", "version") for name, _ in options):
+        return None
+    return any(name == "null" for name, _ in options), names
 
 
 def secret_names_from_environment() -> set[str]:
@@ -167,7 +279,11 @@ def run_env() -> None:
     if os.environ.get("SANDBOX") != "1":
         exec_real_binary("env")
 
-    request = parse_env_print_request(sys.argv[1:])
+    try:
+        request = parse_env_print_request(sys.argv[1:])
+    except Refused as error:
+        print(f"env: {error}", file=sys.stderr)
+        sys.exit(125)
     if request is None:
         exec_real_binary("env")
 
@@ -190,7 +306,11 @@ def run_printenv() -> None:
     if os.environ.get("SANDBOX") != "1":
         exec_real_binary("printenv")
 
-    request = parse_printenv_request(sys.argv[1:])
+    try:
+        request = parse_printenv_request(sys.argv[1:])
+    except Refused as error:
+        print(f"printenv: {error}", file=sys.stderr)
+        sys.exit(2)
     if request is None:
         exec_real_binary("printenv")
 
