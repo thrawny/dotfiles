@@ -34,6 +34,9 @@ def run(program: str, *args: str) -> subprocess.CompletedProcess[str]:
         ["--list-signal-handling"],
         ["A-B=1"],
         ["--", "A=1"],
+        ["-S", ""],
+        ["-S", "-0 A=1"],
+        ["--env0-from=/dev/null"],
     ],
 )
 def test_env_redacts_every_printing_form(args: list[str]):
@@ -41,6 +44,15 @@ def test_env_redacts_every_printing_form(args: list[str]):
     assert result.returncode == 0
     assert SECRET not in result.stdout
     assert "DEMO_TOKEN=REDACTED_1234" in result.stdout.replace("\0", "\n")
+
+
+@pytest.mark.parametrize("args", [["--env0-from-file"], ["-x"], ["-S", "${HOME}"]])
+def test_env_refuses_what_it_cannot_model(args: list[str]):
+    # A newer real env may print the environment for an option the shim
+    # does not know, so the shim must not hand it over.
+    result = run("env", *args)
+    assert result.returncode != 0
+    assert SECRET not in result.stdout + result.stderr
 
 
 @pytest.mark.parametrize("args", [["--nu", "DEMO_TOKEN"], ["-0", "DEMO_TOKEN"], []])
@@ -54,3 +66,5 @@ def test_printenv_redacts_every_printing_form(args: list[str]):
 def test_env_still_runs_commands_with_the_real_environment():
     result = run("env", "-uFOO", "sh", "-c", 'printf %s "$DEMO_TOKEN"')
     assert result.stdout == SECRET
+    result = run("env", "-S", "printf %s:%s one two")
+    assert result.stdout == "one:two"
