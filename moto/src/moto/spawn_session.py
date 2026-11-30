@@ -54,9 +54,6 @@ WORKTREES = Path.home() / ".herdr/worktrees"
 # How long a new hc or Rex agent may take to start working on its brief.
 HC_START_SECONDS = 90
 TRUST_PROMPT = "Yes, I trust this folder"
-# How long a key sent to the trust prompt may take to show before it is sent
-# again. Claude drops keys that arrive just after the prompt first draws.
-TRUST_RETRY_SECONDS = 3
 # The mark on the option Claude's menus have selected.
 CURSOR = "❯"
 # A menu option's line: the cursor when selected, an optional number, the text.
@@ -574,37 +571,43 @@ def login_command(
 
 def await_start(
     where: str,
-    poll: Callable[[], tuple[str | None, str]],
+    status: Callable[[], str | None],
+    read: Callable[[], str],
     press: Callable[[list[str]], object],
     brief: str,
 ) -> None:
     """Wait until the new agent works on its brief, or idles without one,
     accepting Claude's folder trust prompt for a new worktree path.
 
-    poll gives the agent's status word and its screen, and raises SpawnError
-    once the terminal ended. press sends keys to it.
+    status gives the agent's status word and raises SpawnError once the
+    terminal ended. read gives its screen, and press sends it keys.
 
-    The cursor moves first, and Enter goes only once the screen shows it on
-    "Yes, I trust this folder", so a dropped or late key never confirms
-    "No, exit". A move that has not shown after TRUST_RETRY_SECONDS is sent
-    again. Enter goes once: Claude may keep an accepted prompt on screen a
-    while, and a second Enter would answer whatever it shows next.
+    Claude ignores keys for a moment after the prompt opens, so the first
+    key waits for a second poll that still shows the prompt. The menu wraps
+    from its last option to its first, so the moves go once, and Enter goes
+    once the screen shows the cursor on "Yes, I trust this folder". A second
+    Enter could answer whatever Claude shows next, so Enter goes once too.
     """
     deadline = time.monotonic() + HC_START_SECONDS
-    pressed = float("-inf")
-    confirmed = False
+    seen = moved = confirmed = False
     shown = ""
     while time.monotonic() < deadline:
-        word, shown = poll()
+        word = status()
         if word == "working" or (word == "idle" and not brief):
             return
+        if confirmed and word != "blocked":
+            time.sleep(1)
+            continue
+        shown = read()
         keys = None if confirmed else trust_keys(shown)
-        if keys == ["enter"]:
+        if keys and not seen:
+            seen = True
+        elif keys == ["enter"]:
             press(keys)
             confirmed = True
-        elif keys and time.monotonic() - pressed >= TRUST_RETRY_SECONDS:
+        elif keys and not moved:
             press(keys[:-1])
-            pressed = time.monotonic()
+            moved = True
         elif word == "blocked" and not trust_shown(shown):
             # A trust prompt still drawing, or taking its answer, is no block.
             raise SpawnError(f"Agent in {where} is blocked during startup")
@@ -616,15 +619,21 @@ def await_start(
 
 
 def hc_start(address: str, brief: str) -> None:
-    def poll() -> tuple[str | None, str]:
+    def status() -> str | None:
         facts = json.loads(hc("get", address, "--json"))
         if facts.get("state") != "live":
             raise SpawnError(
                 f"Terminal {address} ended: {facts.get('reason') or 'exited'}"
             )
-        return (facts.get("status") or {}).get("state"), hc("read", address)
+        return (facts.get("status") or {}).get("state")
 
-    await_start(address, poll, lambda keys: hc("keys", address, *keys), brief)
+    await_start(
+        address,
+        status,
+        lambda: hc("read", address),
+        lambda keys: hc("keys", address, *keys),
+        brief,
+    )
 
 
 def new_checkout(args: argparse.Namespace, where: str) -> tuple[Path, Path, list[str]]:
@@ -712,18 +721,18 @@ def hc_spawn(
 
 
 def rex_start(block: str, brief: str) -> None:
-    def poll() -> tuple[str | None, str]:
+    def status() -> str | None:
         found = {b["block_id"]: b for b in rex_backend.blocks()}
         # --keep-open keeps the block after Claude exits, without a child.
         if not (found.get(block) or {}).get("child"):
             raise SpawnError(f"Agent in Rex block {block} ended")
         agent = rex_backend.agent(found[block])
-        return agent and agent["agent_status"], rex_backend.screen(block)
+        return agent and agent["agent_status"]
 
     def press(keys: list[str]) -> None:
         rex_backend.rex("send-key", "-s", block, "-b", block, *keys)
 
-    await_start(block, poll, press, brief)
+    await_start(block, status, lambda: rex_backend.screen(block), press, brief)
 
 
 def rex_focus(session: str) -> None:
