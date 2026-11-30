@@ -581,10 +581,28 @@ body.review-mode {
    it. The review page copies the code's colour into --code-dark-bg. */
 :root[data-theme="dark"] .description.markdown-body {
 	--bgColor-default: var(--code-dark-bg, var(--bg));
+	/* The page's greys lean blue, which clashes with the code's warmer
+	   background. Table stripes, code spans and borders mix from that
+	   background and the text colour instead. */
+	--md-mix: var(--code-dark-bg, var(--bg));
+	--bgColor-muted: color-mix(in srgb, var(--md-mix) 95%, var(--fg));
+	--bgColor-neutral-muted: color-mix(in srgb, var(--md-mix) 88%, var(--fg));
+	--borderColor-default: color-mix(in srgb, var(--md-mix) 82%, var(--fg));
+	--borderColor-muted: var(--borderColor-default);
+	--borderColor-neutral-muted: var(--borderColor-default);
 }
 @media (prefers-color-scheme: dark) {
 	:root:not([data-theme="light"]) .description.markdown-body {
 		--bgColor-default: var(--code-dark-bg, var(--bg));
+		/* The page's greys lean blue, which clashes with the code's warmer
+		   background. Table stripes, code spans and borders mix from that
+		   background and the text colour instead. */
+		--md-mix: var(--code-dark-bg, var(--bg));
+		--bgColor-muted: color-mix(in srgb, var(--md-mix) 95%, var(--fg));
+		--bgColor-neutral-muted: color-mix(in srgb, var(--md-mix) 88%, var(--fg));
+		--borderColor-default: color-mix(in srgb, var(--md-mix) 82%, var(--fg));
+		--borderColor-muted: var(--borderColor-default);
+		--borderColor-neutral-muted: var(--borderColor-default);
 	}
 }
 .review-body {
