@@ -355,6 +355,29 @@
         "url": "https://github.com/herdrdev/herdr-core"
       }
     },
+    "hex": {
+      "inputs": {
+        "home-manager": [
+          "home-manager"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796024488,
+        "narHash": "sha256-Kb1g0HtgYwruAsuw2Kbhr1LytAlT9u5+0FJyc/djpvc=",
+        "owner": "anomalyco",
+        "repo": "hex",
+        "rev": "7f2d576bc0e4a4146a4ce9ad197d502e8cb13a86",
+        "type": "github"
+      },
+      "original": {
+        "owner": "anomalyco",
+        "repo": "hex",
+        "type": "github"
+      }
+    },
     "home-manager": {
       "inputs": {
         "nixpkgs": [
@@ -977,6 +1000,7 @@
         "helium-browser": "helium-browser",
         "herdr": "herdr",
         "herdr-core-skills": "herdr-core-skills",
+        "hex": "hex",
         "home-manager": "home-manager",
         "hunk": "hunk",
         "janestreet-skills": "janestreet-skills",

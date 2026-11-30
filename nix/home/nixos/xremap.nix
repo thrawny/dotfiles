@@ -37,16 +37,16 @@ let
       };
     }
     {
-      name = "Right Alt Voxtype";
+      name = "Right Alt Hex dictation";
       remap = {
         "Alt_R-p".launch = [
-          "voxtype"
-          "record"
+          "hex"
+          "dictation"
           "toggle"
         ];
         "Super_R-p".launch = [
-          "voxtype"
-          "record"
+          "hex"
+          "dictation"
           "toggle"
         ];
       };

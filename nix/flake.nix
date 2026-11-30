@@ -69,6 +69,13 @@
       url = "github:thrawny/quotabar";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Hex dictation. Following our nixpkgs keeps its glibc in step with the
+    # system's graphics drivers, which its Vulkan window needs.
+    hex = {
+      url = "github:anomalyco/hex";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.home-manager.follows = "home-manager";
+    };
     agent-browser = {
       url = "github:vercel-labs/agent-browser";
       flake = false;
@@ -120,6 +127,7 @@
       zmx,
       rex,
       quotabar,
+      hex,
       agent-browser,
       cursor-plugins,
       mattpocock-skills,
@@ -161,6 +169,7 @@
         inherit
           nix-openclaw
           quotabar
+          hex
           agentAssets
           direnvAssets
           herdr

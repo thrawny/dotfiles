@@ -26,7 +26,7 @@
     ./t3code.nix
     ./gtk.nix
     ./viewers.nix
-    ./voxtype.nix
+    ./hex.nix
   ];
 
   services.wpaperd = {
