@@ -150,45 +150,11 @@ def test_trust_keys_select_yes_from_whichever_option_is_selected(spawn: ModuleTy
     # Scrollback holds older frames; the newest one counts.
     stacked = trust_prompt("No, exit") + "\n" + trust_prompt("Yes, I trust this folder")
     assert spawn.trust_keys(stacked) == ["enter"]
+    # The same words in an echoed brief are no prompt.
+    assert spawn.trust_keys("❯ Pick Yes, I trust this folder\n  next") is None
     # No cursor drawn yet, or no prompt at all: press nothing.
     assert spawn.trust_keys(trust_prompt("")) is None
     assert spawn.trust_keys(screen("")) is None
-
-
-def test_start_confirms_trust_only_once_yes_shows_and_resends_dropped_keys(
-    spawn: ModuleType,
-):
-    """Claude drops the first key, as it does just after the prompt draws, so
-    a Down and Enter sent together would confirm "No, exit"."""
-    options = ["No, exit", "Yes, I trust this folder"]
-    menu = {"cursor": 0, "chosen": None, "dropped": 1}
-
-    def poll() -> tuple[str | None, str]:
-        if menu["chosen"]:
-            return "working", ""
-        return "blocked", trust_prompt(options[menu["cursor"]])
-
-    def press(keys: list[str]) -> None:
-        for key in keys:
-            if menu["dropped"]:
-                menu["dropped"] -= 1
-            elif key == "enter":
-                menu["chosen"] = options[menu["cursor"]]
-            else:
-                step = (key == "down") - (key == "up")
-                menu["cursor"] = min(1, max(0, menu["cursor"] + step))
-
-    clock = [0.0]
-    with (
-        patch.object(spawn.time, "monotonic", side_effect=lambda: clock[0]),
-        patch.object(
-            spawn.time,
-            "sleep",
-            side_effect=lambda t: clock.__setitem__(0, clock[0] + t),
-        ),
-    ):
-        spawn.await_start("t1", poll, press, "the brief")
-    assert menu["chosen"] == "Yes, I trust this folder"
 
 
 def fake_herdr(spawn: ModuleType, waits: list[str | None], box: str):

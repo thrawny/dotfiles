@@ -59,6 +59,8 @@ TRUST_PROMPT = "Yes, I trust this folder"
 TRUST_RETRY_SECONDS = 3
 # The mark on the option Claude's menus have selected.
 CURSOR = "❯"
+# A menu option's line: the cursor when selected, an optional number, the text.
+OPTION = re.compile(rf"\s*(?:{CURSOR}\s*)?(?:\d+\.\s*)?(.*?)\s*")
 
 
 class SpawnError(Exception):
@@ -304,6 +306,20 @@ def start_agent(
     herdr("agent", "wait", name, "--until", "idle", "--timeout", "60000", timeout=90)
 
 
+def trust_option(lines: list[str]) -> int | None:
+    """The line of the newest "Yes, I trust this folder" option, which stands
+    alone on its line, unlike the same words in an echoed brief. Rex captures
+    scrollback too, so the newest frame is the last one."""
+    found = [
+        i for i, line in enumerate(lines) if OPTION.fullmatch(line)[1] == TRUST_PROMPT
+    ]
+    return found[-1] if found else None
+
+
+def trust_shown(screen: str) -> bool:
+    return trust_option(screen.splitlines()) is not None
+
+
 def trust_keys(screen: str) -> list[str] | None:
     """The keys that move Claude's folder trust prompt to "Yes, I trust this
     folder" and confirm it, or None while the screen shows no such prompt with
@@ -313,11 +329,9 @@ def trust_keys(screen: str) -> list[str] | None:
     cursor, so the keys work whichever option the prompt starts on.
     """
     lines = screen.splitlines()
-    # Rex captures scrollback too, so the newest frame is the last one.
-    found = [i for i, line in enumerate(lines) if TRUST_PROMPT in line]
-    if not found:
+    target = trust_option(lines)
+    if target is None:
         return None
-    target = found[-1]
     first = last = target
     while first > 0 and lines[first - 1].strip():
         first -= 1
@@ -572,25 +586,30 @@ def await_start(
 
     The cursor moves first, and Enter goes only once the screen shows it on
     "Yes, I trust this folder", so a dropped or late key never confirms
-    "No, exit". A key that has not shown after TRUST_RETRY_SECONDS is sent
-    again.
+    "No, exit". A move that has not shown after TRUST_RETRY_SECONDS is sent
+    again. Enter goes once: Claude may keep an accepted prompt on screen a
+    while, and a second Enter would answer whatever it shows next.
     """
     deadline = time.monotonic() + HC_START_SECONDS
     pressed = float("-inf")
+    confirmed = False
     shown = ""
     while time.monotonic() < deadline:
         word, shown = poll()
         if word == "working" or (word == "idle" and not brief):
             return
-        keys = trust_keys(shown)
-        if keys and time.monotonic() - pressed >= TRUST_RETRY_SECONDS:
-            press(keys[:-1] or keys)
+        keys = None if confirmed else trust_keys(shown)
+        if keys == ["enter"]:
+            press(keys)
+            confirmed = True
+        elif keys and time.monotonic() - pressed >= TRUST_RETRY_SECONDS:
+            press(keys[:-1])
             pressed = time.monotonic()
-        elif word == "blocked" and TRUST_PROMPT not in shown:
+        elif word == "blocked" and not trust_shown(shown):
             # A trust prompt still drawing, or taking its answer, is no block.
             raise SpawnError(f"Agent in {where} is blocked during startup")
         time.sleep(1)
-    waiting = " at Claude's folder trust prompt" if TRUST_PROMPT in shown else ""
+    waiting = " at Claude's folder trust prompt" if trust_shown(shown) else ""
     raise SpawnError(
         f"Agent in {where} did not start within {HC_START_SECONDS}s{waiting}"
     )
