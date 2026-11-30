@@ -566,11 +566,13 @@ def hc_start(address: str, brief: str) -> None:
         word = (facts.get("status") or {}).get("state")
         if word == "working" or (word == "idle" and not brief):
             return
-        keys = None if trusted else trust_keys(hc("read", address))
+        shown = hc("read", address)
+        keys = None if trusted else trust_keys(shown)
         if keys:
             hc("keys", address, *keys)
             trusted = True
-        elif word == "blocked":
+        elif word == "blocked" and TRUST_PROMPT not in shown:
+            # A trust prompt still drawing, or taking its answer, is no block.
             raise SpawnError(f"Agent in {address} is blocked during startup")
         time.sleep(1)
     raise SpawnError(f"Agent in {address} did not start within {HC_START_SECONDS}s")
@@ -674,11 +676,13 @@ def rex_start(block: str, brief: str) -> None:
         word = agent and agent["agent_status"]
         if word == "working" or (word == "idle" and not brief):
             return
-        keys = None if trusted else trust_keys(rex_backend.screen(block))
+        shown = rex_backend.screen(block)
+        keys = None if trusted else trust_keys(shown)
         if keys:
             rex_backend.rex("send-key", "-s", block, "-b", block, *keys)
             trusted = True
-        elif word == "blocked":
+        elif word == "blocked" and TRUST_PROMPT not in shown:
+            # A trust prompt still drawing, or taking its answer, is no block.
             raise SpawnError(f"Agent in {block} is blocked during startup")
         time.sleep(1)
     raise SpawnError(f"Agent in {block} did not start within {HC_START_SECONDS}s")
