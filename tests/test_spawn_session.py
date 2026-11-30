@@ -132,6 +132,26 @@ def test_prompt_box_reads_the_text_between_the_last_rules(spawn: ModuleType):
     assert spawn.prompt_box("Do you trust this folder?\n") is None
 
 
+def trust_prompt(selected: str) -> str:
+    options = [
+        f" {'❯' if option == selected else ' '} {option}"
+        for option in ("No, exit", "Yes, I trust this folder")
+    ]
+    return "\n".join(
+        [RULE, " Accessing workspace:", "", " /tmp/repo", "", " Security guide", ""]
+        + options
+        + ["", " Enter to confirm · Esc to cancel"]
+    )
+
+
+def test_trust_keys_select_yes_from_whichever_option_is_selected(spawn: ModuleType):
+    assert spawn.trust_keys(trust_prompt("No, exit")) == ["down", "enter"]
+    assert spawn.trust_keys(trust_prompt("Yes, I trust this folder")) == ["enter"]
+    # No cursor drawn yet, or no prompt at all: press nothing.
+    assert spawn.trust_keys(trust_prompt("")) is None
+    assert spawn.trust_keys(screen("")) is None
+
+
 def fake_herdr(spawn: ModuleType, waits: list[str | None], box: str):
     """Fakes for herdr and herdr_text: the prompt stalls, then each wait gives the next outcome."""
     sent: list[tuple[str, ...]] = []

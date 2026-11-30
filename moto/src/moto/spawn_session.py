@@ -53,6 +53,8 @@ WORKTREES = Path.home() / ".herdr/worktrees"
 # How long a new hc or Rex agent may take to start working on its brief.
 HC_START_SECONDS = 90
 TRUST_PROMPT = "Yes, I trust this folder"
+# The mark on the option Claude's menus have selected.
+CURSOR = "❯"
 
 
 class SpawnError(Exception):
@@ -291,11 +293,37 @@ def start_agent(
             if "agent_not_ready" not in str(error):
                 raise
             break
-    screen = herdr_text("agent", "read", name, "--source", "visible")
-    if "Yes, I trust this folder" not in screen:
+    keys = trust_keys(herdr_text("agent", "read", name, "--source", "visible"))
+    if not keys:
         raise SpawnError(f"Agent {name} is blocked during startup")
-    herdr_text("agent", "send-keys", name, "down", "enter")
+    herdr_text("agent", "send-keys", name, *keys)
     herdr("agent", "wait", name, "--until", "idle", "--timeout", "60000", timeout=90)
+
+
+def trust_keys(screen: str) -> list[str] | None:
+    """The keys that move Claude's folder trust prompt to "Yes, I trust this
+    folder" and confirm it, or None while the screen shows no such prompt with
+    a selected option.
+
+    The options sit on adjacent lines, the selected one marked with the
+    cursor, so the keys work whichever option the prompt starts on.
+    """
+    lines = screen.splitlines()
+    target = next((i for i, line in enumerate(lines) if TRUST_PROMPT in line), None)
+    if target is None:
+        return None
+    first = last = target
+    while first > 0 and lines[first - 1].strip():
+        first -= 1
+    while last + 1 < len(lines) and lines[last + 1].strip():
+        last += 1
+    selected = [
+        i for i in range(first, last + 1) if lines[i].strip().startswith(CURSOR)
+    ]
+    if len(selected) != 1:
+        return None
+    moves = target - selected[0]
+    return ["down"] * moves + ["up"] * -moves + ["enter"]
 
 
 def prompt_box(screen: str) -> str | None:
@@ -538,11 +566,12 @@ def hc_start(address: str, brief: str) -> None:
         word = (facts.get("status") or {}).get("state")
         if word == "working" or (word == "idle" and not brief):
             return
-        if word == "blocked":
-            raise SpawnError(f"Agent in {address} is blocked during startup")
-        if not trusted and TRUST_PROMPT in hc("read", address):
-            hc("keys", address, "enter")
+        keys = None if trusted else trust_keys(hc("read", address))
+        if keys:
+            hc("keys", address, *keys)
             trusted = True
+        elif word == "blocked":
+            raise SpawnError(f"Agent in {address} is blocked during startup")
         time.sleep(1)
     raise SpawnError(f"Agent in {address} did not start within {HC_START_SECONDS}s")
 
@@ -645,9 +674,9 @@ def rex_start(block: str, brief: str) -> None:
         word = agent and agent["agent_status"]
         if word == "working" or (word == "idle" and not brief):
             return
-        if not trusted and TRUST_PROMPT in rex_backend.screen(block):
-            # The prompt starts on "No, exit", as in start_agent.
-            rex_backend.rex("send-key", "-s", block, "-b", block, "down", "enter")
+        keys = None if trusted else trust_keys(rex_backend.screen(block))
+        if keys:
+            rex_backend.rex("send-key", "-s", block, "-b", block, *keys)
             trusted = True
         elif word == "blocked":
             raise SpawnError(f"Agent in {block} is blocked during startup")
