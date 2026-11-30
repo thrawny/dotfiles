@@ -25,6 +25,7 @@ import subprocess
 import sys
 import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -53,6 +54,9 @@ WORKTREES = Path.home() / ".herdr/worktrees"
 # How long a new hc or Rex agent may take to start working on its brief.
 HC_START_SECONDS = 90
 TRUST_PROMPT = "Yes, I trust this folder"
+# How long a key sent to the trust prompt may take to show before it is sent
+# again. Claude drops keys that arrive just after the prompt first draws.
+TRUST_RETRY_SECONDS = 3
 # The mark on the option Claude's menus have selected.
 CURSOR = "❯"
 
@@ -309,9 +313,11 @@ def trust_keys(screen: str) -> list[str] | None:
     cursor, so the keys work whichever option the prompt starts on.
     """
     lines = screen.splitlines()
-    target = next((i for i, line in enumerate(lines) if TRUST_PROMPT in line), None)
-    if target is None:
+    # Rex captures scrollback too, so the newest frame is the last one.
+    found = [i for i, line in enumerate(lines) if TRUST_PROMPT in line]
+    if not found:
         return None
+    target = found[-1]
     first = last = target
     while first > 0 and lines[first - 1].strip():
         first -= 1
@@ -552,30 +558,54 @@ def login_command(
     return [shell, "-ilc" if interactive else "-lc", "exec " + shlex.join(words)]
 
 
-def hc_start(address: str, brief: str) -> None:
+def await_start(
+    where: str,
+    poll: Callable[[], tuple[str | None, str]],
+    press: Callable[[list[str]], object],
+    brief: str,
+) -> None:
     """Wait until the new agent works on its brief, or idles without one,
-    accepting Claude's folder trust prompt for a new worktree path."""
+    accepting Claude's folder trust prompt for a new worktree path.
+
+    poll gives the agent's status word and its screen, and raises SpawnError
+    once the terminal ended. press sends keys to it.
+
+    The cursor moves first, and Enter goes only once the screen shows it on
+    "Yes, I trust this folder", so a dropped or late key never confirms
+    "No, exit". A key that has not shown after TRUST_RETRY_SECONDS is sent
+    again.
+    """
     deadline = time.monotonic() + HC_START_SECONDS
-    trusted = False
+    pressed = float("-inf")
+    shown = ""
     while time.monotonic() < deadline:
+        word, shown = poll()
+        if word == "working" or (word == "idle" and not brief):
+            return
+        keys = trust_keys(shown)
+        if keys and time.monotonic() - pressed >= TRUST_RETRY_SECONDS:
+            press(keys[:-1] or keys)
+            pressed = time.monotonic()
+        elif word == "blocked" and TRUST_PROMPT not in shown:
+            # A trust prompt still drawing, or taking its answer, is no block.
+            raise SpawnError(f"Agent in {where} is blocked during startup")
+        time.sleep(1)
+    waiting = " at Claude's folder trust prompt" if TRUST_PROMPT in shown else ""
+    raise SpawnError(
+        f"Agent in {where} did not start within {HC_START_SECONDS}s{waiting}"
+    )
+
+
+def hc_start(address: str, brief: str) -> None:
+    def poll() -> tuple[str | None, str]:
         facts = json.loads(hc("get", address, "--json"))
         if facts.get("state") != "live":
             raise SpawnError(
                 f"Terminal {address} ended: {facts.get('reason') or 'exited'}"
             )
-        word = (facts.get("status") or {}).get("state")
-        if word == "working" or (word == "idle" and not brief):
-            return
-        shown = hc("read", address)
-        keys = None if trusted else trust_keys(shown)
-        if keys:
-            hc("keys", address, *keys)
-            trusted = True
-        elif word == "blocked" and TRUST_PROMPT not in shown:
-            # A trust prompt still drawing, or taking its answer, is no block.
-            raise SpawnError(f"Agent in {address} is blocked during startup")
-        time.sleep(1)
-    raise SpawnError(f"Agent in {address} did not start within {HC_START_SECONDS}s")
+        return (facts.get("status") or {}).get("state"), hc("read", address)
+
+    await_start(address, poll, lambda keys: hc("keys", address, *keys), brief)
 
 
 def new_checkout(args: argparse.Namespace, where: str) -> tuple[Path, Path, list[str]]:
@@ -663,29 +693,18 @@ def hc_spawn(
 
 
 def rex_start(block: str, brief: str) -> None:
-    """Wait until the new agent works on its brief, or idles without one,
-    accepting Claude's folder trust prompt for a new worktree path."""
-    deadline = time.monotonic() + HC_START_SECONDS
-    trusted = False
-    while time.monotonic() < deadline:
+    def poll() -> tuple[str | None, str]:
         found = {b["block_id"]: b for b in rex_backend.blocks()}
         # --keep-open keeps the block after Claude exits, without a child.
         if not (found.get(block) or {}).get("child"):
             raise SpawnError(f"Agent in Rex block {block} ended")
         agent = rex_backend.agent(found[block])
-        word = agent and agent["agent_status"]
-        if word == "working" or (word == "idle" and not brief):
-            return
-        shown = rex_backend.screen(block)
-        keys = None if trusted else trust_keys(shown)
-        if keys:
-            rex_backend.rex("send-key", "-s", block, "-b", block, *keys)
-            trusted = True
-        elif word == "blocked" and TRUST_PROMPT not in shown:
-            # A trust prompt still drawing, or taking its answer, is no block.
-            raise SpawnError(f"Agent in {block} is blocked during startup")
-        time.sleep(1)
-    raise SpawnError(f"Agent in {block} did not start within {HC_START_SECONDS}s")
+        return agent and agent["agent_status"], rex_backend.screen(block)
+
+    def press(keys: list[str]) -> None:
+        rex_backend.rex("send-key", "-s", block, "-b", block, *keys)
+
+    await_start(block, poll, press, brief)
 
 
 def rex_focus(session: str) -> None:
