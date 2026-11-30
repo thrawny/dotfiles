@@ -202,6 +202,11 @@
       "key": "meta+9",
       "command": "thread.jump.9",
       "when": "!modelPickerOpen && isDesktop"
+    },
+    {
+      "key": "escape",
+      "command": "thread.stop",
+      "when": "!terminalFocus && !modelPickerOpen"
     }
   ]
 }
