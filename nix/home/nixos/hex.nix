@@ -55,7 +55,7 @@ in
       paste_with_shift = true;
       # Open the mic only while recording, as voxtype did.
       release_microphone_while_idle = true;
-      indicator_position = "hidden";
+      indicator_position = "top";
       # Declaring the Global mode owns all of it: replacements, transformations
       # and rewriting edited in Hex's window are reset on the next switch.
       "dictation_processing.default_mode" = {
