@@ -747,6 +747,20 @@ body.review-mode {
 	color: var(--accent);
 	padding: 0;
 }
+.queue {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+	font-size: 0.8rem;
+	font-variant-numeric: tabular-nums;
+}
+/* After a review of this pull request, Next is the step to take. */
+.queue .next.ready {
+	background: var(--mod-bg);
+	color: var(--accent);
+	border-color: var(--accent);
+	font-weight: 600;
+}
 .verdict .approve {
 	background: var(--add-bg);
 	color: var(--add);

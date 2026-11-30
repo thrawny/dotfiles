@@ -35,8 +35,15 @@ import {
 	isDark,
 	jiraHref,
 	lines,
+	markReviewed,
+	navigate,
+	preload,
+	prKey,
+	type QueueItem,
 	REVIEW_MARK,
+	reviewedHere,
 	ThemeButton,
+	useQueue,
 } from "./ui.tsx";
 
 type Detail = {
@@ -352,14 +359,39 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 		);
 	};
 
+	// The review queue skips pull requests the reviewer has reviewed, on
+	// GitHub or on this page, but keeps this one, to count its place.
+	const items = useQueue();
+	const key = `${repo}#${number}`;
+	const me = data?.viewer.toLowerCase();
+	const queued = items.filter(
+		(item) =>
+			prKey(item) === key ||
+			(!reviewedHere.has(prKey(item)) &&
+				!item.reviewers.some((login) => login.toLowerCase() === me)),
+	);
+	const at = queued.findIndex((item) => prKey(item) === key);
+	const next = at >= 0 ? queued[at + 1] : queued[0];
+	const previous = at > 0 ? queued[at - 1] : undefined;
+	const goTo = (item: QueueItem | undefined) => {
+		if (item) navigate(`/pr/${item.repo}/${item.number}`);
+	};
+	// The next pull request loads behind this one, so Next is instant.
+	const nextPath = next && `/pr/${next.repo}/${next.number}`;
+	useEffect(() => {
+		if (active && nextPath && data) preload.current(nextPath);
+	}, [active, nextPath, !!data]);
+
 	// The keys are codediff.nvim's: a and s switch the view, C shows comments
-	// and P shows unexported declarations.
+	// and P shows unexported declarations. n and p go through the queue.
 	useEffect(() => {
 		if (!active) return;
 		const onKey = (event: KeyboardEvent) => {
 			if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event))
 				return;
-			if ((event.key === "a" || event.key === "s") && modules.length > 0)
+			if (event.key === "n" && next) goTo(next);
+			else if (event.key === "p" && previous) goTo(previous);
+			else if ((event.key === "a" || event.key === "s") && modules.length > 0)
 				show(mode === "api" ? "diff" : "api");
 			else if (event.key === "C" && shown === "api") toggleComments();
 			else if (event.key === "P" && shown === "api") toggleUnexported();
@@ -374,6 +406,28 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 	});
 
 	const changed = modules.filter((m) => moduleStatus(m) !== "unchanged").length;
+	const queueTools = queued.length > 0 && (
+		<span class="queue">
+			<span class="muted">
+				{at >= 0
+					? `${at + 1} of ${queued.length}`
+					: `${queued.length} to review`}
+			</span>
+			<button
+				type="button"
+				class={reviewedHere.has(key) ? "next ready" : "next"}
+				disabled={!next}
+				onClick={() => goTo(next)}
+				title={
+					next
+						? `Next: ${next.repo}#${next.number} ${next.title} (n). The one before: p`
+						: "Nothing left to review in the list"
+				}
+			>
+				Next →
+			</button>
+		</span>
+	);
 	const switcher = (
 		<span class="view-switch">
 			<button
@@ -454,7 +508,13 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 			)}
 			{data && (
 				<>
-					<Strip data={data} now={now} reload={load} tools={switcher} />
+					<Strip
+						data={data}
+						now={now}
+						reload={load}
+						tools={switcher}
+						queue={queueTools}
+					/>
 					{shown === "wait" ? (
 						<p class="muted">Reading the API of the changed modules…</p>
 					) : (
@@ -485,11 +545,14 @@ function Strip({
 	now,
 	reload,
 	tools,
+	queue,
 }: {
 	data: Detail;
 	now: number;
 	reload: () => Promise<void>;
 	tools: ComponentChildren;
+	// The review queue's place and its Next button.
+	queue: ComponentChildren;
 }) {
 	const { pr } = data;
 	const totals = useMemo(() => fileTotals(data.files), [data.files]);
@@ -580,6 +643,7 @@ function Strip({
 					{tools}
 					{data.viewer.toLowerCase() !== pr.author.toLowerCase() &&
 						!pr.mergedAt && <Verdict data={data} reload={reload} />}
+					{queue}
 					<ThemeButton />
 				</span>
 			</div>
@@ -657,6 +721,7 @@ function Verdict({
 			setMessage({ ok: true, text: `${EVENT_TEXT[event][0]} posted` });
 			setBody("");
 			setBoxOpen(false);
+			markReviewed(`${data.pr.repo}#${data.pr.number}`);
 			await reload();
 		} catch (error) {
 			setMessage({ ok: false, text: (error as Error).message });

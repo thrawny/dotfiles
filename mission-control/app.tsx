@@ -12,7 +12,9 @@ import {
 	lines,
 	listHref,
 	navigate,
+	preload,
 	REVIEW_MARK,
+	setQueue,
 	ThemeButton,
 } from "./ui.tsx";
 
@@ -51,9 +53,24 @@ type Filters = {
 // arrives.
 let wantReadyLabel = false;
 
+// The list's last query, so a review page opened from a link queues the
+// pull requests the list showed last.
+const QUERY_KEY = "mc-list-query";
+
+function savedQuery(): string {
+	try {
+		return localStorage.getItem(QUERY_KEY) ?? "";
+	} catch {
+		return "";
+	}
+}
+
 function readFilters(): Filters {
-	const p = new URLSearchParams(location.search);
-	if (!location.search) {
+	const search = location.pathname.startsWith("/pr/")
+		? savedQuery()
+		: location.search;
+	const p = new URLSearchParams(search);
+	if (!search) {
 		wantReadyLabel = true;
 		p.set("review", "none");
 		p.set("age", "-7");
@@ -93,8 +110,14 @@ function writeFilters(f: Filters) {
 	// Layout is always written, so a view without filters keeps a query and
 	// is not replaced by the default view on reload.
 	p.set("layout", f.side ? "side" : "stack");
+	try {
+		localStorage.setItem(QUERY_KEY, `?${p}`);
+	} catch {}
 	// The list can change in the background while a review page shows.
-	if (location.pathname.startsWith("/pr/")) return;
+	if (location.pathname.startsWith("/pr/")) {
+		listHref.current = `/?${p}`;
+		return;
+	}
 	history.replaceState(null, "", `?${p}`);
 }
 
@@ -237,6 +260,24 @@ function App() {
 	const members = (data?.members ?? []).filter(
 		(m) => !filters.author.length || filters.author.includes(m),
 	);
+	// The review queue: the open pull requests the list shows, in its order.
+	useEffect(() => {
+		setQueue(
+			members
+				.flatMap((m) =>
+					bucketRows(visible.filter((p) => p.author === m)).flatMap(
+						(group) => group.rows,
+					),
+				)
+				.filter((p) => !p.mergedAt)
+				.map((p) => ({
+					repo: p.repo,
+					number: p.number,
+					title: p.title,
+					reviewers: p.reviewers.map((r) => r.login),
+				})),
+		);
+	}, [visible, members.join(",")]);
 	const open = prs.filter((p) => !p.draft && !p.mergedAt);
 	const count = (bucket: Bucket) =>
 		open.filter((p) => p.bucket === bucket).length;
@@ -424,6 +465,17 @@ function FilterBar(props: {
 	);
 }
 
+// A member's pull requests by bucket, in the list's order. Merged pull
+// requests list the newest merge first.
+function bucketRows(prs: PR[]) {
+	return BUCKETS.map((bucket) => {
+		const rows = prs.filter((p) => p.bucket === bucket.id);
+		if (bucket.id === "merged")
+			rows.sort((x, y) => (y.mergedAt ?? "").localeCompare(x.mergedAt ?? ""));
+		return { bucket, rows };
+	});
+}
+
 function MemberCard(props: {
 	login: string;
 	prs: PR[];
@@ -453,13 +505,7 @@ function MemberCard(props: {
 					</span>
 				))}
 			</summary>
-			{BUCKETS.map((b) => {
-				const rows = prs.filter((p) => p.bucket === b.id);
-				// Merged pull requests list the newest merge first.
-				if (b.id === "merged")
-					rows.sort((x, y) =>
-						(y.mergedAt ?? "").localeCompare(x.mergedAt ?? ""),
-					);
+			{bucketRows(prs).map(({ bucket: b, rows }) => {
 				if (!rows.length) return null;
 				return (
 					<section class="bucket">
@@ -628,7 +674,6 @@ function Router() {
 	const [path, setPath] = useState(location.pathname);
 	const route = routeOf(path);
 	const [opened, setOpened] = useState<Opened[]>([]);
-	const [listOpened, setListOpened] = useState(!route);
 	const listScroll = useRef(0);
 
 	useEffect(() => {
@@ -653,7 +698,6 @@ function Router() {
 			);
 			return;
 		}
-		setListOpened(true);
 		document.title = "Mission control";
 		requestAnimationFrame(() => scrollTo(0, listScroll.current));
 	}, [path]);
@@ -718,6 +762,16 @@ function Router() {
 		};
 	}, []);
 
+	preload.current = (target: string) => {
+		const page = routeOf(target);
+		if (page)
+			setOpened((old) =>
+				old.some((o) => o.key === page.key)
+					? old
+					: [...old, page].slice(-REVIEWS_KEPT),
+			);
+	};
+
 	// A plain click on a link to a review page switches in place. A click
 	// with a modifier opens a new tab as usual.
 	useEffect(() => {
@@ -743,11 +797,11 @@ function Router() {
 
 	return (
 		<>
-			{listOpened && (
-				<Page active={!route}>
-					<App />
-				</Page>
-			)}
+			{/* The list opens at once, also behind a review page, as it makes
+			    the review queue. */}
+			<Page active={!route}>
+				<App />
+			</Page>
 			{opened.map((o) => (
 				<Page key={o.key} active={route?.key === o.key}>
 					<Review repo={o.repo} number={o.number} />

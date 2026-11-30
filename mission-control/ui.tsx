@@ -1,7 +1,51 @@
 // Pieces the list page and the review page share.
 
 import { createContext } from "preact";
+import { useEffect, useState } from "preact/hooks";
 import type { BotReview } from "./model.ts";
+
+// A pull request in the review queue.
+export type QueueItem = {
+	repo: string;
+	number: number;
+	title: string;
+	reviewers: string[];
+};
+
+export const prKey = (pr: { repo: string; number: number }) =>
+	`${pr.repo}#${pr.number}`;
+
+// The review queue: the list's open pull requests, with its filters, in its
+// order. The list sets it, and the review page's Next goes through it.
+const queue = { items: [] as QueueItem[] };
+// Pull requests reviewed on this page since it loaded. The list's copy of
+// the reviewers is older than that.
+export const reviewedHere = new Set<string>();
+const QUEUE_EVENT = "mc-queue";
+
+export function setQueue(items: QueueItem[]) {
+	queue.items = items;
+	dispatchEvent(new Event(QUEUE_EVENT));
+}
+
+export function markReviewed(key: string) {
+	reviewedHere.add(key);
+	dispatchEvent(new Event(QUEUE_EVENT));
+}
+
+export function useQueue(): QueueItem[] {
+	const [, bump] = useState(0);
+	useEffect(() => {
+		const changed = () => bump((n) => n + 1);
+		addEventListener(QUEUE_EVENT, changed);
+		return () => removeEventListener(QUEUE_EVENT, changed);
+	}, []);
+	return queue.items;
+}
+
+// Opens a review page in the background, so a switch to it is instant. The
+// router sets it.
+export const preload = { current: (_path: string) => {} };
 
 // Whether a page is the one on screen. Pages that stay open in the
 // background keep their state but leave the keys and the title alone.
