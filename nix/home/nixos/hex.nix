@@ -50,8 +50,11 @@ in
     installModel = true;
     settings = {
       shortcut_mode = "toggle";
-      # Ctrl+Shift+V pastes in Ghostty as well as in GUI apps.
+      # Ctrl+Shift+V everywhere, as voxtype did, so Ghostty pastes. Some GUI
+      # apps bind it to something else (VS Code's Markdown preview).
       paste_with_shift = true;
+      # Open the mic only while recording, as voxtype did.
+      release_microphone_while_idle = true;
       indicator_position = "hidden";
       # Declaring the Global mode owns all of it: replacements, transformations
       # and rewriting edited in Hex's window are reset on the next switch.
