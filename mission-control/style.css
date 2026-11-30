@@ -611,11 +611,40 @@ body.review-mode {
 	display: grid;
 	grid-template-columns: minmax(13rem, 18rem) minmax(0, 1fr);
 }
+.file-side {
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	border-right: 1px solid var(--line);
+}
+/* Looks like a tree row, so the description reads as the first item. */
+.desc-row {
+	flex: none;
+	margin: 0.4rem 0.5rem 0.1rem;
+	padding: 0.25rem 0.5rem;
+	border: 0;
+	border-radius: 4px;
+	background: none;
+	color: var(--muted);
+	font:
+		0.8rem system-ui,
+		-apple-system,
+		sans-serif;
+	text-align: left;
+	cursor: pointer;
+}
+.desc-row:hover {
+	background: var(--code-bg);
+	color: var(--fg);
+}
+.desc-row.on {
+	background: var(--mod-bg);
+	color: var(--fg);
+}
 /* The file tree draws in its own shadow root and reads these colours. */
 .file-list {
+	flex: 1;
 	min-height: 0;
-	height: 100%;
-	border-right: 1px solid var(--line);
 	--trees-bg-override: var(--bg);
 	--trees-fg-override: var(--fg);
 	--trees-fg-muted-override: var(--muted);

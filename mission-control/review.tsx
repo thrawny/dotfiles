@@ -1480,7 +1480,18 @@ function Diff({
 				.filter(Boolean)
 				.join(" ")}
 		>
-			<nav class="file-list" ref={treeHost} />
+			<div class="file-side">
+				{/* The description, as a row above the files: it shows first. */}
+				<button
+					type="button"
+					class={current < 0 ? "desc-row on" : "desc-row"}
+					aria-pressed={current < 0}
+					onClick={() => jump(-1)}
+				>
+					Description
+				</button>
+				<nav class="file-list" ref={treeHost} />
+			</div>
 			<div class="diff-view" ref={root} hidden={!!renderedFile} />
 			{renderedFile && (
 				<RenderedFile
