@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 import os
 import re
-import shlex
 import sys
 from pathlib import Path
 from typing import NoReturn
@@ -102,14 +101,13 @@ class Refused(Exception):
 
 
 def split_string(value: str) -> list[str]:
-    # GNU -S has its own escapes and ${VAR} expansion. Without either, its
-    # splitting matches POSIX shell words.
-    if "\\" in value or "$" in value:
-        raise Refused("escapes and ${VAR} in -S are not supported in the sandbox")
-    try:
-        return shlex.split(value)
-    except ValueError as error:
-        raise Refused(f"cannot split -S string: {error}") from error
+    # GNU -S has quotes, escapes, ${VAR} expansion, # comments and more
+    # separators than a shell. A string with none of them splits on spaces
+    # and tabs alike in both; anything else is refused, not guessed at.
+    for char in value:
+        if char in "\"'#$\\" or (not char.isprintable() and char != "\t"):
+            raise Refused("this -S string is not supported in the sandbox")
+    return [word for word in value.replace("\t", " ").split(" ") if word]
 
 
 def parse_options(

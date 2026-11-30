@@ -46,7 +46,16 @@ def test_env_redacts_every_printing_form(args: list[str]):
     assert "DEMO_TOKEN=REDACTED_1234" in result.stdout.replace("\0", "\n")
 
 
-@pytest.mark.parametrize("args", [["--env0-from-file"], ["-x"], ["-S", "${HOME}"]])
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--env0-from-file"],
+        ["-x"],
+        ["-S", "${HOME}"],
+        ["-S", "A=1 #true"],
+        ["-S", "A=1\fsh -c true"],
+    ],
+)
 def test_env_refuses_what_it_cannot_model(args: list[str]):
     # A newer real env may print the environment for an option the shim
     # does not know, so the shim must not hand it over.
