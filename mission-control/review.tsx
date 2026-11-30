@@ -536,7 +536,6 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 					)}
 				</>
 			)}
-			<KeyHelp />
 		</div>
 	);
 }
@@ -557,12 +556,11 @@ const KEYS: [string, string][] = [
 	["?", "This list"],
 ];
 
-// The review keys, shown by ?. Escape or a click outside closes it.
-function KeyHelp() {
+// The review keys, shown by ? on any page. Escape or a click outside
+// closes it. The list has no keys of its own.
+export function KeyHelp({ onList }: { onList: boolean }) {
 	const dialog = useRef<HTMLDialogElement>(null);
-	const active = useContext(Active);
 	useEffect(() => {
-		if (!active) return;
 		const onKey = (event: KeyboardEvent) => {
 			if (
 				event.key !== "?" ||
@@ -580,11 +578,11 @@ function KeyHelp() {
 		};
 		window.addEventListener("keydown", onKey, true);
 		return () => window.removeEventListener("keydown", onKey, true);
-	}, [active]);
+	}, []);
 	return (
 		// closedby="any" closes it on a click outside, as on Escape.
 		<dialog class="key-help" ref={dialog} {...{ closedby: "any" }}>
-			<h2>Keys</h2>
+			<h2>{onList ? "Keys on a review page" : "Keys"}</h2>
 			<dl>
 				{KEYS.map(([keys, text]) => (
 					<>

@@ -1,7 +1,7 @@
 import { type ComponentChildren, render } from "preact";
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { BUCKETS, type Bucket, OLD_DAYS, type PR, WARN_DAYS } from "./model.ts";
-import { Review } from "./review.tsx";
+import { KeyHelp, Review } from "./review.tsx";
 import {
 	Active,
 	ago,
@@ -807,6 +807,7 @@ function Router() {
 					<Review repo={o.repo} number={o.number} />
 				</Page>
 			))}
+			<KeyHelp onList={!route} />
 		</>
 	);
 }

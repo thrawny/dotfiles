@@ -846,7 +846,7 @@ body.review-mode {
 }
 
 /* The key list that ? opens on the review page. */
-.review-page > .key-help {
+.key-help {
 	width: max-content;
 	max-width: calc(100vw - 2rem);
 	margin: auto;
