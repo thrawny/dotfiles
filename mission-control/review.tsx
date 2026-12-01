@@ -523,7 +523,7 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 							key={shown === "api" ? `api:${api.settings}` : "diff"}
 							entries={entries}
 							prUrl={data.pr.url}
-							markdownUrl={`/api/pr/${repo}/${number}/markdown`}
+							markdownUrl={`/api/pr/${repo}/${number}/markdown?head=${data.headSha}`}
 							header={<Description html={data.bodyHTML} />}
 							focus={focus}
 							onCurrent={(id) => {
@@ -915,6 +915,35 @@ function Description({ html }: { html: string }) {
 
 // A new Markdown file as GitHub renders it, in place of the viewer, when
 // one file shows at a time. The viewer takes files and diffs only.
+type Rendered = { html: string; headSha: string };
+
+// Rendered Markdown by its request URL, which names the head commit. The
+// review fetches each new Markdown file in the background when it opens,
+// so the file shows at once. A failed render leaves the cache to try again.
+const renders = new Map<string, Promise<Rendered>>();
+const rendered = new Map<string, Rendered>();
+
+const renderUrl = (url: string, path: string) =>
+	`${url}&path=${encodeURIComponent(path)}`;
+
+function fetchRendered(src: string): Promise<Rendered> {
+	let job = renders.get(src);
+	if (!job) {
+		job = fetch(src).then(async (res) => {
+			const json = (await res.json()) as Partial<Rendered> & {
+				error?: string;
+			};
+			if (!res.ok) throw new Error(json.error ?? `HTTP ${res.status}`);
+			const done = { html: json.html ?? "", headSha: json.headSha ?? "" };
+			rendered.set(src, done);
+			return done;
+		});
+		job.catch(() => renders.delete(src));
+		renders.set(src, job);
+	}
+	return job;
+}
+
 function RenderedFile({
 	url,
 	prUrl,
@@ -931,8 +960,9 @@ function RenderedFile({
 	reading: boolean;
 	toggleReading: () => void;
 }) {
-	const [html, setHtml] = useState<string | null>(null);
-	const [head, setHead] = useState("");
+	const src = renderUrl(url, file.path);
+	const [html, setHtml] = useState(() => rendered.get(src)?.html ?? null);
+	const [head, setHead] = useState(() => rendered.get(src)?.headSha ?? "");
 	const [error, setError] = useState<string | null>(null);
 	const box = useNewTabLinks(html ?? "");
 	// GitHub leaves relative links and images as written. They point into the
@@ -961,17 +991,11 @@ function RenderedFile({
 	}, [html, head]);
 	useEffect(() => {
 		let stale = false;
-		fetch(`${url}?path=${encodeURIComponent(file.path)}`)
-			.then(async (res) => {
-				const json = (await res.json()) as {
-					html?: string;
-					headSha?: string;
-					error?: string;
-				};
-				if (!res.ok) throw new Error(json.error ?? `HTTP ${res.status}`);
+		fetchRendered(src)
+			.then((done) => {
 				if (stale) return;
-				setHead(json.headSha ?? "");
-				setHtml(json.html ?? "");
+				setHead(done.headSha);
+				setHtml(done.html);
 			})
 			.catch((e: Error) => {
 				if (!stale) setError(e.message);
@@ -979,7 +1003,7 @@ function RenderedFile({
 		return () => {
 			stale = true;
 		};
-	}, [url, file.path]);
+	}, [src]);
 	return (
 		<div class="diff-view rendered" ref={paneRef}>
 			<div class="rendered-head">
@@ -1171,6 +1195,12 @@ function Diff({
 			? shownFile
 			: null;
 	const pane = useRef<HTMLDivElement | null>(null);
+	// Every new Markdown file renders in the background as the review opens.
+	useEffect(() => {
+		for (const { file } of entries)
+			if (file && isMarkdown(file.path) && newFileText(file) !== null)
+				fetchRendered(renderUrl(markdownUrl, file.path)).catch(() => {});
+	}, [entries, markdownUrl]);
 	// The description and rendered Markdown read in a centred column unless
 	// the reviewer chose the full width. The choice holds for every pull request.
 	const [reading, setReading] = useState(() => saved("mc-reading") !== "0");
