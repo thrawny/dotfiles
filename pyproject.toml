@@ -32,6 +32,7 @@ include = [
   "bin/incus-pull-sessions",
   "bin/telegram-notify",
   "bin/zmx-list",
+  "bin/ai-usage",
 ]
 exclude = [
   ".venv",
@@ -69,6 +70,7 @@ extend-include = [
   "bin/prctl",
   "bin/run-if-changed",
   "bin/nvim-here",
+  "bin/ai-usage",
 ]
 
 [tool.ruff.lint]
