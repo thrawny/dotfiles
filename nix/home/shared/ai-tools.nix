@@ -9,6 +9,7 @@
 }@args:
 let
   hmLib = lib.hm;
+  manageClaudeSettings = config.dotfiles.claude.manageSettings;
   containerAssets = args.containerAssets or null;
   dotfiles = args.dotfiles or null;
   repoBacked = homeSource == "repo";
@@ -48,6 +49,15 @@ let
 in
 {
   options.dotfiles = {
+    claude.manageSettings = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Seed and link Claude Code's settings file. Turn off on a machine whose
+        settings file is managed by hand: the switch then leaves
+        ~/.claude/settings.json alone.
+      '';
+    };
     agentInstructions = lib.listToAttrs (
       map (block: {
         inherit (block) name;
@@ -74,8 +84,7 @@ in
         fi
       '';
     }
-    // lib.optionalAttrs repoBacked {
-      seedCodexConfig = seedExampleRepo "config/codex/config.example.toml" "config/codex/config.toml";
+    // lib.optionalAttrs (repoBacked && manageClaudeSettings) {
       seedClaudeSettings = seedExampleRepo "config/claude/settings.example.json" "config/claude/settings.json";
       # Claude Code saves settings via a temp file beside the first symlink
       # target, so a link through home-manager-files hits the read-only store.
@@ -83,12 +92,13 @@ in
         run ln -sfn ${lib.escapeShellArg "${dotfiles}/config/claude/settings.json"} \
           ${lib.escapeShellArg "${config.home.homeDirectory}/.claude/settings.json"}
       '';
+    }
+    // lib.optionalAttrs repoBacked {
+      seedCodexConfig = seedExampleRepo "config/codex/config.example.toml" "config/codex/config.toml";
       seedClaudeLocalInstructions = seedClaudeLocalInstructionsRepo;
       seedPiSettings = seedExampleRepo "config/pi/settings.example.json" "config/pi/settings.json";
     }
-    // lib.optionalAttrs storeBacked {
-      seedCodexConfig = seedExampleStore (configPath "codex/config.example.toml") "${config.home.homeDirectory}/.codex/config.toml";
-
+    // lib.optionalAttrs (storeBacked && manageClaudeSettings) {
       seedClaudeSettings = hmLib.dag.entryBefore [ "linkGeneration" ] ''
         dest_path=${lib.escapeShellArg "${config.home.homeDirectory}/.claude/settings.json"}
         if [ -L "$dest_path" ]; then
@@ -103,6 +113,9 @@ in
           chmod 0644 "$dest_path"
         fi
       '';
+    }
+    // lib.optionalAttrs storeBacked {
+      seedCodexConfig = seedExampleStore (configPath "codex/config.example.toml") "${config.home.homeDirectory}/.codex/config.toml";
 
       seedPiSettings = seedExampleStore (configPath "pi/settings.example.json") "${config.home.homeDirectory}/.pi/agent/settings.json";
     };

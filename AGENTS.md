@@ -70,3 +70,5 @@ Colors live in one canonical document, `nix/themes/monokai.json` (semantic/synta
 ## Example/live settings pairs
 
 Claude (`config/claude/settings.example.json`), Codex (`config/codex/config.example.toml`), and Pi (`config/pi/settings.example.json`) each have a gitignored live counterpart without the `example` infix. Update the example first, then update the live file by default without asking. Only leave the live file unchanged when the user explicitly requests it.
+
+A machine with `dotfiles.claude.manageSettings = false` has no `config/claude/settings.json`. Its live Claude settings file is `~/.claude/settings.json` itself, a real file managed by hand. Update the example, then edit that file.

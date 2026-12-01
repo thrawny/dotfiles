@@ -11,6 +11,10 @@
   # re-import nixpkgs for this host; that is the price of the one package.
   nixpkgs.config.allowUnfree = true;
 
+  # The settings file here is managed by hand: a switch leaves
+  # ~/.claude/settings.json alone.
+  dotfiles.claude.manageSettings = false;
+
   dotfiles.agentSkills.herdrTui = true;
   dotfiles.herdrApp.enable = true;
 
