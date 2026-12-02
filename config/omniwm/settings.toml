@@ -266,6 +266,16 @@ yOffset = 0.0
 [workspaceBar.iconOverrides]
 
 [[appRules]]
+bundleId = "anomaly.hex"
+id = "12A871D1-8E7D-4C95-AD72-F671802CBF36"
+layout = "float"
+
+[[appRules]]
+bundleId = "com.anthropic.claudefordesktop"
+id = "82BB4190-BD94-44F0-96F2-769BD14B20DB"
+layout = "float"
+
+[[appRules]]
 bundleId = "com.openai.codex"
 id = "6A31F08A-4051-4354-B439-42F4C71894A3"
 minHeight = 600.0
