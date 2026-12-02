@@ -16,5 +16,5 @@ Differences from the Hyprland binds:
 - Unavailable in 0.7.6: new Ghostty window (Option+Return), directional monitor focus, window groups' next (Option+Shift+G), Option+Shift+W (close the workspace) and Option+B.
 - Number keys use fixed workspace IDs, not Hyprland's position in the workspace list. OmniWM's `switchWorkspaceSlot.N` counts per monitor, so it would move `code` off Option+3.
 - Option+scroll has no workspace switch. Option+Shift+scroll scrolls columns (`scrollModifierKey`).
-- Scratchpad slots (`toggleScratchpad.N`) exist but are unbound: a window must be assigned by hand, not matched by app.
+- Option+O toggles 1Password (scratchpad 1) and Option+P toggles Spotify (scratchpad 2). OmniWM rules cannot assign a scratchpad, so the `omniwm-scratchpads` launchd agent runs `scratchpad-assign` on every window change. A new slot needs an entry there, a hotkey and a label. Unlike Hyprland, the toggle does not launch a closed app.
 - Monitors are placed by `[monitors] ranking`: first connected entry is the main monitor, the next is secondary. `code` (workspace 3) uses secondary.

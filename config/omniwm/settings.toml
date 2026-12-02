@@ -198,6 +198,8 @@ mode = "macOS"
 [scratchpads]
 
 [scratchpads.labels]
+1 = "1Password"
+2 = "Spotify"
 
 [shellPermissions]
 programs = []
@@ -389,7 +391,7 @@ id = "75537CD9-0CFB-5303-90A5-FEB2CB983001"
 layout = "float"
 
 [[hotkeys]]
-binding = "Unassigned"
+binding = "Option+O"
 id = "toggleScratchpad.1"
 
 [[hotkeys]]
@@ -397,7 +399,7 @@ binding = "Unassigned"
 id = "assignFocusedWindowToScratchpad.1"
 
 [[hotkeys]]
-binding = "Unassigned"
+binding = "Option+P"
 id = "toggleScratchpad.2"
 
 [[hotkeys]]
@@ -1253,7 +1255,7 @@ binding = "Unassigned"
 id = "toggleShellWidget.workspaces"
 
 [[hotkeys]]
-binding = "Option+O"
+binding = "Unassigned"
 id = "openApp.com.1password.1password"
 
 [[workspaces]]

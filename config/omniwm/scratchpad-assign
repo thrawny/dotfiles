@@ -1,0 +1,26 @@
+#!/bin/bash
+# Puts each new window of a scratchpad app into its OmniWM scratchpad slot,
+# so the toggleScratchpad.N hotkeys work like Hyprland's special workspaces.
+# OmniWM rules cannot assign a scratchpad, so `omniwmctl watch` runs this
+# on every window change. Slots match the hotkeys and labels in settings.toml.
+set -u
+
+omniwmctl=/opt/homebrew/bin/omniwmctl
+
+slots=(
+	"com.1password.1password 1"
+	"com.spotify.client 2"
+)
+
+for entry in "${slots[@]}"; do
+	read -r bundle_id slot <<<"$entry"
+	window_ids=$(
+		"$omniwmctl" query windows --bundle-id "$bundle_id" --format json |
+			/usr/bin/jq -r '.result.payload.windows[]? | select(.isScratchpad | not) | .id'
+	)
+	for window_id in $window_ids; do
+		# Assigning hides the window. Reveal it, so a fresh launch still shows up.
+		"$omniwmctl" window assign-to-scratchpad "$window_id" "$slot" >/dev/null &&
+			"$omniwmctl" command scratchpad toggle "$slot" >/dev/null
+	done
+done
