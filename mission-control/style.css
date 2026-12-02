@@ -715,8 +715,9 @@ body.review-mode {
 }
 /* The reading view, for the description and rendered Markdown: text in a
    centred column of about 80 characters, in a larger size. Tables and code
-   blocks start at the text's left edge and may grow to the right, up to a
-   wider limit, so they need not scroll. */
+   blocks may grow wider than the text, up to a wider limit, so they need
+   not scroll. They grow equally on both sides and stay centred. One no
+   wider than the text starts at the text's left edge. */
 .reading-width .markdown-body {
 	--text-width: 52rem;
 	--wide-width: 72rem;
@@ -736,7 +737,10 @@ body.review-mode {
 .reading-width
 	.markdown-body
 	> :is(table, pre, .highlight, markdown-accessiblity-table) {
-	max-width: min(var(--wide-width), 100% - var(--gutter) - 1.5rem);
+	width: max-content;
+	min-width: min(var(--text-width), 100% - 3rem);
+	max-width: min(var(--wide-width), 100% - 3rem);
+	margin-inline: auto;
 }
 /* GitHub wraps tables in this element, which shows inline by default, and
    an inline box ignores the width rules above. */
