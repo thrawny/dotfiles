@@ -46,7 +46,8 @@ def load() -> dict[str, Any]:
         return {}
     except OSError as error:
         raise ConfigError(f"cannot read {path}: {error.strerror}") from None
-    except tomllib.TOMLDecodeError as error:
+    except ValueError as error:
+        # TOMLDecodeError, or UnicodeDecodeError for a file that is not UTF-8.
         raise ConfigError(f"cannot parse {path}: {error}") from None
 
 
