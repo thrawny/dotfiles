@@ -1289,7 +1289,7 @@ layoutType = "niri"
 name = "4"
 
 [workspaces.monitorAssignment]
-type = "secondary"
+type = "main"
 
 [[workspaces]]
 id = "E7244CA1-ADED-5F3B-BFB7-363175A70E19"
@@ -1297,7 +1297,7 @@ layoutType = "niri"
 name = "5"
 
 [workspaces.monitorAssignment]
-type = "secondary"
+type = "main"
 
 [[workspaces]]
 id = "D57A0713-B475-51D4-A67D-78D0026A5C00"
@@ -1305,7 +1305,7 @@ layoutType = "niri"
 name = "6"
 
 [workspaces.monitorAssignment]
-type = "secondary"
+type = "main"
 
 [[workspaces]]
 id = "E80CDA65-5472-52AF-990F-133AB14DB563"
@@ -1313,7 +1313,7 @@ layoutType = "niri"
 name = "7"
 
 [workspaces.monitorAssignment]
-type = "secondary"
+type = "main"
 
 [[workspaces]]
 id = "679405FD-7650-5A08-8D0E-1C6DDF7D7786"
@@ -1321,7 +1321,7 @@ layoutType = "niri"
 name = "8"
 
 [workspaces.monitorAssignment]
-type = "secondary"
+type = "main"
 
 [[workspaces]]
 id = "5D21B0CB-5F39-501F-B1EB-E87DB92A5167"
@@ -1329,7 +1329,7 @@ layoutType = "niri"
 name = "9"
 
 [workspaces.monitorAssignment]
-type = "secondary"
+type = "main"
 
 [[workspaces]]
 id = "6C3E5748-CFD2-59CB-AE01-C21F278277AD"
@@ -1337,4 +1337,4 @@ layoutType = "niri"
 name = "10"
 
 [workspaces.monitorAssignment]
-type = "secondary"
+type = "main"
