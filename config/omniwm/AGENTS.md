@@ -17,4 +17,4 @@ Differences from the Hyprland binds:
 - Number keys use fixed workspace IDs, not Hyprland's position in the workspace list. OmniWM's `switchWorkspaceSlot.N` counts per monitor, so it would move `code` off Option+3.
 - Option+scroll has no workspace switch. Option+Shift+scroll scrolls columns (`scrollModifierKey`).
 - Scratchpad slots (`toggleScratchpad.N`) exist but are unbound: a window must be assigned by hand, not matched by app.
-- Monitors are placed by `[monitors] ranking`: first connected entry is the main monitor, the next is secondary. `code` (workspace 3) uses secondary.
+- Monitors are placed by `[monitors] ranking`: first connected entry is the main monitor, the next is secondary. `code` (workspace 3) and workspaces 4 to 10 use secondary.
