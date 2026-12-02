@@ -14,7 +14,8 @@ self=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/$(basename "${BASH_SOURCE[
 work_config="$(dirname "$self")/work-config"
 
 team=$("$work_config" github.review_team) || {
-  echo "pr-review: set github.review_team (org/team) in $("$work_config" --path)" >&2
+  # Exit 1 is "not set"; work-config has already explained any other failure.
+  [[ $? -ne 1 ]] || echo "pr-review: set github.review_team (org/team) in $("$work_config" --path)" >&2
   exit 1
 }
 org=${team%%/*}

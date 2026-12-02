@@ -42,8 +42,14 @@ const MERGED_MAX_DAYS = 30;
 const FILES_KEPT = 30;
 
 function workConfig(key: string): string[] {
-	const out = Bun.spawnSync(["work-config", key], { stderr: "ignore" });
-	if (out.exitCode !== 0) return [];
+	const out = Bun.spawnSync(["work-config", key], { stderr: "pipe" });
+	// Exit 1 means not configured; anything else is a config that exists but
+	// cannot be read, which must not pass for a missing setting.
+	if (out.exitCode === 1) return [];
+	if (out.exitCode !== 0)
+		throw new Error(
+			out.stderr.toString().trim() || `work-config ${key} failed`,
+		);
 	return out.stdout.toString().split("\n").filter(Boolean);
 }
 
