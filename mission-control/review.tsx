@@ -371,8 +371,14 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 				!item.reviewers.some((login) => login.toLowerCase() === me)),
 	);
 	const at = queued.findIndex((item) => prKey(item) === key);
-	const next = at >= 0 ? queued[at + 1] : queued[0];
-	const previous = at > 0 ? queued[at - 1] : undefined;
+	// The queue wraps: after the last pull request comes the first one left.
+	const others = queued.length - (at >= 0 ? 1 : 0);
+	const next =
+		others > 0 ? queued[at >= 0 ? (at + 1) % queued.length : 0] : undefined;
+	const previous =
+		others > 0
+			? queued[((at >= 0 ? at : 0) - 1 + queued.length) % queued.length]
+			: undefined;
 	const goTo = (item: QueueItem | undefined) => {
 		if (item) navigate(`/pr/${item.repo}/${item.number}`);
 	};
