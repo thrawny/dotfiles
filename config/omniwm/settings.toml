@@ -109,6 +109,12 @@ terminal = "terminal"
 [monitors]
 
 [[monitors.ranking]]
+name = "DELL U2725QE (2)"
+
+[[monitors.ranking]]
+name = "DELL U2725QE (1)"
+
+[[monitors.ranking]]
 name = "Q27G2WG4"
 
 [[monitors.ranking]]
