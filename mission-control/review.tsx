@@ -899,8 +899,47 @@ function useNewTabLinks(html: string) {
 			link.setAttribute("target", "_blank");
 			link.setAttribute("rel", "noopener");
 		}
+		if (box.current) renderDiagrams(box.current);
 	}, [html]);
 	return box;
+}
+
+// Mermaid loads only when a page has a diagram, as it is large.
+let mermaidLib: Promise<typeof import("mermaid").default> | null = null;
+let diagrams = 0;
+
+// GitHub leaves Mermaid diagrams to a script on its own page. A PR body has
+// them as a section with the source in a pre, and a rendered file as a
+// highlighted code block. A diagram that fails to render stays as source.
+async function renderDiagrams(box: HTMLElement) {
+	const blocks = [
+		...box.querySelectorAll<HTMLElement>(
+			'section[data-type="mermaid"], .highlight-source-mermaid',
+		),
+	];
+	if (blocks.length === 0) return;
+	mermaidLib ??= import("mermaid").then((m) => m.default);
+	const mermaid = await mermaidLib;
+	mermaid.initialize({
+		startOnLoad: false,
+		securityLevel: "strict",
+		theme: isDark() ? "dark" : "default",
+	});
+	for (const block of blocks) {
+		const source = block.querySelector("pre")?.textContent ?? "";
+		const id = `mc-diagram-${++diagrams}`;
+		try {
+			const { svg } = await mermaid.render(id, source);
+			const figure = document.createElement("div");
+			figure.className = "diagram";
+			figure.innerHTML = svg;
+			block.replaceWith(figure);
+		} catch {
+			// Mermaid leaves its error drawing in the body.
+			document.getElementById(`d${id}`)?.remove();
+			block.querySelector(".js-render-enrichment-loader")?.remove();
+		}
+	}
 }
 
 // The description as GitHub renders it, in full. It sits at the top of the

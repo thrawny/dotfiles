@@ -894,3 +894,17 @@ body.review-mode {
 		ui-monospace,
 		monospace;
 }
+
+/* A Mermaid diagram from a description or Markdown file, centred. */
+.markdown-body .diagram {
+	margin-bottom: 16px;
+	text-align: center;
+}
+.markdown-body .diagram svg {
+	max-width: 100%;
+	height: auto;
+}
+/* GitHub's loader for a diagram, shown until the diagram renders. */
+.markdown-body .js-render-enrichment-loader {
+	display: none;
+}
