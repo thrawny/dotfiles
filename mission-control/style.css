@@ -404,7 +404,7 @@ body.review-mode {
 	overflow: hidden;
 	--diffs-font-family:
 		"CaskaydiaMono Nerd Font", ui-monospace, "SF Mono", Menlo, monospace;
-	--diffs-font-size: 12.5px;
+	--diffs-font-size: 13.5px;
 	--diffs-header-font-family: system-ui, -apple-system, sans-serif;
 }
 /* A page kept open behind the one on screen. It keeps the window's size,
