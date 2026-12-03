@@ -59,8 +59,8 @@ A repo on some other branch stays on it: only its local default branch moves.
 If that branch's PR has merged, the repo switches to the default branch and
 deletes the merged one, unless the tree is dirty or the branch has commits the
 PR did not. Linked worktrees on a merged PR's branch are removed, with the
-same conditions, unless Herdr has them open, Herdr is installed but cannot
-answer, or they live under $CODE_DIR.
+same conditions, unless Herdr has them open, a running Herdr cannot answer,
+or they live under $CODE_DIR.
 Branches of tasks snoozed with `moto snooze` are always kept.
 
 With -p, a checkout that is idle on some other branch switches to its default
@@ -246,8 +246,9 @@ retire_branch() {
 # kept, then a note. Worktrees without a merged PR say nothing.
 #
 # Two kinds of worktree are never removed. One Herdr has open as a workspace
-# would leave that workspace pointing at a missing directory, so when Herdr is
-# on PATH but cannot list its worktrees, none is removed. One under
+# would leave that workspace pointing at a missing directory, so when a Herdr
+# server is running but cannot list its worktrees, none is removed. With no
+# Herdr socket nothing can be open in it. One under
 # $code_dir, outside this repo's own directory, was put there on purpose: a
 # checkout code-sync tracks as a repo of its own, or part of a multi-service
 # stack grouped in one folder.
@@ -283,7 +284,8 @@ retire_worktrees() {
 
   # An empty reply, or one without .result.worktrees, makes jq fail too: input
   # errors when there is nothing to read, and iterating null is an error.
-  if command -v herdr >/dev/null 2>&1; then
+  if [[ -S ${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock} ]] &&
+    command -v herdr >/dev/null 2>&1; then
     open_paths=$(herdr worktree list --cwd "$repo" 2>/dev/null |
       jq -rn 'input | .result.worktrees[] | select(.open_workspace_id) | .path' 2>/dev/null) ||
       herdr_known=false
