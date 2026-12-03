@@ -1058,6 +1058,7 @@ const KEYS: [string, string][] = [
 	["r", "Open or close the call sites of the current module"],
 	["R", "Call sites of every declaration, or of the changed ones"],
 	["n, p", "Next or previous pull request to review"],
+	["A, A", "Approve: the first press arms, the second posts"],
 	["Enter", "Post the armed approval"],
 	["Escape", "Cancel the approval, or close the comment box"],
 	["g", "Back to the list"],
@@ -1330,6 +1331,8 @@ function Verdict({
 			)
 				return;
 			else if (event.key === "Enter" && armed) press(armed);
+			// A twice approves: the first arms the button, the second posts.
+			else if (event.key === "A") press("APPROVE");
 			else return;
 			event.preventDefault();
 			event.stopPropagation();
