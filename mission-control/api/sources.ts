@@ -129,6 +129,19 @@ export async function fetchCommits(repo: Repo, shas: string[]) {
 	await utimes(repo.dir, new Date(), new Date()).catch(() => {});
 }
 
+// Reads the output of git ls-tree -z into a map from path to blob id.
+function treeEntries(out: Buffer, files: Map<string, string>) {
+	for (const entry of out.toString().split("\0")) {
+		// <mode> <type> <id>\t<path>
+		const tab = entry.indexOf("\t");
+		if (tab < 0) continue;
+		const [mode, type, id] = entry.slice(0, tab).split(" ");
+		// A symlink is a blob too, with the link's target as its text.
+		if (type === "blob" && mode !== "120000")
+			files.set(entry.slice(tab + 1), id);
+	}
+}
+
 // The files directly in the given directories at a commit, as a map from
 // path to blob id. "." is the repository's root.
 export async function listFiles(
@@ -137,35 +150,34 @@ export async function listFiles(
 	dirs: string[],
 ): Promise<Map<string, string>> {
 	const files = new Map<string, string>();
-	const read = async (paths: string[]) => {
-		const out = await git(repo, ["ls-tree", "-z", commit, "--", ...paths]);
-		for (const entry of out.toString().split("\0")) {
-			// <mode> <type> <id>\t<path>
-			const tab = entry.indexOf("\t");
-			if (tab < 0) continue;
-			const [mode, type, id] = entry.slice(0, tab).split(" ");
-			// A symlink is a blob too, with the link's target as its text.
-			if (type === "blob" && mode !== "120000")
-				files.set(entry.slice(tab + 1), id);
-		}
-	};
+	const read = async (paths: string[]) =>
+		treeEntries(
+			await git(repo, ["ls-tree", "-z", commit, "--", ...paths]),
+			files,
+		);
 	const nested = dirs.filter((dir) => dir !== ".").map((dir) => `${dir}/`);
 	if (nested.length > 0) await read(nested);
 	if (dirs.includes(".")) await read([]);
 	return files;
 }
 
-// The text of each blob, by id. Blobs the repository lacks are fetched in one
-// request.
-export async function readBlobs(
+// Every file of a commit, as a map from path to blob id. The trees came with
+// the commit, so this reads no blob.
+export async function listTree(
 	repo: Repo,
-	ids: string[],
+	commit: string,
 ): Promise<Map<string, string>> {
-	const unique = [...new Set(ids)];
-	const texts = new Map<string, string>();
-	if (unique.length === 0) return texts;
-	const stdin = `${unique.join("\n")}\n`;
-	const check = await git(repo, ["cat-file", "--batch-check"], { stdin });
+	const files = new Map<string, string>();
+	treeEntries(await git(repo, ["ls-tree", "-r", "-z", commit]), files);
+	return files;
+}
+
+// Fetches the blobs the repository lacks, in one request.
+export async function fetchBlobs(repo: Repo, ids: string[]) {
+	if (ids.length === 0) return;
+	const check = await git(repo, ["cat-file", "--batch-check"], {
+		stdin: `${ids.join("\n")}\n`,
+	});
 	const missing = check
 		.toString()
 		.split("\n")
@@ -177,8 +189,22 @@ export async function readBlobs(
 			["-c", "fetch.negotiationAlgorithm=noop", ...FETCH, "--stdin", "origin"],
 			{ stdin: `${missing.join("\n")}\n`, network: true },
 		);
+}
+
+// The text of each blob, by id. Blobs the repository lacks are fetched in one
+// request.
+export async function readBlobs(
+	repo: Repo,
+	ids: string[],
+): Promise<Map<string, string>> {
+	const unique = [...new Set(ids)];
+	const texts = new Map<string, string>();
+	if (unique.length === 0) return texts;
+	await fetchBlobs(repo, unique);
 	// <id> blob <size>\n<bytes>\n, once per blob, in the order asked.
-	const out = await git(repo, ["cat-file", "--batch"], { stdin });
+	const out = await git(repo, ["cat-file", "--batch"], {
+		stdin: `${unique.join("\n")}\n`,
+	});
 	let at = 0;
 	for (const id of unique) {
 		const end = out.indexOf("\n", at);

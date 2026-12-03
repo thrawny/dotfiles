@@ -1,0 +1,26 @@
+Item  src/shop/server.ts:3  (src/shop/index.ts)
+  src/app.tsx:5  in run, from 5
+  src/shop/index.ts:2
+LIMIT  src/shop/server.ts:4  (src/shop/index.ts)
+  src/shop/server.ts:12  in Shop.charge, from 11
+Shop  src/shop/server.ts:6  (src/shop/index.ts)
+  src/shop/index.ts:1
+  src/shop/server.test.ts:4
+  src/shop/server.ts:15  in Shop.open, from 14
+  src/shop/server.ts:23  in start, from 22
+Shop.checkout  src/shop/server.ts:8  (src/shop/index.ts)
+  src/app.tsx:10  in run, from 5  possible
+  src/shop/server.test.ts:5  possible
+Shop.charge  src/shop/server.ts:11  (src/shop/index.ts)
+  src/shop/server.ts:9  in Shop.checkout, from 8
+Shop.open  src/shop/server.ts:14  (src/shop/index.ts)
+  src/shop/server.ts:23  in start, from 22
+start  src/shop/server.ts:22  (src/shop/index.ts)
+  src/app.tsx:6  in run, from 5
+  src/shop/index.ts:1
+  src/shop/server.test.ts:6
+toCents  src/money.ts:1  (src/money.ts)
+  src/app.tsx:7  in run, from 5
+  src/app.tsx:12  in run, from 5
+  src/money.ts:4
+  src/shop/server.ts:9  in Shop.checkout, from 8

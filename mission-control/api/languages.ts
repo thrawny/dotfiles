@@ -155,3 +155,77 @@ export function pathsToRead(
 	}
 	return paths;
 }
+
+// A place that uses a declaration, at the head commit.
+export type CallSite = {
+	file: string;
+	line: number;
+	// A match by name alone: a method called on a value whose type is not
+	// known.
+	possible?: boolean;
+	// Whether the file is a test.
+	test?: boolean;
+	// Whether the pull request changed the file.
+	changed?: boolean;
+	// Whether the file is one of the module's own.
+	own?: boolean;
+	// The function around it.
+	within?: string;
+	// The lines of the file to show with it, in ApiSites.lines.
+	first: number;
+	last: number;
+};
+
+// One declaration of a module, and where it is used.
+export type SymbolSites = {
+	// The module's id.
+	module: string;
+	// "Open", or "Store.Get" for a method.
+	name: string;
+	// Where it is declared at the head commit.
+	file: string;
+	line: number;
+	// The call sites, the most telling first. total counts the ones left out
+	// too.
+	sites: CallSite[];
+	total: number;
+};
+
+export type ApiSites = {
+	headSha: string;
+	symbols: SymbolSites[];
+	// Per file, the text of the lines its call sites show, by line number.
+	lines: Record<string, Record<number, string>>;
+	// What went wrong for a language. Its modules then show no call sites.
+	errors: string[];
+};
+
+// What a language's scanner takes: the modules to find the uses of, and the
+// text of every file that may use one, the modules' own files among them.
+export type SitesRequest = {
+	modules: {
+		id: string;
+		// The files the module is declared in.
+		files: string[];
+		// Go: the path other packages import it by, or "" when unknown.
+		importPath?: string;
+	}[];
+	files: Record<string, string>;
+	// Every source path of the language at the commit, to tell what an import
+	// names.
+	paths: string[];
+};
+
+// A call site as a scanner finds it. start is the line the function around
+// it starts on.
+export type FoundSite = {
+	file: string;
+	line: number;
+	possible?: boolean;
+	within?: string;
+	start?: number;
+};
+
+export type FoundSymbol = Omit<SymbolSites, "sites" | "total"> & {
+	sites: FoundSite[];
+};

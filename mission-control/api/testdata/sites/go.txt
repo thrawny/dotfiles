@@ -1,0 +1,57 @@
+module internal/store/package store | internal/store/store.go, internal/store/key.go | example.com/m/internal/store
+=== internal/store/store.go
+package store
+
+type Mode int
+
+type Store struct {
+	Name string
+	Mode Mode
+}
+
+func New() *Store { return &Store{Name: "x"} }
+
+func Open(path string) (*Store, error) {
+	s := New()
+	s.Put(path, "")
+	return s, nil
+}
+
+func (s *Store) Put(key, value string) { hidden() }
+
+func hidden() {}
+=== internal/store/key.go
+package store
+
+var Default = New()
+
+func use() {
+	New := 1
+	_ = New
+}
+=== internal/store/store_test.go
+package store
+
+import "testing"
+
+func TestOpen(t *testing.T) {
+	s, _ := Open("a")
+	s.Put("k", "v")
+}
+=== cmd/tool/main.go
+package main
+
+import (
+	"fmt"
+	st "example.com/m/internal/store"
+)
+
+func main() {
+	path := fmt.Sprint("a", 1)
+	s, err := st.Open(path)
+	fmt.Println(s, err)
+	s.Put("a", "b")
+	var m st.Mode
+	_ = m
+	fmt.Put()
+}

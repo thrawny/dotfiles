@@ -908,3 +908,118 @@ body.review-mode {
 .markdown-body .js-render-enrichment-loader {
 	display: none;
 }
+
+/* The call sites of a declaration, in a row under it in the API view. */
+.sites {
+	font-family: system-ui, -apple-system, sans-serif;
+	font-size: 0.8rem;
+	white-space: normal;
+	border-block: 1px solid var(--line);
+	background: var(--bg);
+}
+.sites-row {
+	display: flex;
+	align-items: baseline;
+	gap: 0.5rem;
+	width: 100%;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	padding: 0.15rem 0.75rem;
+	text-align: left;
+	color: var(--accent);
+}
+.sites-row:hover {
+	background: var(--code-bg);
+}
+.sites-fold {
+	width: 0.8rem;
+	color: var(--muted);
+}
+.site {
+	margin: 0.4rem 0.75rem 0.75rem 2.05rem;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	overflow: hidden;
+}
+.site-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.6rem;
+	padding: 0.25rem 0.6rem;
+	border-bottom: 1px solid var(--line);
+	background: var(--code-bg);
+}
+.site-at {
+	font-family: var(--diffs-font-family);
+	cursor: pointer;
+}
+.site-more {
+	margin-left: auto;
+	border: 0;
+	background: none;
+	padding: 0;
+	color: var(--muted);
+	font-variant-numeric: tabular-nums;
+}
+.site-more:hover {
+	color: var(--accent);
+}
+.site-code {
+	padding: 0.3rem 0;
+	font-family: var(--diffs-font-family);
+	font-size: var(--diffs-font-size);
+	line-height: 1.5;
+}
+.site-line {
+	display: flex;
+}
+.site-line.hit {
+	background: var(--mod-bg);
+}
+.site-no {
+	flex: none;
+	width: 3.5rem;
+	padding-right: 0.9rem;
+	text-align: right;
+	color: var(--muted);
+	user-select: none;
+	font-variant-numeric: tabular-nums;
+}
+.site-text {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	tab-size: 2;
+}
+.site-rest {
+	margin: 0 0.75rem 0.6rem 2.05rem;
+}
+/* In a module's header: who uses it, and the switch for the call sites of
+   every declaration. */
+.used-by {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 0.4rem;
+	color: var(--muted);
+}
+.used-by .link {
+	border: 0;
+	background: none;
+	padding: 0;
+	color: var(--accent);
+}
+.sites-every {
+	padding: 0 0.45rem;
+	font-size: 0.75rem;
+	color: var(--muted);
+}
+.sites-every.on {
+	color: var(--fg);
+	border-color: var(--accent);
+}
+.view-switch .finding {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+}

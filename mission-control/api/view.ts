@@ -1,6 +1,6 @@
 // Builds a pull request's API view: what each changed module exports at the
 // base and at the head commit, without function bodies.
-import { mkdir, rename, stat } from "node:fs/promises";
+import { mkdir, readdir, rename, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
@@ -34,10 +34,12 @@ const REPOS_MAX_BYTES = 2 * 1024 ** 3;
 
 type Extractor = (request: ExtractRequest) => Promise<ExtractedModule[]>;
 
-async function helper(
+// Runs a helper program: the request as JSON on its stdin, the answer as JSON
+// on its stdout.
+export async function helper<T>(
 	command: string[],
-	request: ExtractRequest,
-): Promise<ExtractedModule[]> {
+	request: unknown,
+): Promise<T> {
 	const proc = Bun.spawn(command, {
 		stdin: Buffer.from(JSON.stringify(request)),
 		stdout: "pipe",
@@ -49,8 +51,11 @@ async function helper(
 		proc.exited,
 	]);
 	if (code !== 0) throw new Error(err.trim() || `exit ${code}`);
-	return (JSON.parse(out) as { modules: ExtractedModule[] }).modules;
+	return JSON.parse(out) as T;
 }
+
+const extractWith = async (command: string[], request: ExtractRequest) =>
+	(await helper<{ modules: ExtractedModule[] }>(command, request)).modules;
 
 let goBinary: Promise<string> | null = null;
 
@@ -59,7 +64,11 @@ let goBinary: Promise<string> | null = null;
 export function buildGoHelper(): Promise<string> {
 	goBinary ??= (async () => {
 		const source = join(import.meta.dir, "goapi");
-		const hash = Bun.hash(await Bun.file(join(source, "main.go")).bytes());
+		const names = (await readdir(source)).filter((n) => n.endsWith(".go"));
+		const texts = await Promise.all(
+			names.sort().map((name) => Bun.file(join(source, name)).text()),
+		);
+		const hash = Bun.hash(texts.join("\0"));
 		const dir = join(CACHE_DIR, "bin");
 		const binary = join(dir, `goapi-${hash.toString(16)}`);
 		if (await stat(binary).catch(() => null)) return binary;
@@ -86,14 +95,14 @@ export function buildGoHelper(): Promise<string> {
 }
 
 export const EXTRACTORS: Partial<Record<LanguageId, Extractor>> = {
-	go: async (request) => helper([await buildGoHelper()], request),
+	go: async (request) => extractWith([await buildGoHelper()], request),
 	// -I keeps Python from importing code of the reviewed repository.
 	python: (request) =>
-		helper(["python3", "-I", join(import.meta.dir, "pyapi.py")], request),
+		extractWith(["python3", "-I", join(import.meta.dir, "pyapi.py")], request),
 	typescript: extractTypeScript,
 };
 
-const NAMES: Record<LanguageId, string> = {
+export const NAMES: Record<LanguageId, string> = {
 	go: "Go",
 	python: "Python",
 	typescript: "TypeScript",

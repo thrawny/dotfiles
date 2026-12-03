@@ -16,7 +16,14 @@ import {
 import type { ComponentChildren } from "preact";
 import { createPortal } from "preact/compat";
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { ApiModule, ApiSide, ApiView } from "./api/languages.ts";
+import type {
+	ApiModule,
+	ApiSide,
+	ApiSites,
+	ApiView,
+	CallSite,
+	SymbolSites,
+} from "./api/languages.ts";
 import {
 	fileTotals,
 	isMarkdown,
@@ -95,7 +102,13 @@ type Entry = {
 };
 
 // Where to scroll once the diff shows: an item, or a line in it.
-type Focus = { id: string; line?: number; side?: "deletions" | "additions" };
+// plain leaves the line unmarked.
+type Focus = {
+	id: string;
+	line?: number;
+	side?: "deletions" | "additions";
+	plain?: boolean;
+};
 
 const apiText = (side: ApiSide | null) => (side ? side.lines.join("\n") : "");
 
@@ -138,12 +151,222 @@ function plainText(entry: Entry): string | null {
 	return head && entry.status !== "modified" ? apiText(head) : null;
 }
 
-function entryDiff(entry: Entry): FileDiffMetadata {
+// whole keeps every line of a module's API in the diff, so a declaration
+// that did not change is there to show its call sites.
+function entryDiff(entry: Entry, whole = false): FileDiffMetadata {
 	if (entry.file) return toFileDiff(entry.file);
 	const { id, language, base, head } = entry.module as ApiModule;
 	const side = (lines: ApiSide | null) =>
 		lines && { name: id, lang: language, contents: apiText(lines) };
-	return parseDiffFromFile(side(base), side(head));
+	return parseDiffFromFile(
+		side(base),
+		side(head),
+		whole ? { context: head?.lines.length ?? 0 } : undefined,
+	);
+}
+
+// The declarations of a module that are used somewhere, by the line of the
+// head API text that declares them.
+function declaredLines(
+	module: ApiModule,
+	sites: ApiSites | null,
+): Map<number, SymbolSites> {
+	const found = new Map<number, SymbolSites>();
+	const head = module.head;
+	if (!sites || !head) return found;
+	const lineOf = new Map<string, number>();
+	head.targets.forEach(([file, line], i) => {
+		const key = `${head.sources[file]}:${line}`;
+		if (file >= 0 && !lineOf.has(key)) lineOf.set(key, i + 1);
+	});
+	for (const symbol of sites.symbols) {
+		if (symbol.module !== module.id) continue;
+		const line = lineOf.get(`${symbol.file}:${symbol.line}`);
+		// A declaration the view hides has no line.
+		if (line !== undefined && !found.has(line)) found.set(line, symbol);
+	}
+	return found;
+}
+
+// Of a module's declarations, the lines of the ones the pull request
+// changed: a declaration runs to the next one, or to a blank line.
+function changedLines(module: ApiModule, declared: number[]): Set<number> {
+	const head = module.head?.lines ?? [];
+	if (!module.base) return new Set(declared);
+	const before = new Set(module.base.lines);
+	const starts = new Set(declared);
+	return new Set(
+		declared.filter((line) => {
+			for (let at = line; at <= head.length; at++) {
+				const text = head[at - 1];
+				if (!text.trim() || (at > line && starts.has(at))) return false;
+				if (!before.has(text)) return true;
+			}
+			return false;
+		}),
+	);
+}
+
+// What a call-site row under a declaration shows.
+type SiteNote = { id: string; symbol: SymbolSites; open: boolean };
+
+const siteKey = (id: string, symbol: SymbolSites) => `${id}\n${symbol.name}`;
+
+// Call sites in a row of one file, as one piece of its text.
+type Snippet = Omit<CallSite, "line"> & { hits: number[] };
+
+function snippets(sites: CallSite[]): Snippet[] {
+	const out: Snippet[] = [];
+	for (const site of sites) {
+		const above = out[out.length - 1];
+		if (
+			above &&
+			above.file === site.file &&
+			!above.possible === !site.possible &&
+			site.first <= above.last + 1 &&
+			site.first >= above.first
+		) {
+			above.last = Math.max(above.last, site.last);
+			above.hits.push(site.line);
+			continue;
+		}
+		const { line, ...rest } = site;
+		out.push({ ...rest, hits: [line] });
+	}
+	return out;
+}
+
+// The lines a call site shows above itself before the rest is asked for.
+const SITE_LINES_ABOVE = 4;
+
+const count = (n: number, one: string, many = `${one}s`) =>
+	`${n} ${n === 1 ? one : many}`;
+
+type SiteActions = {
+	toggle: (note: SiteNote) => void;
+	// Opens a line of a file at the head commit.
+	open: (note: SiteNote, file: string, line: number) => void;
+	url: (file: string, line: number) => string;
+	// The snippets shown in full, by key.
+	wide: Set<string>;
+	// Per file, the text of the lines its call sites show.
+	lines: ApiSites["lines"];
+};
+
+// The row under a declaration that counts its call sites, and, once open,
+// the code of each.
+function siteRow(note: SiteNote, actions: SiteActions): HTMLElement {
+	const { symbol } = note;
+	const box = el("div", note.open ? "sites open" : "sites", "");
+	const row = el("button", "sites-row", "") as HTMLButtonElement;
+	row.type = "button";
+	row.title = `Where ${symbol.name} is used (r)`;
+	row.onclick = () => actions.toggle(note);
+	const shown = symbol.sites;
+	const parts = [
+		[shown.filter((s) => s.changed).length, "in this pull request"],
+		[shown.filter((s) => s.test).length, "in tests"],
+		[shown.filter((s) => s.possible).length, "by name only"],
+	] as const;
+	row.append(
+		el("span", "sites-fold", note.open ? "▾" : "▸"),
+		el("span", "", count(symbol.total, "call site")),
+		el(
+			"span",
+			"muted",
+			parts
+				.filter(([n]) => n > 0)
+				.map(([n, text]) => `${n} ${text}`)
+				.join(" · "),
+		),
+	);
+	box.append(row);
+	if (!note.open) return box;
+
+	for (const snippet of snippets(shown)) {
+		const key = `${siteKey(note.id, symbol)}\n${snippet.file}:${snippet.hits[0]}`;
+		const section = el("section", "site", "");
+		const draw = () => {
+			section.replaceChildren();
+			const head = el("div", "site-head", "");
+			const at = el(
+				"a",
+				"site-at",
+				`${snippet.file}:${snippet.hits[0]}`,
+			) as HTMLAnchorElement;
+			at.href = actions.url(snippet.file, snippet.hits[0]);
+			at.title = snippet.changed
+				? "Open in the line diff"
+				: "Open on GitHub: the pull request left this file alone";
+			at.onclick = (event) => {
+				if (event.metaKey || event.ctrlKey) return;
+				event.preventDefault();
+				actions.open(note, snippet.file, snippet.hits[0]);
+			};
+			head.append(at);
+			if (snippet.within)
+				head.append(el("span", "muted", `in ${snippet.within}`));
+			if (snippet.changed) head.append(el("span", "gen", "in this PR"));
+			if (snippet.test) head.append(el("span", "gen", "test"));
+			if (snippet.possible) {
+				const tag = el("span", "gen", "by name");
+				tag.title =
+					"A method of this name is called here. The type it is called on is not known.";
+				head.append(tag);
+			}
+			// The lines above the first call start hidden.
+			const from = Math.max(snippet.first, snippet.hits[0] - SITE_LINES_ABOVE);
+			// A line or two more is not worth a click.
+			const above = from - snippet.first;
+			const hidden = actions.wide.has(key) || above <= 2 ? 0 : above;
+			if (hidden > 0) {
+				const more = el(
+					"button",
+					"site-more",
+					`↑ ${count(hidden, "line")}`,
+				) as HTMLButtonElement;
+				more.type = "button";
+				more.title = snippet.within
+					? `Show the lines from the start of ${snippet.within}`
+					: "Show the lines above";
+				more.onclick = () => {
+					actions.wide.add(key);
+					draw();
+				};
+				head.append(more);
+			}
+			const code = el("div", "site-code", "");
+			const text = actions.lines[snippet.file] ?? {};
+			for (
+				let number = snippet.first + hidden;
+				number <= snippet.last;
+				number++
+			) {
+				const line = el(
+					"div",
+					snippet.hits.includes(number) ? "site-line hit" : "site-line",
+					"",
+				);
+				line.append(
+					el("span", "site-no", String(number)),
+					el("span", "site-text", text[number] ?? ""),
+				);
+				code.append(line);
+			}
+			section.append(head, code);
+		};
+		draw();
+		box.append(section);
+	}
+	if (symbol.total > shown.length)
+		box.append(
+			el(
+				"p",
+				"muted site-rest",
+				`The first ${shown.length} of ${symbol.total} are shown.`,
+			),
+		);
+	return box;
 }
 
 // An entry with nothing to expand: a deleted file or module, or a file
@@ -194,6 +417,12 @@ function isTyping(event: KeyboardEvent) {
 
 type Mode = "diff" | "api";
 
+type SitesState = {
+	data: ApiSites | null;
+	loading: boolean;
+	error: string | null;
+};
+
 type ApiState = {
 	// The newest view that arrived, and the settings it was made with.
 	view: ApiView | null;
@@ -226,6 +455,20 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 		error: null,
 	});
 	const [focus, setFocus] = useState<Focus | null>(null);
+	// The call sites of the modules' declarations, once they arrived.
+	const [sites, setSites] = useState<SitesState>({
+		data: null,
+		loading: false,
+		error: null,
+	});
+	// The declarations whose call sites are open, and the modules that show
+	// the call sites of every declaration. Kept here, so a visit to the line
+	// diff does not close them.
+	const [openSites, setOpenSites] = useState<Set<string>>(() => new Set());
+	const [allSites, setAllSites] = useState<Set<string>>(() => new Set());
+	const wideSites = useRef(new Set<string>());
+	// The declaration a call site was opened from, to come back to.
+	const cameFrom = useRef<Focus | null>(null);
 	const active = useContext(Active);
 	// The item at the top of the diff, or null above the first one.
 	const currentId = useRef<string | null>(null);
@@ -295,6 +538,7 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 			: `${repo}#${number}`;
 	}, [data, active]);
 
+	const key = `${repo}#${number}`;
 	const view = api.view;
 	const modules = view?.modules ?? [];
 	// Without a module there is nothing the API view could show.
@@ -309,7 +553,32 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 		[data?.files, view, shown],
 	);
 
-	// The other view opens at the item that was being read.
+	// The call sites load once the API view shows: the first search of a
+	// repository fetches every source file.
+	const sitesKey = data && shown === "api" ? `${key}@${data.headSha}` : "";
+	const sitesLoaded = useRef("");
+	useEffect(() => {
+		if (!sitesKey || sitesLoaded.current === sitesKey) return;
+		sitesLoaded.current = sitesKey;
+		setSites({ data: null, loading: true, error: null });
+		fetch(`/api/pr/${repo}/${number}/sites`)
+			.then(async (res) => {
+				const json = (await res.json()) as ApiSites & { error?: string };
+				if (!res.ok) throw new Error(json.error ?? `HTTP ${res.status}`);
+				if (sitesLoaded.current === sitesKey)
+					setSites({ data: json, loading: false, error: null });
+			})
+			.catch((e: Error) => {
+				if (sitesLoaded.current === sitesKey)
+					setSites({ data: null, loading: false, error: e.message });
+			});
+	}, [sitesKey]);
+	// Call sites of another commit than the view's would sit on wrong lines.
+	const shownSites =
+		sites.data && sites.data.headSha === view?.headSha ? sites.data : null;
+
+	// The other view opens at the item that was being read, or at the
+	// declaration a call site was opened from.
 	const show = (next: Mode) => {
 		const id = currentId.current;
 		const module =
@@ -317,7 +586,9 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 				? modules.find((m) => id && m.files.includes(id))
 				: modules.find((m) => m.id === id);
 		const target = next === "api" ? module?.id : module?.files[0];
-		setFocus(id ? { id: target ?? id } : null);
+		const back = next === "api" ? cameFrom.current : null;
+		cameFrom.current = null;
+		setFocus(back ?? (id ? { id: target ?? id } : null));
 		setMode(next);
 		save("mc-view", next);
 	};
@@ -330,39 +601,51 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 		setUnexported(!unexported);
 	};
 
-	// From a line of API text to its source: in the line diff when the diff
-	// shows that line, else on GitHub.
-	const openSource = (module: ApiModule, at: "base" | "head", line: number) => {
-		const side = module[at];
-		const target = side?.targets[line - 1];
-		if (!data || !view || !side || !target || target[0] < 0) return;
-		const path = side.sources[target[0]];
+	// A line of a file on GitHub, at one of the view's commits.
+	const lineUrl = (at: "base" | "head", path: string, line: number) => {
+		const sha = at === "head" ? view?.headSha : view?.baseSha;
+		const repoUrl = data?.pr.url.replace(/\/pull\/\d+$/, "");
+		return `${repoUrl}/blob/${sha}/${path.split("/").map(encodeURIComponent).join("/")}#L${line}`;
+	};
+
+	// Opens a line of a file: in the line diff when the diff shows that
+	// line, else on GitHub.
+	const openLine = (at: "base" | "head", path: string, line: number) => {
+		if (!data || !view) return false;
 		const file = data.files.find(
 			(f) => (at === "head" ? f.path : (f.prevPath ?? f.path)) === path,
 		);
-		if (file && showsLine(file, at, target[1])) {
+		if (file && showsLine(file, at, line)) {
 			setFocus({
 				id: file.path,
-				line: target[1],
+				line,
 				side: at === "head" ? "additions" : "deletions",
 			});
 			// The saved choice stays: this is a visit to the line diff.
 			setMode("diff");
-			return;
+			return true;
 		}
-		const sha = at === "head" ? view.headSha : view.baseSha;
-		const repoUrl = data.pr.url.replace(/\/pull\/\d+$/, "");
-		window.open(
-			`${repoUrl}/blob/${sha}/${path.split("/").map(encodeURIComponent).join("/")}#L${target[1]}`,
-			"_blank",
-			"noopener",
-		);
+		window.open(lineUrl(at, path, line), "_blank", "noopener");
+		return false;
+	};
+
+	// From a line of API text to its source.
+	const openSource = (module: ApiModule, at: "base" | "head", line: number) => {
+		const side = module[at];
+		const target = side?.targets[line - 1];
+		if (!side || !target || target[0] < 0) return;
+		openLine(at, side.sources[target[0]], target[1]);
+	};
+
+	// From a call site to its line. The API view opens again at the
+	// declaration it was opened from.
+	const openSite = (from: Focus, path: string, line: number) => {
+		if (openLine("head", path, line)) cameFrom.current = from;
 	};
 
 	// The review queue skips pull requests the reviewer has reviewed, on
 	// GitHub or on this page, but keeps this one, to count its place.
 	const items = useQueue();
-	const key = `${repo}#${number}`;
 	const me = data?.viewer.toLowerCase();
 	const queued = items.filter(
 		(item) =>
@@ -455,6 +738,25 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 					{message.split(":")[0]} API failed
 				</span>
 			))}
+			{shown === "api" && sites.loading && (
+				<span
+					class="muted finding"
+					title="Reading where the rest of the repository uses the changed modules"
+				>
+					Call sites <i class="spinner" />
+				</span>
+			)}
+			{shown === "api" && sites.error && (
+				<span class="refused" title={sites.error}>
+					No call sites
+				</span>
+			)}
+			{shown === "api" &&
+				shownSites?.errors.map((message) => (
+					<span class="refused" title={message}>
+						No {message.split(":")[0]} call sites
+					</span>
+				))}
 			{shown === "api" && (
 				<label title="Show comments in the API view (C)">
 					<input type="checkbox" checked={comments} onChange={toggleComments} />
@@ -538,6 +840,14 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 							oneFile={oneFile}
 							setOneFile={setOneFile}
 							openSource={openSource}
+							sites={shown === "api" ? shownSites : null}
+							openSite={openSite}
+							siteUrl={(path, line) => lineUrl("head", path, line)}
+							openSites={openSites}
+							setOpenSites={setOpenSites}
+							allSites={allSites}
+							setAllSites={setAllSites}
+							wideSites={wideSites.current}
 						/>
 					)}
 				</>
@@ -555,6 +865,8 @@ const KEYS: [string, string][] = [
 	["w", "Full width or reading width"],
 	["a, s", "Diff or API view"],
 	["C, P", "Comments or unexported declarations, in the API view"],
+	["r", "Open or close the call sites of the current module"],
+	["R", "Call sites of every declaration, or of the changed ones"],
 	["n, p", "Next or previous pull request to review"],
 	["Enter", "Post the armed approval"],
 	["Escape", "Cancel the approval, or close the comment box"],
@@ -1132,6 +1444,14 @@ function Diff({
 	openSource,
 	oneFile,
 	setOneFile,
+	sites,
+	openSite,
+	siteUrl,
+	openSites,
+	setOpenSites,
+	allSites,
+	setAllSites,
+	wideSites,
 }: {
 	entries: Entry[];
 	prUrl: string;
@@ -1146,6 +1466,18 @@ function Diff({
 	// description alone before the first file.
 	oneFile: boolean;
 	setOneFile: (on: boolean) => void;
+	// The call sites of the modules' declarations, or null without any.
+	sites: ApiSites | null;
+	openSite: (from: Focus, path: string, line: number) => void;
+	siteUrl: (path: string, line: number) => string;
+	// The declarations whose call sites are open, by siteKey.
+	openSites: Set<string>;
+	setOpenSites: (update: (old: Set<string>) => Set<string>) => void;
+	// The modules that show the call sites of every declaration.
+	allSites: Set<string>;
+	setAllSites: (update: (old: Set<string>) => Set<string>) => void;
+	// The call sites that show every line they came with.
+	wideSites: Set<string>;
 }) {
 	// The viewer measures this element and scrolls it with the files.
 	const headerHost = useMemo(() => document.createElement("div"), []);
@@ -1205,7 +1537,7 @@ function Diff({
 		return () => tree.cleanUp();
 	}, [tree]);
 	const root = useRef<HTMLDivElement>(null);
-	const viewer = useRef<CodeView | null>(null);
+	const viewer = useRef<CodeView<SiteNote> | null>(null);
 	// Generated files start collapsed, and so does a module whose API did not
 	// change. The item to open at a line starts open.
 	const [collapsed, setCollapsed] = useState(
@@ -1233,6 +1565,147 @@ function Diff({
 	const oneFileRef = useRef(oneFile);
 	oneFileRef.current = oneFile;
 	const hasModules = useMemo(() => entries.some((e) => e.module), [entries]);
+
+	// Per module, its declarations that are used somewhere, by the line of API
+	// text that declares them, and the lines of the ones the pull request
+	// changed.
+	const declared = useMemo(() => {
+		const found = new Map<
+			string,
+			{ lines: Map<number, SymbolSites>; changed: Set<number> }
+		>();
+		for (const entry of entries) {
+			if (!entry.module) continue;
+			const lines = declaredLines(entry.module, sites);
+			if (lines.size === 0) continue;
+			found.set(entry.id, {
+				lines,
+				changed:
+					entry.status === "unchanged"
+						? new Set()
+						: changedLines(entry.module, [...lines.keys()]),
+			});
+		}
+		return found;
+	}, [entries, sites]);
+	// Per module, the other modules of the pull request that use it, and how
+	// many files outside them do.
+	const usedBy = useMemo(() => {
+		const owner = new Map<string, string>();
+		for (const { id, module } of entries)
+			for (const path of [
+				...(module?.files ?? []),
+				...(module?.head?.sources ?? []),
+			])
+				owner.set(path, id);
+		const found = new Map<string, { modules: string[]; files: number }>();
+		for (const [id, { lines }] of declared) {
+			const modules = new Set<string>();
+			const files = new Set<string>();
+			for (const symbol of lines.values())
+				for (const site of symbol.sites) {
+					const by = owner.get(site.file);
+					if (by === id) continue;
+					if (by) modules.add(by);
+					else files.add(site.file);
+				}
+			found.set(id, { modules: [...modules].sort(), files: files.size });
+		}
+		return found;
+	}, [entries, declared]);
+	// The call-site rows a module shows: of its changed declarations, or of
+	// every one.
+	const rowsOf = (id: string) => {
+		const known = declared.get(id);
+		if (!known) return [];
+		return [...known.lines]
+			.filter(([line]) => allSites.has(id) || known.changed.has(line))
+			.sort((a, b) => a[0] - b[0]);
+	};
+	// A module that opens for its call sites. The viewer keeps what is below
+	// a module that grows in place, which would move the module itself out of
+	// the window, so the page scrolls to it.
+	const opened = useRef<string | null>(null);
+	const expand = (id: string) => {
+		if (collapsed.has(id)) opened.current = id;
+		setCollapsed((prev) => {
+			if (!prev.has(id)) return prev;
+			const next = new Set(prev);
+			next.delete(id);
+			return next;
+		});
+	};
+	const toggleEvery = (id: string) => {
+		setAllSites((old) => {
+			const next = new Set(old);
+			if (next.has(id)) next.delete(id);
+			else next.add(id);
+			return next;
+		});
+		expand(id);
+	};
+	// Opens the call sites of a module's rows, or closes them when all are
+	// open. A module without a changed declaration shows every row first.
+	const toggleRows = (id: string) => {
+		const keys = rowsOf(id).map(([, symbol]) => siteKey(id, symbol));
+		if (keys.length === 0) return toggleEvery(id);
+		setOpenSites((old) => {
+			const next = new Set(old);
+			const open = keys.every((key) => old.has(key));
+			for (const key of keys)
+				if (open) next.delete(key);
+				else next.add(key);
+			return next;
+		});
+		expand(id);
+	};
+	// The viewer's callbacks outlive a render, so they read these.
+	const declaredRef = useRef(declared);
+	declaredRef.current = declared;
+	const usedByRef = useRef(usedBy);
+	usedByRef.current = usedBy;
+	const allSitesRef = useRef(allSites);
+	allSitesRef.current = allSites;
+	const toggleEveryRef = useRef(toggleEvery);
+	toggleEveryRef.current = toggleEvery;
+	const siteActions = useRef<SiteActions>(null as unknown as SiteActions);
+	siteActions.current = {
+		toggle: (note) =>
+			setOpenSites((old) => {
+				const next = new Set(old);
+				const key = siteKey(note.id, note.symbol);
+				if (next.has(key)) next.delete(key);
+				else next.add(key);
+				return next;
+			}),
+		open: (note, file, line) => {
+			const known = declared.get(note.id);
+			const at = [...(known?.lines ?? [])].find(
+				([, symbol]) => symbol === note.symbol,
+			)?.[0];
+			openSite(
+				{ id: note.id, line: at, side: "additions", plain: true },
+				file,
+				line,
+			);
+		},
+		url: siteUrl,
+		wide: wideSites,
+		lines: sites?.lines ?? {},
+	};
+	// A row is drawn again only when its note is another object, so each
+	// state of a row keeps one note.
+	const notes = useMemo(() => new Map<string, SiteNote>(), [sites]);
+	const noteOf = (id: string, symbol: SymbolSites) => {
+		const open = openSites.has(siteKey(id, symbol));
+		const key = `${siteKey(id, symbol)}\n${open}`;
+		let note = notes.get(key);
+		if (!note) {
+			note = { id, symbol, open };
+			notes.set(key, note);
+		}
+		return note;
+	};
 	// With one file shown, a new Markdown file shows rendered.
 	const shownFile = oneFile ? entries[current]?.file : undefined;
 	const renderedFile =
@@ -1271,7 +1744,7 @@ function Diff({
 		if (!root.current) return;
 		// Header callbacks get the item as context, file or diff alike.
 		type Context = { item: { id: string; collapsed?: boolean } };
-		const options = (): CodeViewOptions<undefined, undefined> => ({
+		const options = (): CodeViewOptions<SiteNote, undefined> => ({
 			theme: { dark: "monokai", light: "github-light" },
 			themeType: isDark() ? "dark" : "light",
 			diffStyle: "unified",
@@ -1289,6 +1762,9 @@ function Diff({
 			// blocks the two-finger swipe back. Lines wrap, so it can go.
 			unsafeCSS: `[data-code]{overscroll-behavior-x:auto}[data-line],[data-no-newline],[data-gutter-buffer],[data-column-number]{--mix-light:0%;--mix-dark:0%}${hasModules ? "[data-column-number]{cursor:pointer}" : ""}`,
 			renderCodeViewHeader: () => headerHost,
+			// The call sites of a declaration, in a row under it.
+			renderAnnotation: (annotation: { metadata: SiteNote }) =>
+				siteRow(annotation.metadata, siteActions.current),
 			renderHeaderPrefix: (_diff: unknown, context: Context) => {
 				const entry = byId.get(context.item.id);
 				// A deleted file has nothing to expand.
@@ -1315,6 +1791,44 @@ function Diff({
 						box.append(el("span", "removed", "deleted module"));
 					if (entry.status === "unchanged")
 						box.append(el("span", "muted", "No API change"));
+					const used = usedByRef.current.get(entry.id);
+					if (used && used.modules.length + used.files > 0) {
+						const by = el("span", "used-by", "used by");
+						for (const id of used.modules) {
+							const link = el(
+								"button",
+								"link",
+								id.slice(id.lastIndexOf("/") + 1),
+							) as HTMLButtonElement;
+							link.type = "button";
+							link.title = `Go to ${id}`;
+							link.onclick = () => pick.current(id);
+							by.append(link);
+						}
+						if (used.files > 0)
+							by.append(
+								el(
+									"span",
+									"muted",
+									`${used.modules.length > 0 ? "+" : ""}${count(used.files, "file")} elsewhere`,
+								),
+							);
+						box.append(by);
+					}
+					if (declaredRef.current.has(entry.id)) {
+						const on = allSitesRef.current.has(entry.id);
+						const every = el(
+							"button",
+							on ? "sites-every on" : "sites-every",
+							"Call sites",
+						) as HTMLButtonElement;
+						every.type = "button";
+						every.setAttribute("aria-pressed", String(on));
+						every.title =
+							"Show the call sites of every declaration, not only of the changed ones (R)";
+						every.onclick = () => toggleEveryRef.current(entry.id);
+						box.append(every);
+					}
 					const tag = el("span", "gen", "API");
 					tag.title = `What ${entry.module.files.join(", ")} ${entry.module.files.length === 1 ? "is" : "are"} part of. A click on a line number opens the source.`;
 					box.append(tag);
@@ -1413,8 +1927,18 @@ function Diff({
 			),
 		[entries],
 	);
+	// The diffs that keep every line, for the modules that show the call
+	// sites of every declaration.
+	const wholeDiffs = useMemo(
+		() => new Map<string, FileDiffMetadata>(),
+		[entries],
+	);
+	// What an item's rows looked like, to tell when they changed.
+	const drawn = useRef(new Map<string, string>());
 	const focused = useRef(false);
 	const wasOneFile = useRef(oneFile);
+	// The file one file at a time last showed.
+	const shownAlone = useRef<number | null>(null);
 	useEffect(() => {
 		const view = viewer.current;
 		if (!view) return;
@@ -1425,13 +1949,26 @@ function Diff({
 				? entries.slice(current, current + 1)
 				: []
 			: entries;
-		const items = shownEntries.map((e): CodeViewItem<undefined> => {
+		const items = shownEntries.map((e): CodeViewItem<SiteNote> => {
 			// A deleted file shows as its header line only.
 			const isCollapsed = collapsed.has(e.id) || staysShut(e);
 			const known = view.getItem(e.id);
+			const rows = rowsOf(e.id).map(([lineNumber, symbol]) => ({
+				lineNumber,
+				metadata: noteOf(e.id, symbol),
+			}));
+			const whole = allSites.has(e.id) && declared.has(e.id);
+			// The header shows who uses the module, so it is drawn again once
+			// the call sites arrive.
+			const look = `${whole}:${declared.has(e.id)}:${rows.map((row) => `${row.lineNumber}${row.metadata.open}`).join()}`;
 			let version = versions.current.get(e.id) ?? 0;
-			if (known && known.collapsed !== isCollapsed) version++;
+			if (
+				known &&
+				(known.collapsed !== isCollapsed || drawn.current.get(e.id) !== look)
+			)
+				version++;
 			versions.current.set(e.id, version);
+			drawn.current.set(e.id, look);
 			// A new file reads as a file, as in codediff.nvim, not as a wall
 			// of added lines.
 			const text = plainText(e);
@@ -1440,13 +1977,20 @@ function Diff({
 					id: e.id,
 					type: "file",
 					file: { name: e.id, contents: text, lang: e.module?.language },
+					annotations: rows,
 					collapsed: isCollapsed,
 					version,
 				};
+			let fileDiff = diffs.get(e.id) as FileDiffMetadata;
+			if (whole) {
+				fileDiff = wholeDiffs.get(e.id) ?? entryDiff(e, true);
+				wholeDiffs.set(e.id, fileDiff);
+			}
 			return {
 				id: e.id,
 				type: "diff",
-				fileDiff: diffs.get(e.id) as FileDiffMetadata,
+				fileDiff,
+				annotations: rows.map((row) => ({ ...row, side: "additions" })),
 				collapsed: isCollapsed,
 				version,
 			};
@@ -1455,10 +1999,25 @@ function Diff({
 		const left = wasOneFile.current && !oneFile;
 		wasOneFile.current = oneFile;
 		if (oneFile) {
-			// Each file starts at its top.
-			jumpedAt.current = Date.now();
-			view.scrollTo({ type: "position", position: 0, behavior: "instant" });
+			// Each file starts at its top. A change to the file on screen, such
+			// as a row of call sites that opens, keeps the place.
+			if (shownAlone.current !== current) {
+				jumpedAt.current = Date.now();
+				view.scrollTo({ type: "position", position: 0, behavior: "instant" });
+			}
+			shownAlone.current = current;
 			return;
+		}
+		shownAlone.current = null;
+		if (opened.current) {
+			jumpedAt.current = Date.now();
+			view.scrollTo({
+				type: "item",
+				id: opened.current,
+				align: "start",
+				behavior: "instant",
+			});
+			opened.current = null;
 		}
 		if (left) {
 			// Back to all files, at the file that was shown.
@@ -1508,12 +2067,21 @@ function Diff({
 				align: "center",
 				behavior: "instant",
 			});
-			view.setSelectedLines({
-				id: focus.id,
-				range: { start: focus.line, end: focus.line, side },
-			});
+			if (!focus.plain)
+				view.setSelectedLines({
+					id: focus.id,
+					range: { start: focus.line, end: focus.line, side },
+				});
 		}
-	}, [entries, collapsed, oneFile, oneFile ? current : null]);
+	}, [
+		entries,
+		collapsed,
+		oneFile,
+		oneFile ? current : null,
+		declared,
+		openSites,
+		allSites,
+	]);
 
 	const jump = (index: number) => {
 		if (oneFile) {
@@ -1593,7 +2161,13 @@ function Diff({
 				if (entry) toggle(entry.id);
 			} else if (event.key === "w") toggleReading();
 			else if (event.key === "g") goBack();
-			else return;
+			else if (
+				(event.key === "r" || event.key === "R") &&
+				declared.has(entries[current]?.id)
+			) {
+				if (event.key === "r") toggleRows(entries[current].id);
+				else toggleEvery(entries[current].id);
+			} else return;
 			event.preventDefault();
 			// The file tree gets no copy of a key the review used.
 			event.stopPropagation();
@@ -1602,7 +2176,7 @@ function Diff({
 		// the file tree does, so the review keys work wherever focus is.
 		window.addEventListener("keydown", onKey, true);
 		return () => window.removeEventListener("keydown", onKey, true);
-	}, [current, entries, oneFile, active]);
+	}, [current, entries, oneFile, active, declared, allSites]);
 
 	return (
 		<div

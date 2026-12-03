@@ -1,0 +1,57 @@
+module src/shop/__init__.py | src/shop/__init__.py, src/shop/server.py
+module src/tools/money.py | src/tools/money.py
+=== src/shop/__init__.py
+from .server import Shop, start
+
+__all__ = ["Shop", "start"]
+=== src/shop/server.py
+from tools.money import to_cents
+
+LIMIT = 10
+
+
+class Shop:
+    def __init__(self, name):
+        self.name = name
+
+    def checkout(self, total):
+        return self.charge(to_cents(total))
+
+    def charge(self, cents):
+        return cents < LIMIT
+
+    @property
+    def title(self):
+        return self.name
+
+
+def start(name):
+    return Shop(name)
+=== src/tools/money.py
+def to_cents(amount):
+    return round(amount * 100)
+=== src/app.py
+import json
+import shop
+from shop import server
+from tools import money
+
+
+def main():
+    s = shop.start("a")
+    total = money.to_cents(
+        3
+    )
+    s.checkout(total)
+    server.Shop.charge(s, 1)
+    json.dumps({})
+    print(s.title)
+=== tests/test_shop.py
+from shop import Shop
+from shop.server import start as begin
+
+
+def test_checkout():
+    shop = Shop("x")
+    assert shop.checkout(1)
+    begin("y")

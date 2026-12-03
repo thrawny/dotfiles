@@ -3,7 +3,9 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { ApiView } from "./api/languages.ts";
+import type { ApiSites, ApiView } from "./api/languages.ts";
+import { apiSites } from "./api/sites.ts";
+import type { Repo } from "./api/sources.ts";
 import { apiView, buildGoHelper, CACHE_DIR } from "./api/view.ts";
 import {
 	type Client,
@@ -329,12 +331,71 @@ async function prMarkdown(repo: string, numberText: string, path: string) {
 // API views of the pull requests opened lately. A view in the making is
 // here too, so a second request waits for the first.
 const apiCache = new Map<string, Promise<ApiView>>();
+// Their call sites, kept the same way.
+const sitesCache = new Map<string, Promise<ApiSites>>();
 
-async function prApi(
+type ViewOptions = { comments: boolean; private: boolean };
+type LookedUp = NonNullable<Awaited<ReturnType<typeof lookUp>>>;
+
+// Where the sources of a repository are read from.
+const sourceRepo = (secret: string, repo: string): Repo => ({
+	dir: join(CACHE_DIR, "repos", `${repo}.git`),
+	url: `https://github.com/${org}/${repo}.git`,
+	auth: `Basic ${btoa(`x-access-token:${secret}`)}`,
+});
+
+// Keeps an answer in the making under a key, and the cache within its size.
+function cached<T>(
+	cache: Map<string, Promise<T>>,
+	key: string,
+	make: () => Promise<T>,
+): Promise<T> {
+	let value = cache.get(key);
+	if (!value) {
+		value = make();
+		cache.set(key, value);
+		// A failed answer is made again on the next request.
+		value.catch(() => cache.delete(key));
+		if (cache.size > FILES_KEPT)
+			cache.delete(cache.keys().next().value as string);
+	}
+	return value;
+}
+
+function viewOf(
+	secret: string,
 	repo: string,
-	numberText: string,
-	options: { comments: boolean; private: boolean },
-) {
+	number: number,
+	raw: LookedUp,
+	options: ViewOptions,
+): Promise<ApiView> {
+	const head = raw.headRefOid;
+	return cached(
+		apiCache,
+		`${repo}@${raw.baseRefOid}...${head}:${options.comments}:${options.private}`,
+		async () => {
+			const [files, base] = await Promise.all([
+				changedFiles(secret, repo, number, head),
+				mergeBase(secret, org, repo, raw.baseRefOid, head),
+			]);
+			return apiView(sourceRepo(secret, repo), base, head, files, options);
+		},
+	);
+}
+
+async function prApi(repo: string, numberText: string, options: ViewOptions) {
+	const number = prNumber(repo, numberText);
+	if (!number)
+		return Response.json({ error: "Bad pull request" }, { status: 400 });
+	const secret = token();
+	const raw = await lookUp(secret, repo, number);
+	if (!raw)
+		return Response.json({ error: "Pull request not found" }, { status: 404 });
+	return Response.json(await viewOf(secret, repo, number, raw, options));
+}
+
+// Where the declarations of the pull request's modules are used.
+async function prSites(repo: string, numberText: string) {
 	const number = prNumber(repo, numberText);
 	if (!number)
 		return Response.json({ error: "Bad pull request" }, { status: 400 });
@@ -343,33 +404,25 @@ async function prApi(
 	if (!raw)
 		return Response.json({ error: "Pull request not found" }, { status: 404 });
 	const head = raw.headRefOid;
-	const key = `${repo}@${raw.baseRefOid}...${head}:${options.comments}:${options.private}`;
-	let view = apiCache.get(key);
-	if (!view) {
-		view = (async () => {
-			const [files, base] = await Promise.all([
+	const sites = cached(
+		sitesCache,
+		`${repo}@${raw.baseRefOid}...${head}`,
+		async () => {
+			// Every declaration, so the answer holds for either setting of the
+			// page.
+			const [view, files] = await Promise.all([
+				viewOf(secret, repo, number, raw, { comments: false, private: true }),
 				changedFiles(secret, repo, number, head),
-				mergeBase(secret, org, repo, raw.baseRefOid, head),
 			]);
-			return apiView(
-				{
-					dir: join(CACHE_DIR, "repos", `${repo}.git`),
-					url: `https://github.com/${org}/${repo}.git`,
-					auth: `Basic ${btoa(`x-access-token:${secret}`)}`,
-				},
-				base,
+			return apiSites(
+				sourceRepo(secret, repo),
 				head,
-				files,
-				options,
+				view.modules,
+				files.map((file) => file.path),
 			);
-		})();
-		apiCache.set(key, view);
-		// A failed view is built again on the next request.
-		view.catch(() => apiCache.delete(key));
-		if (apiCache.size > FILES_KEPT)
-			apiCache.delete(apiCache.keys().next().value as string);
-	}
-	return Response.json(await view);
+		},
+	);
+	return Response.json(await sites);
 }
 
 // Open pages, which a command can tell to show a pull request.
@@ -615,6 +668,19 @@ const server = Bun.serve({
 					comments: asked.has("comments"),
 					private: asked.has("private"),
 				});
+			} catch (error) {
+				console.error(`mission-control: ${(error as Error).message}`);
+				return Response.json(
+					{ error: (error as Error).message },
+					{ status: 502 },
+				);
+			}
+		},
+		// The slowest answer of a pull request: the first one in a repository
+		// fetches every source file.
+		"/api/pr/:repo/:number/sites": async (req) => {
+			try {
+				return await prSites(req.params.repo, req.params.number);
 			} catch (error) {
 				console.error(`mission-control: ${(error as Error).message}`);
 				return Response.json(

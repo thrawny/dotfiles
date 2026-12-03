@@ -1,0 +1,57 @@
+module src/shop/index.ts | src/shop/index.ts, src/shop/server.ts
+module src/money.ts | src/money.ts
+=== src/shop/index.ts
+export { Shop, start } from "./server";
+export type { Item } from "./server";
+=== src/shop/server.ts
+import { toCents } from "../money";
+
+export interface Item { id: string }
+const LIMIT = 10;
+
+export class Shop {
+	constructor(public name: string) {}
+	checkout(total: number) {
+		return this.charge(toCents(total));
+	}
+	charge(cents: number) {
+		return cents < LIMIT;
+	}
+	static open(name: string) {
+		return new Shop(name);
+	}
+	get title() {
+		return this.name;
+	}
+}
+
+export function start(name: string): Shop {
+	return Shop.open(name);
+}
+=== src/money.ts
+export function toCents(amount: number) {
+	return Math.round(amount * 100);
+}
+export default toCents;
+=== src/app.tsx
+import * as shop from "./shop";
+import cents, { toCents as tc } from "@/money";
+import type { Item } from "./shop/server";
+
+export const run = (item: Item) => {
+	const s = shop.start("a");
+	const total = tc(
+		3,
+	);
+	s.checkout(total);
+	s.title;
+	return <Thing shop={s} name={cents(1)} />;
+};
+=== src/shop/server.test.ts
+import { Shop, start as begin } from "./server";
+
+test("checkout", () => {
+	const shop = new Shop("x");
+	expect(shop.checkout(1)).toBe(true);
+	begin("y");
+});

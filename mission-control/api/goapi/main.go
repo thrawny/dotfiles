@@ -1,4 +1,6 @@
 // Command goapi prints what Go packages export, without function bodies.
+// Run as "goapi sites", it finds where their declarations are used instead:
+// see sites.go.
 //
 // It reads a request as JSON on stdin: the Go files of a pull request's
 // packages at its base and head commits, and the files the pull request
@@ -64,17 +66,32 @@ type response struct {
 }
 
 func main() {
-	var req request
-	if err := json.NewDecoder(os.Stdin).Decode(&req); err != nil {
-		fmt.Fprintln(os.Stderr, "goapi:", err)
-		os.Exit(1)
+	// "goapi sites" finds where the declarations of packages are used.
+	var answer any
+	in := json.NewDecoder(os.Stdin)
+	if len(os.Args) > 1 && os.Args[1] == "sites" {
+		var req sitesRequest
+		if err := in.Decode(&req); err != nil {
+			fail(err)
+		}
+		answer = sitesResponse{Symbols: sites(req)}
+	} else {
+		var req request
+		if err := in.Decode(&req); err != nil {
+			fail(err)
+		}
+		answer = response{Modules: modules(req)}
 	}
 	out := json.NewEncoder(os.Stdout)
 	out.SetEscapeHTML(false)
-	if err := out.Encode(response{Modules: modules(req)}); err != nil {
-		fmt.Fprintln(os.Stderr, "goapi:", err)
-		os.Exit(1)
+	if err := out.Encode(answer); err != nil {
+		fail(err)
 	}
+}
+
+func fail(err error) {
+	fmt.Fprintln(os.Stderr, "goapi:", err)
+	os.Exit(1)
 }
 
 func inPackage(name string) bool {

@@ -1,0 +1,20 @@
+LIMIT  src/shop/server.py:3  (src/shop/__init__.py)
+  src/shop/server.py:14  in Shop.charge, from 13
+Shop  src/shop/server.py:6  (src/shop/__init__.py)
+  src/app.py:13  in main, from 7
+  src/shop/__init__.py:1
+  src/shop/server.py:22  in start, from 21
+  tests/test_shop.py:6  in test_checkout, from 5
+Shop.checkout  src/shop/server.py:10  (src/shop/__init__.py)
+  src/app.py:12  in main, from 7  possible
+  tests/test_shop.py:7  in test_checkout, from 5  possible
+Shop.charge  src/shop/server.py:13  (src/shop/__init__.py)
+  src/app.py:13  in main, from 7  possible
+  src/shop/server.py:11  in Shop.checkout, from 10
+start  src/shop/server.py:21  (src/shop/__init__.py)
+  src/app.py:8  in main, from 7
+  src/shop/__init__.py:1
+  tests/test_shop.py:8  in test_checkout, from 5
+to_cents  src/tools/money.py:1  (src/tools/money.py)
+  src/app.py:9  in main, from 7
+  src/shop/server.py:11  in Shop.checkout, from 10

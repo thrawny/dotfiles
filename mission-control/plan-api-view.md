@@ -1,7 +1,7 @@
 # The API view on the review page
 
-Status: built, for Go, Python and TypeScript. This file records how it works,
-and where it left the first plan.
+Status: built, for Go, Python and TypeScript, with call sites. This file
+records how it works, and where it left the first plan.
 
 ## Goal
 
@@ -42,6 +42,7 @@ TypeScript. Mission control works on its own: it never calls Neovim.
   exports nothing then has an API view.
 - The keys are codediff's: `a` and `s` switch the view, `C` shows comments
   and `P` shows unexported declarations. Approving has no key.
+- A changed declaration shows where it is used: see "Call sites" below.
 - The API view loads beside the pull request, so the switch finds it ready.
 
 ## Extraction
@@ -126,14 +127,97 @@ Measured on three public repositories: reading the sources and extracting
 the API took 1.3 to 2.4 seconds the first time, and 0.1 to 0.3 seconds once
 the blobs were there.
 
+## Call sites
+
+A reviewer who sees a declaration change wants to see who calls it, and how
+the caller builds the arguments. The API view shows that under the
+declaration.
+
+On the page:
+
+- A row under each changed declaration counts its call sites at the head
+  commit. A click opens it. The `r` key opens or closes every row of the
+  current module.
+- An open row shows each call site with the lines above it, from the start
+  of the function around it when that is near. A button shows the lines that
+  start hidden.
+- The call sites in other modules come first, then the ones in the module's
+  own files. The files the pull request changed come before the rest, and
+  tests come last.
+- A click on a call site's path opens the line in the line diff when the
+  diff shows it. `a` then goes back to the declaration. A call site in a file
+  the pull request left alone opens on GitHub.
+- "Call sites" in a module's header, and the `R` key, show a row for every
+  declaration that is used, changed or not. The diff then keeps every line
+  of the API.
+- The header names the other modules of the pull request that use the
+  module, and counts the files elsewhere that do. This stands in for a graph
+  of the modules.
+- The call sites load when the API view first shows, apart from the view.
+
+Each language has a scanner beside its extractor: `api/goapi/sites.go`,
+`api/pysites.py` and `api/tssites.ts`. A scanner takes the modules, each
+with the files that declare it, and the text of every file that may use one.
+It finds a use through the imports of the file the use is in.
+
+| Use                                           | How it is found                                          |
+| --------------------------------------------- | -------------------------------------------------------- |
+| A function, type or value from another module | The name the import binds, such as `store.Open`          |
+| The same, in the module's own files           | The name itself, unless the file declares it again       |
+| A re-export, or an import that is never used  | The line of the import                                   |
+| A method                                      | Its name on any value, in a file that imports the module |
+
+No scanner knows the type of a value, so a method match is by name alone.
+The page marks such a call site "by name". A method called on its class, or
+on `self` or `this` inside the class, is a sure match. A property's name
+alone would match too much, so properties and accessors get sure matches
+only. The Go scanner reads the parser's own name resolution to tell a local
+variable from a name of the package. `go/types` would need the source of
+every dependency.
+
+A signature or a type in the module's own files is no call site: the view
+shows it already.
+
+Imports are resolved without the project's settings:
+
+- **Go** reads the module path from the nearest `go.mod` above the package.
+- **Python** does not know the roots that imports start from. `a.b` names a
+  file whose path ends in `a/b.py` or `a/b/__init__.py`, under a directory
+  that is no package itself.
+- **TypeScript** resolves relative paths. It reads no `tsconfig.json`, so a
+  path such as `@/shop/server` names a file whose path ends the same way. An
+  import of a workspace package by its package name is not found.
+
+`api/sites.ts` reads the files. The commit's trees are in the bare
+repository already, so `git ls-tree -r` lists every file without a fetch.
+One fetch brings the source blobs that are missing. After the first pull
+request of a repository, that is only the files that changed since.
+
+- Folders of foreign code are left out, such as `vendor` and
+  `node_modules`.
+- A language with more than 20,000 source files in the repository shows no
+  call sites, and the strip says so.
+- Only a file that holds a module's name goes to the scanner: the Go import
+  path, or the file's name for Python and TypeScript.
+- A declaration sends at most 30 call sites to the page. The answer holds
+  each file's lines once, however many call sites show them.
+
+Measured on public repositories, first fetch included: 2 to 4 seconds for a
+pull request in helm or flask. A pull request that changes a TypeScript
+barrel of 2,700 declarations took 9 seconds and sent 2.6 MB.
+
 ## Server
 
 - `GET /api/pr/<repo>/<n>/api` answers with the modules. `?comments` asks for
   the text with comments, and `?private` for unexported declarations.
+- `GET /api/pr/<repo>/<n>/sites` answers with the call sites of every
+  declaration, exported or not. The page keeps the ones whose declaration
+  its view shows. The answer is cached by repository, base branch tip and
+  head commit.
 - The answer is cached by repository, base branch tip, head commit and
   the two settings.
 - The Go helper is built once into `~/.cache/mission-control/bin`, under a
-  name that carries a hash of its source.
+  name that carries a hash of its source. `goapi sites` runs its scanner.
 - A language that fails, such as Go without a toolchain, is named in the
   answer. Its files keep their line diffs, and the strip says which language
   failed.
@@ -147,10 +231,20 @@ the blobs were there.
 - A case file per language in `api/testdata` holds the sources of both
   commits. Its expected API text is beside it, for comments hidden and
   shown and for unexported declarations shown. `UPDATE_GOLDEN=1 bun test` writes the expected text again.
-- One test builds a git repository in a temp directory and reads a pull
-  request's modules from it by fetch, as from GitHub.
+- A case file per language in `api/testdata/sites` names its modules and
+  holds every file. Its expected call sites are beside it.
+- Two tests build a git repository in a temp directory and read from it by
+  fetch, as from GitHub: a pull request's modules, and the call sites in
+  files the pull request left alone.
 
 ## Not built
+
+- Sure matches for methods. Go could get them from `go/types` with an
+  importer over the fetched files, and TypeScript from the language service.
+- Syntax colours in a call site's code.
+- TypeScript path aliases from `tsconfig.json`, and imports of a workspace
+  package by its name.
+- The call sites of a struct field or an interface member.
 
 - Opening the lines between the hunks of a line diff. The viewer can load
   whole files for that through its `loadDiffFiles` option, and

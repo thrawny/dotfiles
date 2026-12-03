@@ -481,14 +481,19 @@ function barrelOf(sources: Record<string, string>, path: string) {
 
 let compiler: Promise<typeof TS> | null = null;
 
-export async function extractTypeScript(
-	request: ExtractRequest,
-): Promise<ExtractedModule[]> {
-	// The compiler is large, so it loads with the first TypeScript module.
+// The compiler is large, so it loads with the first TypeScript module.
+export async function loadCompiler(): Promise<typeof TS> {
 	compiler ??= import("typescript5").then((module) => module.default);
 	const ts = await compiler;
 	if (typeof ts.transpileDeclaration !== "function")
 		throw new Error("typescript5 is not installed as TypeScript 5");
+	return ts;
+}
+
+export async function extractTypeScript(
+	request: ExtractRequest,
+): Promise<ExtractedModule[]> {
+	const ts = await loadCompiler();
 	const sides = { base: request.base, head: request.head };
 	const extractors = {
 		base: new Extractor(ts, request.base, request.comments, request.private),

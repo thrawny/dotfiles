@@ -7,9 +7,13 @@ import {
 	apiLanguage,
 	type ExtractedModule,
 	type ExtractRequest,
+	type FoundSymbol,
 	LANGUAGES,
+	type LanguageId,
 	pathsToRead,
+	type SitesRequest,
 } from "./languages.ts";
+import { apiSites, SCANNERS } from "./sites.ts";
 import { apiView, EXTRACTORS } from "./view.ts";
 
 const TESTDATA = join(import.meta.dir, "testdata");
@@ -103,6 +107,61 @@ describe("extractors", async () => {
 	}
 });
 
+// A case file of call sites names the modules first, one per line as
+// `module <id> | <files> | <Go import path>`, then holds every file under a
+// line such as `=== cmd/tool/main.go`.
+function parseSitesCase(text: string): SitesRequest {
+	const request: SitesRequest = { modules: [], files: {}, paths: [] };
+	let path: string | null = null;
+	for (const line of text.trimEnd().split("\n")) {
+		const header = line.match(/^=== (.+)$/);
+		if (header) {
+			path = header[1];
+			request.files[path] = "";
+		} else if (path) request.files[path] += `${line}\n`;
+		else {
+			const [id, files, importPath] = line.replace(/^module /, "").split(" | ");
+			request.modules.push({ id, files: files.split(", "), importPath });
+		}
+	}
+	request.paths = Object.keys(request.files);
+	return request;
+}
+
+function renderSites(symbols: FoundSymbol[]): string {
+	return symbols
+		.map((symbol) =>
+			[
+				`${symbol.name}  ${symbol.file}:${symbol.line}  (${symbol.module})`,
+				...symbol.sites.map((site) =>
+					[
+						`  ${site.file}:${site.line}`,
+						site.within && `in ${site.within}, from ${site.start}`,
+						site.possible && "possible",
+					]
+						.filter(Boolean)
+						.join("  "),
+				),
+			].join("\n"),
+		)
+		.join("\n");
+}
+
+// Each case's expected call sites are beside it, in <language>.sites.txt.
+describe("call sites", () => {
+	for (const id of Object.keys(SCANNERS) as LanguageId[])
+		test(id, async () => {
+			const dir = join(TESTDATA, "sites");
+			const request = parseSitesCase(
+				await Bun.file(join(dir, `${id}.txt`)).text(),
+			);
+			const actual = `${renderSites(await SCANNERS[id](request))}\n`;
+			const golden = Bun.file(join(dir, `${id}.sites.txt`));
+			if (Bun.env.UPDATE_GOLDEN) await Bun.write(golden, actual);
+			expect(actual).toBe(await golden.text());
+		});
+});
+
 describe("paths", () => {
 	test("a test file has no API view", () => {
 		expect(apiLanguage("pkg/store.go")?.id).toBe("go");
@@ -177,7 +236,9 @@ describe("apiView", () => {
 		return out.trim();
 	}
 
-	test("reads each module at both commits", async () => {
+	// A repository to fetch from, and a way to commit files to it. null
+	// removes a file.
+	async function remote() {
 		const root = await mkdtemp(join(tmpdir(), "mission-control-api-"));
 		dirs.push(root);
 		const origin = join(root, "origin");
@@ -194,6 +255,16 @@ describe("apiView", () => {
 			await git(origin, "commit", "--quiet", "--message", "change");
 			return git(origin, "rev-parse", "HEAD");
 		};
+		const repo = {
+			dir: join(root, "cache.git"),
+			url: `file://${origin}`,
+			auth: null,
+		};
+		return { repo, commit };
+	}
+
+	test("reads each module at both commits", async () => {
+		const { repo, commit } = await remote();
 		const base = await commit({
 			"store/store.go": "package store\n\nfunc Open() {}\n",
 			"store/keys.go": "package store\n\ntype Key string\n",
@@ -209,7 +280,7 @@ describe("apiView", () => {
 		});
 
 		const view = await apiView(
-			{ dir: join(root, "cache.git"), url: `file://${origin}`, auth: null },
+			repo,
 			base,
 			head,
 			[
@@ -257,5 +328,73 @@ describe("apiView", () => {
 				],
 			},
 		]);
+	});
+
+	test("finds the call sites in files the pull request left alone", async () => {
+		const { repo, commit } = await remote();
+		const base = await commit({
+			"go.mod": "module example.com/shop\n\ngo 1.24\n",
+			"store/store.go": "package store\n\nfunc Open() {}\n",
+			"cmd/tool/main.go":
+				'package main\n\nimport "example.com/shop/store"\n\nfunc main() {\n\tstore.Open()\n}\n',
+			"other/other.go": "package other\n\nfunc Open() {}\n",
+			"vendor/x/x.go":
+				'package x\n\nimport "example.com/shop/store"\n\nvar _ = store.Open\n',
+		});
+		const head = await commit({
+			"store/store.go": "package store\n\nfunc Open(path string) {}\n",
+			"store/store_test.go":
+				'package store\n\nfunc TestOpen() {\n\tOpen("a")\n}\n',
+		});
+		const files = [
+			{ path: "store/store.go", prevPath: null, status: "modified" },
+			{ path: "store/store_test.go", prevPath: null, status: "added" },
+		];
+		const view = await apiView(repo, base, head, files, {
+			comments: false,
+			private: true,
+		});
+		const sites = await apiSites(
+			repo,
+			head,
+			view.modules,
+			files.map((file) => file.path),
+		);
+
+		expect(sites.errors).toEqual([]);
+		expect(sites.symbols).toEqual([
+			{
+				module: "store/package store",
+				name: "Open",
+				file: "store/store.go",
+				line: 3,
+				total: 2,
+				sites: [
+					// The file nobody changed comes first: it is no test.
+					{
+						file: "cmd/tool/main.go",
+						line: 6,
+						within: "main",
+						first: 5,
+						last: 7,
+					},
+					{
+						file: "store/store_test.go",
+						line: 4,
+						within: "TestOpen",
+						test: true,
+						changed: true,
+						own: true,
+						first: 3,
+						last: 5,
+					},
+				],
+			},
+		]);
+		expect(sites.lines["cmd/tool/main.go"]).toEqual({
+			5: "func main() {",
+			6: "\tstore.Open()",
+			7: "}",
+		});
 	});
 });

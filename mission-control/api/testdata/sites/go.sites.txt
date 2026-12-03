@@ -1,0 +1,16 @@
+Mode  internal/store/store.go:3  (internal/store/package store)
+  cmd/tool/main.go:13  in main, from 8
+Store  internal/store/store.go:5  (internal/store/package store)
+  internal/store/store.go:10  in New, from 10
+New  internal/store/store.go:10  (internal/store/package store)
+  internal/store/key.go:3
+  internal/store/store.go:13  in Open, from 12
+Open  internal/store/store.go:12  (internal/store/package store)
+  cmd/tool/main.go:10  in main, from 8
+  internal/store/store_test.go:6  in TestOpen, from 5
+Store.Put  internal/store/store.go:18  (internal/store/package store)
+  cmd/tool/main.go:12  in main, from 8  possible
+  internal/store/store.go:14  in Open, from 12  possible
+  internal/store/store_test.go:7  in TestOpen, from 5  possible
+hidden  internal/store/store.go:20  (internal/store/package store)
+  internal/store/store.go:18  in Store.Put, from 18
