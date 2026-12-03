@@ -59,7 +59,8 @@ A repo on some other branch stays on it: only its local default branch moves.
 If that branch's PR has merged, the repo switches to the default branch and
 deletes the merged one, unless the tree is dirty or the branch has commits the
 PR did not. Linked worktrees on a merged PR's branch are removed, with the
-same conditions, unless Herdr has them open or they live under $CODE_DIR.
+same conditions, unless Herdr has them open, Herdr is installed but cannot
+answer, or they live under $CODE_DIR.
 Branches of tasks snoozed with `moto snooze` are always kept.
 
 With -p, a checkout that is idle on some other branch switches to its default
@@ -245,13 +246,14 @@ retire_branch() {
 # kept, then a note. Worktrees without a merged PR say nothing.
 #
 # Two kinds of worktree are never removed. One Herdr has open as a workspace
-# would leave that workspace pointing at a missing directory. One under
+# would leave that workspace pointing at a missing directory, so when Herdr is
+# on PATH but cannot list its worktrees, none is removed. One under
 # $code_dir, outside this repo's own directory, was put there on purpose: a
 # checkout code-sync tracks as a repo of its own, or part of a multi-service
 # stack grouped in one folder.
 retire_worktrees() {
   local repo=$1 line wt_path='' wt_branch='' open_paths='' pr number head_oid reason log
-  local i git_dirs main_seen=false
+  local i git_dirs main_seen=false herdr_known=true
   local -a wt_paths=() wt_branches=()
 
   # Only the main checkout does this. A linked worktree under $code_dir is a
@@ -281,7 +283,8 @@ retire_worktrees() {
 
   if command -v herdr >/dev/null 2>&1; then
     open_paths=$(herdr worktree list --cwd "$repo" 2>/dev/null |
-      jq -r '.result.worktrees[]? | select(.open_workspace_id) | .path' 2>/dev/null) || true
+      jq -r '.result.worktrees[]? | select(.open_workspace_id) | .path' 2>/dev/null) ||
+      herdr_known=false
   fi
 
   for i in "${!wt_paths[@]}"; do
@@ -294,7 +297,9 @@ retire_worktrees() {
     number=${pr%% *}
     head_oid=${pr#* }
 
-    if printf '%s\n' "$open_paths" | grep -Fxq -- "$wt_path"; then
+    if [[ $herdr_known == false ]]; then
+      reason='Herdr cannot say whether it has it open'
+    elif printf '%s\n' "$open_paths" | grep -Fxq -- "$wt_path"; then
       reason='Herdr has it open'
     elif snoozed "$repo" "$wt_branch"; then
       reason='moto has it snoozed'
