@@ -188,6 +188,23 @@ export async function gitattributes(
 	return res.text();
 }
 
+// A file's text at a commit.
+export async function fileAt(
+	token: string,
+	org: string,
+	repo: string,
+	path: string,
+	sha: string,
+): Promise<string> {
+	const res = await rest(
+		token,
+		`/repos/${org}/${repo}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${sha}`,
+		"application/vnd.github.raw+json",
+	);
+	if (!res.ok) throw new Error(`GitHub ${path}: HTTP ${res.status}`);
+	return res.text();
+}
+
 // The commit a pull request's diff starts from: the newest commit its base
 // and head share.
 export async function mergeBase(

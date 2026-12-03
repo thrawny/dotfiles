@@ -696,6 +696,13 @@ body.review-mode {
 		background: var(--code-dark-bg, var(--bg));
 	}
 }
+/* The header's buttons sit together at its right end. */
+.rendered-head .file-meta {
+	margin-right: auto;
+}
+.rendered-head .width-toggle + .width-toggle {
+	margin-left: -0.5rem;
+}
 .rendered-head {
 	position: sticky;
 	top: 0;
@@ -709,7 +716,6 @@ body.review-mode {
 	font-size: 0.85rem;
 }
 .width-toggle {
-	margin-left: auto;
 	font-size: 0.8rem;
 	padding: 0.15rem 0.6rem;
 }
@@ -1009,7 +1015,8 @@ body.review-mode {
 	padding: 0;
 	color: var(--accent);
 }
-.sites-every {
+.sites-every,
+.show-rendered {
 	padding: 0 0.45rem;
 	font-size: 0.75rem;
 	color: var(--muted);

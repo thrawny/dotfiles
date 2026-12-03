@@ -11,6 +11,7 @@ import {
 	type Client,
 	caseless,
 	client,
+	fileAt,
 	gitattributes,
 	mergeBase,
 	mergedPRs,
@@ -313,12 +314,14 @@ async function prMarkdown(repo: string, numberText: string, path: string) {
 	if (!html) {
 		const files = await changedFiles(secret, repo, number, head);
 		const file = files.find((f) => f.path === path);
-		const text = file && isMarkdown(path) ? newFileText(file) : null;
-		if (text === null)
+		if (!file || !isMarkdown(path) || file.status === "removed")
 			return Response.json(
-				{ error: "Not a new Markdown file in this pull request" },
+				{ error: "No Markdown file at this path in this pull request" },
 				{ status: 404 },
 			);
+		// A new file's text is in its patch. A changed file is read at the head.
+		const text =
+			newFileText(file) ?? (await fileAt(secret, org, repo, path, head));
 		html = renderMarkdown(secret, org, repo, text);
 		markdownCache.set(key, html);
 		html.catch(() => markdownCache.delete(key));

@@ -863,6 +863,7 @@ const KEYS: [string, string][] = [
 	["f", "One file at a time, or all files"],
 	["x", "Fold or unfold the current file"],
 	["w", "Full width or reading width"],
+	["v", "A changed Markdown file: diff, or rendered as it is now"],
 	["a, s", "Diff or API view"],
 	["C, P", "Comments or unexported declarations, in the API view"],
 	["r", "Open or close the call sites of the current module"],
@@ -1274,6 +1275,10 @@ function Description({ html }: { html: string }) {
 // one file shows at a time. The viewer takes files and diffs only.
 type Rendered = { html: string; headSha: string };
 
+// A Markdown file that renders: any but a deleted one.
+const rendersAsMarkdown = (file: PRFile | undefined): file is PRFile =>
+	!!file && isMarkdown(file.path) && file.status !== "removed";
+
 // Rendered Markdown by its request URL, which names the head commit. The
 // review fetches each new Markdown file in the background when it opens,
 // so the file shows at once. A failed render leaves the cache to try again.
@@ -1308,6 +1313,7 @@ function RenderedFile({
 	paneRef,
 	reading,
 	toggleReading,
+	showDiff,
 }: {
 	url: string;
 	prUrl: string;
@@ -1316,6 +1322,8 @@ function RenderedFile({
 	// A centred column of reading width, or the pane's full width.
 	reading: boolean;
 	toggleReading: () => void;
+	// Back to the diff, for a changed file.
+	showDiff?: () => void;
 }) {
 	const src = renderUrl(url, file.path);
 	const [html, setHtml] = useState(() => rendered.get(src)?.html ?? null);
@@ -1366,9 +1374,23 @@ function RenderedFile({
 			<div class="rendered-head">
 				<span class="rendered-path">{file.path}</span>
 				<span class="file-meta">
-					<span class="added">new file, {file.additions} lines</span>
+					{showDiff ? (
+						<span class="muted">as it is now</span>
+					) : (
+						<span class="added">new file, {file.additions} lines</span>
+					)}
 					<span class="gen">rendered</span>
 				</span>
+				{showDiff && (
+					<button
+						type="button"
+						class="width-toggle"
+						onClick={showDiff}
+						title="Show the diff (v)"
+					>
+						Diff
+					</button>
+				)}
 				<button
 					type="button"
 					class="width-toggle"
@@ -1708,15 +1730,27 @@ function Diff({
 	};
 	// With one file shown, a new Markdown file shows rendered.
 	const shownFile = oneFile ? entries[current]?.file : undefined;
+	// A new Markdown file shows rendered. A changed one shows rendered once
+	// the reviewer asks, and stays so until they ask for the diff.
+	const [renderedPaths, setRenderedPaths] = useState(() => new Set<string>());
+	const showRendered = (path: string, on: boolean) =>
+		setRenderedPaths((old) => {
+			const next = new Set(old);
+			if (on) next.add(path);
+			else next.delete(path);
+			return next;
+		});
+	const showRenderedRef = useRef((_path: string) => {});
 	const renderedFile =
-		shownFile && isMarkdown(shownFile.path) && newFileText(shownFile) !== null
+		rendersAsMarkdown(shownFile) &&
+		(newFileText(shownFile) !== null || renderedPaths.has(shownFile.path))
 			? shownFile
 			: null;
 	const pane = useRef<HTMLDivElement | null>(null);
-	// Every new Markdown file renders in the background as the review opens.
+	// Every Markdown file renders in the background as the review opens.
 	useEffect(() => {
 		for (const { file } of entries)
-			if (file && isMarkdown(file.path) && newFileText(file) !== null)
+			if (rendersAsMarkdown(file))
 				fetchRendered(renderUrl(markdownUrl, file.path)).catch(() => {});
 	}, [entries, markdownUrl]);
 	// The description and rendered Markdown read in a centred column unless
@@ -1839,6 +1873,17 @@ function Diff({
 					box.append(el("span", "removed", `deleted, ${file.deletions} lines`));
 				if (newFileText(file) !== null)
 					box.append(el("span", "added", `new file, ${file.additions} lines`));
+				else if (rendersAsMarkdown(file)) {
+					const show = el(
+						"button",
+						"show-rendered",
+						"Rendered",
+					) as HTMLButtonElement;
+					show.type = "button";
+					show.title = "Read the file as it is now, rendered (v)";
+					show.onclick = () => showRenderedRef.current(entry.id);
+					box.append(show);
+				}
 				if (file.generated) box.append(el("span", "gen", "generated"));
 				// GitHub sends no patch for a pure rename, a binary file or a
 				// diff too large to send. Only the last has lines to count.
@@ -2115,6 +2160,16 @@ function Diff({
 		});
 	};
 
+	// A Markdown file, rendered, shows one file at a time.
+	showRenderedRef.current = (path: string) => {
+		const index = entries.findIndex((e) => e.id === path);
+		if (index < 0) return;
+		showRendered(path, true);
+		if (!oneFile) setOneFile(true);
+		setCurrent(index);
+		onCurrentRef.current(path);
+	};
+
 	pick.current = (path: string) => {
 		const index = entries.findIndex((e) => e.id === path);
 		if (index >= 0 && index !== current) jump(index);
@@ -2160,7 +2215,14 @@ function Diff({
 				const entry = entries[current];
 				if (entry) toggle(entry.id);
 			} else if (event.key === "w") toggleReading();
-			else if (event.key === "g") goBack();
+			else if (event.key === "v") {
+				// A changed Markdown file switches between diff and rendered.
+				const file = entries[current]?.file;
+				if (!rendersAsMarkdown(file) || newFileText(file) !== null) return;
+				if (oneFile && renderedPaths.has(file.path))
+					showRendered(file.path, false);
+				else showRenderedRef.current(file.path);
+			} else if (event.key === "g") goBack();
 			else if (
 				(event.key === "r" || event.key === "R") &&
 				declared.has(entries[current]?.id)
@@ -2176,7 +2238,7 @@ function Diff({
 		// the file tree does, so the review keys work wherever focus is.
 		window.addEventListener("keydown", onKey, true);
 		return () => window.removeEventListener("keydown", onKey, true);
-	}, [current, entries, oneFile, active, declared, allSites]);
+	}, [current, entries, oneFile, active, declared, allSites, renderedPaths]);
 
 	return (
 		<div
@@ -2210,6 +2272,11 @@ function Diff({
 					paneRef={pane}
 					reading={reading}
 					toggleReading={toggleReading}
+					showDiff={
+						newFileText(renderedFile) === null
+							? () => showRendered(renderedFile.path, false)
+							: undefined
+					}
 				/>
 			)}
 			{createPortal(oneFile && current >= 0 ? null : header, headerHost)}
