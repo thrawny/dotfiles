@@ -281,9 +281,11 @@ retire_worktrees() {
   done < <(git -C "$repo" worktree list --porcelain; printf '\n')
   ((${#wt_paths[@]} > 0)) || return 0
 
+  # An empty reply, or one without .result.worktrees, makes jq fail too: input
+  # errors when there is nothing to read, and iterating null is an error.
   if command -v herdr >/dev/null 2>&1; then
     open_paths=$(herdr worktree list --cwd "$repo" 2>/dev/null |
-      jq -r '.result.worktrees[]? | select(.open_workspace_id) | .path' 2>/dev/null) ||
+      jq -rn 'input | .result.worktrees[] | select(.open_workspace_id) | .path' 2>/dev/null) ||
       herdr_known=false
   fi
 
