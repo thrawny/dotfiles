@@ -5,8 +5,11 @@ import {
 	type CodeViewItem,
 	type CodeViewOptions,
 	type FileDiffMetadata,
+	getFiletypeFromFileName,
+	getSharedHighlighter,
 	parseDiffFromFile,
 	processFile,
+	type ThemedToken,
 } from "@pierre/diffs";
 import {
 	FileTree,
@@ -253,6 +256,54 @@ type SiteActions = {
 	lines: ApiSites["lines"];
 };
 
+// Call site code takes the viewer's themes. Each token carries both
+// colours, as --site-light and --site-dark, and style.css picks one.
+const SITE_THEMES = { light: "github-light", dark: "monokai" } as const;
+// The tokens of a call site's lines, by its key, so a redraw paints at once.
+const siteTokens = new Map<string, ThemedToken[][]>();
+
+async function siteHighlight(
+	key: string,
+	file: string,
+	first: number,
+	last: number,
+	text: Record<number, string>,
+): Promise<ThemedToken[][] | null> {
+	const known = siteTokens.get(key);
+	if (known) return known;
+	const lang = getFiletypeFromFileName(file);
+	if (!lang || lang === "text") return null;
+	const highlighter = await getSharedHighlighter({
+		themes: [SITE_THEMES.light, SITE_THEMES.dark],
+		langs: [lang],
+	});
+	const code: string[] = [];
+	for (let number = first; number <= last; number++)
+		code.push(text[number] ?? "");
+	const { tokens } = highlighter.codeToTokens(code.join("\n"), {
+		lang,
+		themes: SITE_THEMES,
+		defaultColor: false,
+		cssVariablePrefix: "--site-",
+	});
+	siteTokens.set(key, tokens);
+	return tokens;
+}
+
+// Puts a line's tokens in place of its plain text.
+function paintLine(span: HTMLElement, tokens: ThemedToken[] | undefined) {
+	if (!tokens) return;
+	span.replaceChildren(
+		...tokens.map((token) => {
+			const part = document.createElement("span");
+			part.textContent = token.content;
+			for (const [name, value] of Object.entries(token.htmlStyle ?? {}))
+				part.style.setProperty(name, value);
+			return part;
+		}),
+	);
+}
+
 // The row under a declaration that counts its call sites, and, once open,
 // the code of each.
 function siteRow(note: SiteNote, actions: SiteActions): HTMLElement {
@@ -337,6 +388,7 @@ function siteRow(note: SiteNote, actions: SiteActions): HTMLElement {
 			}
 			const code = el("div", "site-code", "");
 			const text = actions.lines[snippet.file] ?? {};
+			const spans: [number, HTMLElement][] = [];
 			for (
 				let number = snippet.first + hidden;
 				number <= snippet.last;
@@ -347,13 +399,25 @@ function siteRow(note: SiteNote, actions: SiteActions): HTMLElement {
 					snippet.hits.includes(number) ? "site-line hit" : "site-line",
 					"",
 				);
-				line.append(
-					el("span", "site-no", String(number)),
-					el("span", "site-text", text[number] ?? ""),
-				);
+				const span = el("span", "site-text", text[number] ?? "");
+				spans.push([number, span]);
+				line.append(el("span", "site-no", String(number)), span);
 				code.append(line);
 			}
 			section.append(head, code);
+			// The whole snippet is highlighted at once, so a string or comment
+			// over several lines keeps its colour.
+			const paint = (tokens: ThemedToken[][] | null) => {
+				if (tokens)
+					for (const [number, span] of spans)
+						paintLine(span, tokens[number - snippet.first]);
+			};
+			const ready = siteTokens.get(key);
+			if (ready) paint(ready);
+			else
+				siteHighlight(key, snippet.file, snippet.first, snippet.last, text)
+					.then(paint)
+					.catch(() => {});
 		};
 		draw();
 		box.append(section);
@@ -438,6 +502,11 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 	// The reviewer's choices hold for every pull request.
 	const [mode, setMode] = useState<Mode>(() =>
 		saved("mc-view") === "api" ? "api" : "diff",
+	);
+	// Call sites show unless the reviewer hid them. The choice holds for
+	// every pull request.
+	const [showSites, setShowSites] = useState(
+		() => saved("mc-api-sites") !== "0",
 	);
 	const [comments, setComments] = useState(
 		() => saved("mc-api-comments") === "1",
@@ -555,7 +624,8 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 
 	// The call sites load once the API view shows: the first search of a
 	// repository fetches every source file.
-	const sitesKey = data && shown === "api" ? `${key}@${data.headSha}` : "";
+	const sitesKey =
+		data && shown === "api" && showSites ? `${key}@${data.headSha}` : "";
 	const sitesLoaded = useRef("");
 	useEffect(() => {
 		if (!sitesKey || sitesLoaded.current === sitesKey) return;
@@ -591,6 +661,10 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 		setFocus(back ?? (id ? { id: target ?? id } : null));
 		setMode(next);
 		save("mc-view", next);
+	};
+	const toggleSites = () => {
+		save("mc-api-sites", showSites ? "0" : "1");
+		setShowSites(!showSites);
 	};
 	const toggleComments = () => {
 		save("mc-api-comments", comments ? "0" : "1");
@@ -738,7 +812,7 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 					{message.split(":")[0]} API failed
 				</span>
 			))}
-			{shown === "api" && sites.loading && (
+			{shown === "api" && showSites && sites.loading && (
 				<span
 					class="muted finding"
 					title="Reading where the rest of the repository uses the changed modules"
@@ -746,17 +820,24 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 					Call sites <i class="spinner" />
 				</span>
 			)}
-			{shown === "api" && sites.error && (
+			{shown === "api" && showSites && sites.error && (
 				<span class="refused" title={sites.error}>
 					No call sites
 				</span>
 			)}
 			{shown === "api" &&
+				showSites &&
 				shownSites?.errors.map((message) => (
 					<span class="refused" title={message}>
 						No {message.split(":")[0]} call sites
 					</span>
 				))}
+			{shown === "api" && (
+				<label title="Show where the rest of the repository uses the changed modules">
+					<input type="checkbox" checked={showSites} onChange={toggleSites} />
+					Call sites
+				</label>
+			)}
 			{shown === "api" && (
 				<label title="Show comments in the API view (C)">
 					<input type="checkbox" checked={comments} onChange={toggleComments} />
@@ -840,7 +921,7 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 							oneFile={oneFile}
 							setOneFile={setOneFile}
 							openSource={openSource}
-							sites={shown === "api" ? shownSites : null}
+							sites={shown === "api" && showSites ? shownSites : null}
 							openSite={openSite}
 							siteUrl={(path, line) => lineUrl("head", path, line)}
 							openSites={openSites}
@@ -1854,7 +1935,7 @@ function Diff({
 						const every = el(
 							"button",
 							on ? "sites-every on" : "sites-every",
-							"Call sites",
+							"All call sites",
 						) as HTMLButtonElement;
 						every.type = "button";
 						every.setAttribute("aria-pressed", String(on));

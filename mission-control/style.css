@@ -1030,3 +1030,16 @@ body.review-mode {
 	align-items: center;
 	gap: 0.35rem;
 }
+
+/* Call site code in the viewer's syntax colours: each token carries both. */
+.site-text span {
+	color: var(--site-light);
+}
+:root[data-theme="dark"] .site-text span {
+	color: var(--site-dark);
+}
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) .site-text span {
+		color: var(--site-dark);
+	}
+}
