@@ -155,7 +155,7 @@ def parser() -> argparse.ArgumentParser:
     doc_sizes.set_defaults(handler=cmd_doc_sizes)
 
     ask = commands.add_parser(
-        "ask", help="Show the driver's question to the user in the sidebar"
+        "ask", help="Gone: the driver keeps the user's questions in questions.md"
     )
     ask.add_argument("text", nargs="*")
     ask.add_argument("--clear", action="store_true", help="Remove the question")

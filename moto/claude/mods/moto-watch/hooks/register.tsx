@@ -6,7 +6,8 @@ import type { Pass } from '../types'
 // Each pass is one short `moto watch`, which hands over what changed since the last.
 const POLL_MS = 3000
 const TAG = '[moto watch]'
-const SECTION = {
+const PANE = 'open-questions'
+const WATCHING = {
   id: 'moto-watch:watching',
   scope: 'session',
   text: [
@@ -19,10 +20,60 @@ const SECTION = {
 
 const lines = atom({ plugin: 'moto-watch', key: 'lines' } as const, [] as readonly string[])
 const notes = atom({ plugin: 'moto-watch', key: 'notes' } as const, [] as readonly string[])
+const questions = atom({ plugin: 'moto-watch', key: 'questions' } as const, '')
 
 // Turns under way. News waits for the last to end, then arrives as one prompt.
 const turns = new Set<string>()
 let isPolling = false
+let questionsPath = ''
+// -1 until the first look, so a reload reads the file again.
+let questionsMtime = -1
+let background: string | undefined
+
+const countOpen = (text: string) => text.match(/^## /gm)?.length ?? 0
+const paneTitle = (open: number) => `Open questions · ${open}`
+
+function questionsSection(path: string) {
+  return {
+    id: 'moto-watch:questions',
+    scope: 'session',
+    text: [
+      `Questions waiting on the user live in ${path}, which a pane beside this chat shows.`,
+      'Keep it with Write and Edit. Each question is a `## <n> - <title>` heading with free Markdown below it.',
+      'Number a new question one above the highest number in the file, or 1 when it is empty.',
+      'Copy in only the worker questions you cannot answer yourself, and pass the answer on with `moto tell`.',
+      'The user answers as "<n> - <answer>". Act on the answer, then delete that section.',
+    ].join(' '),
+  } as const
+}
+
+async function stateHome($: EngineInterface) {
+  return (await $.env.get('XDG_STATE_HOME')) || `${await $.env.get('HOME')}/.local/state`
+}
+
+// The terminal's own background, so the pane body matches the chat beside it.
+async function themeBackground($: EngineInterface) {
+  try {
+    const theme = JSON.parse(await $.fs.read(`${await $.env.get('HOME')}/.config/dotfiles/theme.json`))
+    return typeof theme?.terminal?.background === 'string' ? theme.terminal.background : undefined
+  } catch {
+    return undefined
+  }
+}
+
+async function refreshQuestions($: EngineInterface) {
+  const mtime = await $.fs.stat(questionsPath).then(
+    stat => stat.mtimeMs,
+    () => 0,
+  )
+  if (mtime === questionsMtime) {
+    return
+  }
+  questionsMtime = mtime
+  const text = mtime === 0 ? '' : await $.fs.read(questionsPath)
+  await update($, questions, () => text)
+  await $.ui.open({ id: PANE, title: paneTitle(countOpen(text)) })
+}
 
 async function deliver($: EngineInterface) {
   if (turns.size > 0) {
@@ -45,6 +96,9 @@ async function poll($: EngineInterface) {
   }
   isPolling = true
   try {
+    await refreshQuestions($).catch(error => {
+      $.ui.status(error instanceof Error ? error.message : String(error))
+    })
     const { exitCode, stdout, stderr } = await $.process.run(['moto', 'watch'])
     if (exitCode !== 0) {
       $.ui.status(stderr.trim().split('\n')[0] || `moto watch exited ${exitCode}`)
@@ -72,16 +126,19 @@ async function poll($: EngineInterface) {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const result = await next(e)
+    questionsPath = `${await stateHome($)}/moto/questions.md`
+    background = await themeBackground($)
     // A fork of the driver owns no task; moto refuses to watch from one.
     if ((await $.env.get('MOTO_FORK')) === undefined) {
       $.clock.every(POLL_MS, () => void poll($))
+      void refreshQuestions($).catch(() => undefined)
     }
     return result
   })
 
   on('prompt.compose', async ($, e, next) => {
     const { sections } = await next(e)
-    return { sections: [...sections, SECTION] }
+    return { sections: [...sections, WATCHING, questionsSection(questionsPath)] }
   })
 
   on('turn.start', ($, e, next) => {
@@ -96,5 +153,16 @@ export const register: Register = on => {
     await poll($)
     await deliver($)
     return result
+  })
+
+  // Read only: the user answers in the chat, and the driver edits the file.
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    const { Box, Text, Markdown } = $.ui.resolve(e)
+    const text = await read($, questions)
+    return (
+      <Box flexDirection="column" backgroundColor={background} minHeight={e.props.scroll.bodyRows} paddingX={1}>
+        {countOpen(text) === 0 ? <Text dimColor>Nothing open.</Text> : <Markdown key="questions" text={text} />}
+      </Box>
+    )
   })
 }

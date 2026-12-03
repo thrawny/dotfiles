@@ -5,7 +5,7 @@ description: How a worker session runs moto. Load before any `moto` command, suc
 
 # moto for workers
 
-A driver session started you with `moto spawn`. moto tracks each worker as a task and carries reports between workers and the driver. Who decides what, who owns a task, and what a report means are in [MODEL.md](../../MODEL.md). Read it once. This skill is only the worker's commands. The driver's commands, such as `moto ask`, `snooze` and `watch`, are not yours to run.
+A driver session started you with `moto spawn`. moto tracks each worker as a task and carries reports between workers and the driver. Who decides what, who owns a task, and what a report means are in [MODEL.md](../../MODEL.md). Read it once. This skill is only the worker's commands. The driver's commands, such as `snooze`, `settle` and `watch`, are not yours to run.
 
 ## Report
 

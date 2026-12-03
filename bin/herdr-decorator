@@ -24,10 +24,10 @@ pane's terminal title, which a Claude session sets to its session title.
 
 A worker that bin/moto started reports questions and blockers to
 $XDG_STATE_HOME/moto/tasks.json, and $moto shows the latest one while the worker
-waits. It clears once the worker starts working again. The driver's own
-question, from `moto ask`, is in $XDG_STATE_HOME/moto/driver.json. It stays
-until the driver clears it, since the driver also works on turns that are
-not the user's answer.
+waits. It clears once the worker starts working again. Under the driver's row,
+$moto counts the questions in $XDG_STATE_HOME/moto/questions.md, one per "## "
+heading. The count stays while the driver works, since the driver also works
+on turns that are not the user's answer.
 
 $babysit shows while a `prctl watch` process runs under the pane's shell, as
 the babysit skill starts it from a Claude background task. Herdr's snapshot has
@@ -110,7 +110,7 @@ def moto_reports() -> dict[str, dict[str, Any]]:
             (Path(base) / "moto/tasks.json").read_text()
         )["tasks"]
     except (OSError, ValueError, KeyError, TypeError):
-        return {}
+        tasks = {}
     reports: dict[str, dict[str, Any]] = {}
     for task in tasks.values():
         report: dict[str, Any] = task.get("report") or {}
@@ -119,11 +119,19 @@ def moto_reports() -> dict[str, dict[str, Any]]:
         if report.get("kind") in MOTO_MARKS:
             reports[task["pane_id"]] = report
     try:
-        ask: dict[str, Any] = json.loads((Path(base) / "moto/driver.json").read_text())
+        driver: dict[str, Any] = json.loads(
+            (Path(base) / "moto/driver.json").read_text()
+        )
+        questions = (Path(base) / "moto/questions.md").read_text()
     except (OSError, ValueError):
-        ask = {}
-    if ask.get("kind") in MOTO_MARKS and ask.get("pane_id"):
-        reports[ask["pane_id"]] = {**ask, "sticky": True}
+        return reports
+    open_count = sum(line.startswith("## ") for line in questions.splitlines())
+    if open_count and driver.get("pane_id"):
+        reports[driver["pane_id"]] = {
+            "kind": "question",
+            "text": f"{open_count} to answer",
+            "sticky": True,
+        }
     return reports
 
 

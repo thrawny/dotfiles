@@ -14,8 +14,13 @@ def driver_path() -> Path:
     return state_dir() / "driver.json"
 
 
+def questions_path() -> Path:
+    """The questions waiting on the user, which the driver keeps by hand."""
+    return state_dir() / "questions.md"
+
+
 def read_driver() -> dict[str, Any]:
-    """Where the driver is, and its open question if it has one."""
+    """Where the driver is: its pane and session."""
     try:
         return json.loads(driver_path().read_text())
     except (OSError, ValueError):
@@ -23,11 +28,7 @@ def read_driver() -> dict[str, Any]:
 
 
 def write_driver(**fields: Any) -> None:
-    """Merge into the driver record, keeping the fields already there.
-
-    The pane and session outlive a question, so moto ask --clear drops the
-    question's own fields rather than the file.
-    """
+    """Merge into the driver record, keeping the fields already there."""
     state_dir().mkdir(parents=True, exist_ok=True)
     driver_path().write_text(json.dumps(read_driver() | fields) + "\n")
 

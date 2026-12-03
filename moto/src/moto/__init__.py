@@ -68,7 +68,11 @@ shows the note but never reads it; the driver's own instructions decide what
 it allows. moto log-action records what the driver did, for that brief.
 
 Tasks live in $XDG_STATE_HOME/moto/tasks.json. herdr-decorator reads the same
-file to show a worker's open question under its sidebar row.
+file to show a worker's open question under its sidebar row. The driver keeps
+the questions that wait on the user in questions.md in the same folder, one
+"## <n> - <title>" section each, and deletes a section once it acts on the
+answer. The moto-watch mod shows the file in a pane beside the driver's chat,
+and herdr-decorator counts its sections under the driver's sidebar row.
 
 Every command that changes a task also appends a line to events.jsonl in the
 same folder, which nothing rewrites: a task's history outlives the task.

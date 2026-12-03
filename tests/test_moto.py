@@ -848,23 +848,6 @@ def test_snoozing_an_adopted_session_removes_only_a_worktree_of_its_own(
     assert "--worktree" not in run.call_args.args[0]
 
 
-def test_ask_writes_and_clears_the_driver_question(
-    moto: ModuleType, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("HERDR_PANE_ID", "w1:p9")
-    path = moto.state_dir() / "driver.json"
-    assert moto.cmd_ask(argparse.Namespace(text=["Merge", "#12?"], clear=False)) == 0
-    ask = json.loads(path.read_text())
-    assert (ask["pane_id"], ask["kind"], ask["text"]) == (
-        "w1:p9",
-        "question",
-        "Merge #12?",
-    )
-    assert moto.cmd_ask(argparse.Namespace(text=[], clear=True)) == 0
-    # The question goes; where the driver is stays, for a scheduled job to find.
-    assert json.loads(path.read_text()) == {"pane_id": "w1:p9"}
-
-
 def test_worker_tells_only_its_own_children_under_its_name(moto: ModuleType):
     with moto.tasks_for_update() as tasks:
         tasks["abc-1"] = task()
@@ -1377,7 +1360,6 @@ def test_a_fork_runs_no_task_commands(
             ["report", "wrap", "all done"],
             ["tell", "abc-1", "go on"],
             ["watch"],
-            ["ask", "which one?"],
             ["attach", "abc-1"],
             ["drop", "abc-1"],
         ):

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from moto.common import FINISHED, PR_URL, MotoError, clock, state_dir
+from moto.driverstate import questions_path
 from moto.store import record, tasks_for_update
 
 
@@ -88,10 +89,15 @@ def return_brief(
         and answered.get(name, 0) < report["at"]
     ]
     try:
-        ask = json.loads((state_dir() / "driver.json").read_text())
-        questions.append((ask["at"], f"{clock(ask['at'])} driver: {ask['text']}"))
-    except (OSError, ValueError, KeyError):
-        pass
+        open_text = questions_path().read_text()
+    except OSError:
+        open_text = ""
+    # questions.md keeps no times, so the driver's own questions come last.
+    questions += [
+        (float("inf"), f"driver: {line[3:].strip()}")
+        for line in open_text.splitlines()
+        if line.startswith("## ")
+    ]
     lines = [
         f"Away {clock(since)} to {clock(time.time())}. Note: {away['note'] or 'none'}"
     ]

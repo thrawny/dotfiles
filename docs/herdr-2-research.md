@@ -73,7 +73,7 @@ Neither Herdr 2 repo has a nix flake. Releases have telemetry on by default. [do
 | `herdr server reload-config` | after a home-manager switch | Not needed | The app reloads its files on save and keeps the last good version [docs] |
 | Pane, tab and workspace ids in `tasks.json`, set by `moto attach` | `bin/moto` | Meaningless | Store `hc` addresses (`t7`). An address survives core recovery [docs]. Snoozed tasks need a migration |
 | Hooks that test `HERDR_ENV` or `HERDR_PANE_ID` | `moto attach --hook`, `config/claude/status_line.py`, `agent-switch` hooks in `config/claude/settings.example.json` | Silent change | Under `hc` both are unset. `moto attach --hook` skips. The `agent-switch track` hooks start running, because they run only when `HERDR_ENV` is not 1 [inferred] |
-| Sidebar tokens: `moto ask`, worker questions, PR, Jira, place, babysit | `bin/herdr-decorator`, through `pane.report_metadata` | Breaks | `hc` has no metadata call [src]. A clone of the app's `agents` mod can read moto's state files with `readTextFile` and `watchFolder` [docs] |
+| Sidebar tokens: driver question count, worker questions, PR, Jira, place, babysit | `bin/herdr-decorator`, through `pane.report_metadata` | Breaks | `hc` has no metadata call [src]. A clone of the app's `agents` mod can read moto's state files with `readTextFile` and `watchFolder` [docs] |
 | super+shift+o runs `moto focus` (a shell binding) | `nix/home/shared/herdr.nix` | Breaks | `keys.json` has no shell action [docs]. A small mod gets the key through `nextCommand()` and runs `exec("moto", ["focus"])` [inferred] |
 | super+o, super+shift+j/k, super+p, super+shift+p and host bindings (Herdr plugins) | `config/herdr/plugins`, `config/herdr/extra-plugins` | Break | `agent.next` covers super+o if a mod calls `setAgentOrder`. The palette is built in. The pickers become mods [docs] |
 | `config.toml` linked by home-manager | `nix/home/shared/herdr.nix` | Not read | Link single files under `~/.config/herdr-app`. The app writes its own state into the same folder. It installs `keys.json` only when the file is missing [docs] |
@@ -102,7 +102,7 @@ A Herdr mod is `~/.config/herdr-app/mods/<name>/main.js`. [docs: `defaults/AGENT
 
 | moto job | Fit for a Herdr mod | Why |
 |---|---|---|
-| Sidebar text (`herdr-decorator`, `moto ask`) | Good, better than today | A mod draws moto's state directly, with no TTL and no long-lived extra process [inferred] |
+| Sidebar text (`herdr-decorator`) | Good, better than today | A mod draws moto's state directly, with no TTL and no long-lived extra process [inferred] |
 | super+shift+o, pickers, next agent | Good | Keys route to mods, and mods run `exec` and open popups [docs] |
 | Watching workers (`moto watch` every 3 s) | Possible, worse than today | A mod stops with the app. It cannot see the driver's turns. The Claude mod delivers only between turns, through `turn.start` and `turn.complete` [src: `register.ts`] |
 | Job scheduler (`moto job loop`) | Poor | It must run with no window open. A kept `hc` terminal fits better [inferred] |

@@ -29,7 +29,7 @@ from moto.common import (
     MotoError,
     age,
 )
-from moto.driverstate import driver_path, read_driver, wake_driver, write_driver
+from moto.driverstate import questions_path, wake_driver
 from moto.sessions import context_tokens, last_turn, settings
 from moto.store import (
     end_grill,
@@ -443,26 +443,5 @@ def settled(task: dict[str, Any], agent: dict[str, Any] | None) -> None:
 
 
 def cmd_ask(args: argparse.Namespace) -> int:
-    """Show the driver's question under its own sidebar row, or clear it.
-
-    Clearing drops the question's own fields and keeps the rest, because
-    driver.json also records where the driver is, which a scheduled job needs
-    long after a question is answered.
-    """
-    if args.clear:
-        driver = read_driver()
-        for field in ("kind", "text", "at"):
-            driver.pop(field, None)
-        if driver:
-            driver_path().write_text(json.dumps(driver) + "\n")
-        else:
-            driver_path().unlink(missing_ok=True)
-        print("Cleared the driver's question.")
-        return 0
-    text = " ".join(args.text).strip()
-    pane_id = backend.here()
-    if not text or not pane_id:
-        raise MotoError("Pass the question, from inside the driver's own terminal")
-    write_driver(pane_id=pane_id, kind="question", text=text, at=time.time())
-    print("The question shows under the driver's sidebar row until moto ask --clear.")
-    return 0
+    """Gone: a driver still told to run it learns what replaced it."""
+    raise MotoError(f"moto ask is gone: keep {questions_path()} instead")

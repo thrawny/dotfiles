@@ -10,6 +10,7 @@ export type Pass = {
 declare module 'claude-code' {
   interface PluginState {
     // What passes found while a turn ran, held for the turn's end: worker lines and job notes.
-    'moto-watch': { lines: readonly string[]; notes: readonly string[] }
+    // questions: the text of questions.md, which the pane draws.
+    'moto-watch': { lines: readonly string[]; notes: readonly string[]; questions: string }
   }
 }
