@@ -191,27 +191,55 @@ function declaredLines(
 	return found;
 }
 
-// Of a module's declarations, the lines of the ones the pull request
-// changed: a declaration runs to the next one, or to a blank line.
-function changedLines(module: ApiModule, declared: number[]): Set<number> {
+// A declaration's first run of changed lines.
+type Change = { first: number; last: number };
+
+// Of a module's declarations, the ones the pull request changed, with their
+// first run of changed lines: a declaration runs to the next one, or to a
+// blank line.
+function changedLines(
+	module: ApiModule,
+	declared: number[],
+): Map<number, Change> {
 	const head = module.head?.lines ?? [];
-	if (!module.base) return new Set(declared);
+	const found = new Map<number, Change>();
+	if (!module.base) {
+		for (const line of declared) found.set(line, { first: line, last: line });
+		return found;
+	}
 	const before = new Set(module.base.lines);
 	const starts = new Set(declared);
-	return new Set(
-		declared.filter((line) => {
-			for (let at = line; at <= head.length; at++) {
-				const text = head[at - 1];
-				if (!text.trim() || (at > line && starts.has(at))) return false;
-				if (!before.has(text)) return true;
+	for (const line of declared)
+		for (let at = line; at <= head.length; at++) {
+			const text = head[at - 1];
+			if (!text.trim() || (at > line && starts.has(at))) break;
+			if (!before.has(text)) {
+				let end = at;
+				while (
+					end < head.length &&
+					head[end].trim() &&
+					!starts.has(end + 1) &&
+					!before.has(head[end])
+				)
+					end++;
+				found.set(line, { first: at, last: end });
+				break;
 			}
-			return false;
-		}),
-	);
+		}
+	return found;
 }
 
+// The lines a diff shows around a change.
+const DIFF_CONTEXT = 3;
+
 // What a call-site row under a declaration shows.
-type SiteNote = { id: string; symbol: SymbolSites; open: boolean };
+// away: the row sits under a change, not under the declaration's first line.
+type SiteNote = {
+	id: string;
+	symbol: SymbolSites;
+	open: boolean;
+	away?: boolean;
+};
 
 const siteKey = (id: string, symbol: SymbolSites) => `${id}\n${symbol.name}`;
 
@@ -321,7 +349,11 @@ function siteRow(note: SiteNote, actions: SiteActions): HTMLElement {
 	] as const;
 	row.append(
 		el("span", "sites-fold", note.open ? "▾" : "▸"),
-		el("span", "", count(symbol.total, "call site")),
+		el(
+			"span",
+			"",
+			`${note.away ? `${symbol.name}: ` : ""}${count(symbol.total, "call site")}`,
+		),
 		el(
 			"span",
 			"muted",
@@ -1675,7 +1707,7 @@ function Diff({
 	const declared = useMemo(() => {
 		const found = new Map<
 			string,
-			{ lines: Map<number, SymbolSites>; changed: Set<number> }
+			{ lines: Map<number, SymbolSites>; changed: Map<number, Change> }
 		>();
 		for (const entry of entries) {
 			if (!entry.module) continue;
@@ -1685,7 +1717,7 @@ function Diff({
 				lines,
 				changed:
 					entry.status === "unchanged"
-						? new Set()
+						? new Map()
 						: changedLines(entry.module, [...lines.keys()]),
 			});
 		}
@@ -1717,12 +1749,24 @@ function Diff({
 		return found;
 	}, [entries, declared]);
 	// The call-site rows a module shows: of its changed declarations, or of
-	// every one.
-	const rowsOf = (id: string) => {
+	// every one. A row sits under its declaration's first line. When a diff
+	// hides that line, as when a field is added deep in a long struct, the
+	// row sits under the first run of changed lines instead, and names the
+	// declaration.
+	const rowsOf = (id: string): [number, SymbolSites, boolean][] => {
 		const known = declared.get(id);
 		if (!known) return [];
+		const whole = allSites.has(id);
 		return [...known.lines]
-			.filter(([line]) => allSites.has(id) || known.changed.has(line))
+			.filter(([line]) => whole || known.changed.has(line))
+			.map(([line, symbol]): [number, SymbolSites, boolean] => {
+				const change = known.changed.get(line);
+				return !whole &&
+					change !== undefined &&
+					change.first - line > DIFF_CONTEXT
+					? [change.last, symbol, true]
+					: [line, symbol, false];
+			})
 			.sort((a, b) => a[0] - b[0]);
 	};
 	// A module that opens for its call sites. The viewer keeps what is below
@@ -1799,12 +1843,12 @@ function Diff({
 	// A row is drawn again only when its note is another object, so each
 	// state of a row keeps one note.
 	const notes = useMemo(() => new Map<string, SiteNote>(), [sites]);
-	const noteOf = (id: string, symbol: SymbolSites) => {
+	const noteOf = (id: string, symbol: SymbolSites, away = false) => {
 		const open = openSites.has(siteKey(id, symbol));
-		const key = `${siteKey(id, symbol)}\n${open}`;
+		const key = `${siteKey(id, symbol)}\n${open}:${away}`;
 		let note = notes.get(key);
 		if (!note) {
-			note = { id, symbol, open };
+			note = { id, symbol, open, away };
 			notes.set(key, note);
 		}
 		return note;
@@ -2079,9 +2123,9 @@ function Diff({
 			// A deleted file shows as its header line only.
 			const isCollapsed = collapsed.has(e.id) || staysShut(e);
 			const known = view.getItem(e.id);
-			const rows = rowsOf(e.id).map(([lineNumber, symbol]) => ({
+			const rows = rowsOf(e.id).map(([lineNumber, symbol, away]) => ({
 				lineNumber,
-				metadata: noteOf(e.id, symbol),
+				metadata: noteOf(e.id, symbol, away),
 			}));
 			const whole = allSites.has(e.id) && declared.has(e.id);
 			// The header shows who uses the module, so it is drawn again once
