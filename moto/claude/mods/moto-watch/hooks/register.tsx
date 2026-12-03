@@ -72,7 +72,12 @@ async function refreshQuestions($: EngineInterface) {
   questionsMtime = mtime
   const text = mtime === 0 ? '' : await $.fs.read(questionsPath)
   await update($, questions, () => text)
-  await $.ui.open({ id: PANE, title: paneTitle(countOpen(text)) })
+  const open = countOpen(text)
+  if (open === 0) {
+    await $.ui.close({ id: PANE })
+    return
+  }
+  await $.ui.open({ id: PANE, title: paneTitle(open) })
 }
 
 async function deliver($: EngineInterface) {
@@ -157,11 +162,11 @@ export const register: Register = on => {
 
   // Read only: the user answers in the chat, and the driver edits the file.
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text, Markdown } = $.ui.resolve(e)
+    const { Box, Markdown } = $.ui.resolve(e)
     const text = await read($, questions)
     return (
       <Box flexDirection="column" backgroundColor={background} minHeight={e.props.scroll.bodyRows} paddingX={1}>
-        {countOpen(text) === 0 ? <Text dimColor>Nothing open.</Text> : <Markdown key="questions" text={text} />}
+        <Markdown key="questions" text={text} />
       </Box>
     )
   })
