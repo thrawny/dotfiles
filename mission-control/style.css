@@ -984,6 +984,20 @@ body.review-mode {
 .site-line.hit {
 	background: var(--mod-bg);
 }
+/* A call site as a diff: what the pull request added and removed. */
+.site-line.add {
+	background: var(--add-bg);
+}
+.site-line.del {
+	background: var(--del-bg);
+}
+.site-line.add .site-no,
+.site-line.del .site-no {
+	color: var(--fg);
+}
+.site-line.hit .site-text {
+	font-weight: 600;
+}
 .site-no {
 	flex: none;
 	width: 3.5rem;

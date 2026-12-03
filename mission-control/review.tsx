@@ -267,6 +267,47 @@ function snippets(sites: CallSite[]): Snippet[] {
 	return out;
 }
 
+// What a file's patch changed, by line of the head commit: the lines it
+// added, and the lines it removed just above a line.
+type Marks = { added: Set<number>; removed: Map<number, string[]> };
+
+function patchMarks(patch: string): Marks {
+	const added = new Set<number>();
+	const removed = new Map<number, string[]>();
+	let line = 0;
+	let gone: string[] = [];
+	const settle = () => {
+		if (gone.length === 0) return;
+		removed.set(line, [...(removed.get(line) ?? []), ...gone]);
+		gone = [];
+	};
+	for (const text of patch.split("\n")) {
+		const hunk = text.match(/^@@ -\d+(?:,\d+)? \+(\d+)/);
+		if (hunk) {
+			settle();
+			line = Number(hunk[1]);
+		} else if (text.startsWith("-")) gone.push(text.slice(1));
+		else if (text.startsWith("+")) {
+			settle();
+			added.add(line++);
+		} else if (text.startsWith(" ") || text === "") {
+			settle();
+			line++;
+		}
+	}
+	settle();
+	return { added, removed };
+}
+
+// Whether the pull request changed a line in a range of head lines.
+function editedIn(marks: Marks | undefined, first: number, last: number) {
+	if (!marks) return false;
+	for (let line = first; line <= last; line++)
+		if (marks.added.has(line) || (line > first && marks.removed.has(line)))
+			return true;
+	return false;
+}
+
 // The lines a call site shows above itself before the rest is asked for.
 const SITE_LINES_ABOVE = 4;
 
@@ -282,6 +323,8 @@ type SiteActions = {
 	wide: Set<string>;
 	// Per file, the text of the lines its call sites show.
 	lines: ApiSites["lines"];
+	// Per file the pull request changed, what its patch changed.
+	marks: Map<string, Marks>;
 };
 
 // Call site code takes the viewer's themes. Each token carries both
@@ -342,8 +385,14 @@ function siteRow(note: SiteNote, actions: SiteActions): HTMLElement {
 	row.title = `Where ${symbol.name} is used (r)`;
 	row.onclick = () => actions.toggle(note);
 	const shown = symbol.sites;
+	const edited = (site: { file: string; first: number; last: number }) =>
+		editedIn(actions.marks.get(site.file), site.first, site.last);
 	const parts = [
-		[shown.filter((s) => s.changed).length, "in this pull request"],
+		[shown.filter(edited).length, "edited"],
+		[
+			shown.filter((s) => s.changed && !edited(s)).length,
+			"in this pull request",
+		],
 		[shown.filter((s) => s.test).length, "in tests"],
 		[shown.filter((s) => s.possible).length, "by name only"],
 	] as const;
@@ -366,7 +415,13 @@ function siteRow(note: SiteNote, actions: SiteActions): HTMLElement {
 	box.append(row);
 	if (!note.open) return box;
 
-	for (const snippet of snippets(shown)) {
+	// The call sites the pull request edited come first.
+	const all = snippets(shown);
+	for (const snippet of [
+		...all.filter(edited),
+		...all.filter((s) => !edited(s)),
+	]) {
+		const marks = actions.marks.get(snippet.file);
 		const key = `${siteKey(note.id, symbol)}\n${snippet.file}:${snippet.hits[0]}`;
 		const section = el("section", "site", "");
 		const draw = () => {
@@ -389,7 +444,11 @@ function siteRow(note: SiteNote, actions: SiteActions): HTMLElement {
 			head.append(at);
 			if (snippet.within)
 				head.append(el("span", "muted", `in ${snippet.within}`));
-			if (snippet.changed) head.append(el("span", "gen", "in this PR"));
+			if (edited(snippet)) {
+				const tag = el("span", "gen edited", "edited");
+				tag.title = "The pull request changed these lines";
+				head.append(tag);
+			} else if (snippet.changed) head.append(el("span", "gen", "in this PR"));
 			if (snippet.test) head.append(el("span", "gen", "test"));
 			if (snippet.possible) {
 				const tag = el("span", "gen", "by name");
@@ -426,9 +485,25 @@ function siteRow(note: SiteNote, actions: SiteActions): HTMLElement {
 				number <= snippet.last;
 				number++
 			) {
+				// The lines the pull request removed show above the line after.
+				for (const text of marks?.removed.get(number) ?? []) {
+					if (number === snippet.first + hidden) break;
+					const gone = el("div", "site-line del", "");
+					gone.append(
+						el("span", "site-no", "−"),
+						el("span", "site-text", text),
+					);
+					code.append(gone);
+				}
 				const line = el(
 					"div",
-					snippet.hits.includes(number) ? "site-line hit" : "site-line",
+					[
+						"site-line",
+						snippet.hits.includes(number) && "hit",
+						marks?.added.has(number) && "add",
+					]
+						.filter(Boolean)
+						.join(" "),
 					"",
 				);
 				const span = el("span", "site-text", text[number] ?? "");
@@ -943,6 +1018,7 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 							// A view of its own for each set of items.
 							key={shown === "api" ? `api:${api.settings}` : "diff"}
 							entries={entries}
+							prFiles={data.files}
 							prUrl={data.pr.url}
 							markdownUrl={`/api/pr/${repo}/${number}/markdown?head=${data.headSha}`}
 							header={<Description html={data.bodyHTML} />}
@@ -1571,6 +1647,7 @@ const MODULE_STATUS: Record<string, GitStatus> = {
 
 function Diff({
 	entries: all,
+	prFiles,
 	prUrl,
 	markdownUrl,
 	header,
@@ -1589,6 +1666,8 @@ function Diff({
 	wideSites,
 }: {
 	entries: Entry[];
+	// Every file of the pull request, also in the API view.
+	prFiles: PRFile[];
 	prUrl: string;
 	// Renders a new Markdown file of the pull request, given its path.
 	markdownUrl: string;
@@ -1815,6 +1894,13 @@ function Diff({
 	allSitesRef.current = allSites;
 	const toggleEveryRef = useRef(toggleEvery);
 	toggleEveryRef.current = toggleEvery;
+	// What each changed file's patch changed, to show call sites as diffs.
+	const patchMarksByFile = useMemo(() => {
+		const found = new Map<string, Marks>();
+		for (const file of prFiles)
+			if (file.patch) found.set(file.path, patchMarks(file.patch));
+		return found;
+	}, [prFiles]);
 	const siteActions = useRef<SiteActions>(null as unknown as SiteActions);
 	siteActions.current = {
 		toggle: (note) =>
@@ -1839,6 +1925,7 @@ function Diff({
 		url: siteUrl,
 		wide: wideSites,
 		lines: sites?.lines ?? {},
+		marks: patchMarksByFile,
 	};
 	// A row is drawn again only when its note is another object, so each
 	// state of a row keeps one note.
