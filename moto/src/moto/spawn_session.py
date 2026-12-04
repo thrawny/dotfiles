@@ -735,28 +735,6 @@ def rex_start(block: str, brief: str) -> None:
     await_start(block, status, lambda: rex_backend.screen(block), press, brief)
 
 
-def rex_focus(session: str) -> None:
-    """Show the session in each Rex app, which only works while the app's
-    Remote Control setting is on. The worker runs either way, so a failure
-    here never fails the spawn."""
-    try:
-        clients = json.loads(rex_backend.rex("api", "call", "client.list"))["clients"]
-    except (MotoError, ValueError, KeyError, subprocess.TimeoutExpired):
-        return
-    for client in clients:
-        if (client.get("info") or {}).get("kind") != "app":
-            continue
-        request = {
-            "client_id": client["client_id"],
-            "action": "session.select",
-            "args": {"session_id": session},
-        }
-        try:
-            rex_backend.rex("api", "call", "client.perform", json.dumps(request))
-        except (MotoError, subprocess.TimeoutExpired):
-            pass  # Remote Control is off, or the app went away
-
-
 def rex_spawn(
     args: argparse.Namespace, brief: str, agent_args: list[str]
 ) -> dict[str, Any]:
@@ -796,7 +774,7 @@ def rex_spawn(
             + f" before retrying: {error}"
         ) from error
     if args.focus:
-        rex_focus(session)
+        rex_backend.show(session)
     return {
         "agent": name,
         "kind": args.kind,

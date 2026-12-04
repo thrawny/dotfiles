@@ -1,28 +1,49 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 
-from moto import backend, herdr_backend
+from moto import backend, herdr_backend, rex_backend
 from moto.common import DRIVER_ROLE, MOTO_HOME, WATCH_MOD, MotoError
 from moto.driverstate import read_driver
 from moto.roles import roles_dir
+from moto.spawn_session import login_command
 
 
-def cmd_pin(_: argparse.Namespace) -> int:
+def under_rex(args: argparse.Namespace) -> bool:
+    """Whether to act in Rex: asked with --rex, as a key in init.lua does,
+    or run from a Rex terminal."""
+    return args.rex or backend.here_kind() == backend.REX
+
+
+def cmd_pin(args: argparse.Namespace) -> int:
     """Move the driver's workspace to the top of the sidebar, if it is open."""
-    herdr_backend.pin(MOTO_HOME.resolve())
+    if under_rex(args):
+        rex_backend.pin(MOTO_HOME.resolve())
+    else:
+        herdr_backend.pin(MOTO_HOME.resolve())
     return 0
 
 
-def cmd_focus(_: argparse.Namespace) -> int:
+def cmd_focus(args: argparse.Namespace) -> int:
     """Focus the driver session, starting it in its home folder if none is open."""
     home = MOTO_HOME.resolve()
     if not home.is_dir():
         raise MotoError(f"moto home not found: {home}")
-    herdr_backend.focus_driver(
-        home, driver_env(), WATCH_MOD, read_driver().get("pane_id")
+    driver_pane = read_driver().get("pane_id")
+    if not under_rex(args):
+        herdr_backend.focus_driver(home, driver_env(), WATCH_MOD, driver_pane)
+        return 0
+    env = [f"{k}={v}" for k, v in driver_env().items()]
+    command = login_command(
+        home, env, ["--plugin-dir", str(WATCH_MOD)], "", interactive=True
     )
+    found = rex_backend.focus_driver(home, command, driver_pane)
+    # A key in init.lua reads this line and shows the session in its app.
+    print(json.dumps(found))
+    if not args.rex:
+        rex_backend.show(found["session_id"])
     return 0
 
 

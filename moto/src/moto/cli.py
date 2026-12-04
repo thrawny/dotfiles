@@ -376,10 +376,13 @@ def parser() -> argparse.ArgumentParser:
     )
     role.set_defaults(handler=cmd_role)
 
+    rex_help = "act in Rex, as from a Rex terminal; init.lua's keys pass it"
     focus = commands.add_parser("focus", help="Jump to the driver session")
+    focus.add_argument("--rex", action="store_true", help=rex_help)
     focus.set_defaults(handler=cmd_focus)
 
     pin = commands.add_parser("pin", help="Move the driver's workspace to the top")
+    pin.add_argument("--rex", action="store_true", help=rex_help)
     pin.set_defaults(handler=cmd_pin)
 
     link = commands.add_parser(

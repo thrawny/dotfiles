@@ -197,6 +197,92 @@ def others_in(tab: str, top: str) -> bool | None:
     return False
 
 
+def show(session: str) -> None:
+    """Show the session in each Rex app, which only works while the app's
+    Remote Control setting is on. A key bound in init.lua shows it without
+    that setting, so a failure here is never an error."""
+    try:
+        clients = json.loads(rex("api", "call", "client.list"))["clients"]
+    except (MotoError, ValueError, KeyError, subprocess.TimeoutExpired):
+        return
+    for client in clients:
+        if (client.get("info") or {}).get("kind") != "app":
+            continue
+        request = {
+            "client_id": client["client_id"],
+            "action": "session.select",
+            "args": {"session_id": session},
+        }
+        try:
+            rex("api", "call", "client.perform", json.dumps(request))
+        except (MotoError, subprocess.TimeoutExpired):
+            pass  # Remote Control is off, or the app went away
+
+
+def driver_block(home: Path, driver_pane: str | None) -> dict[str, Any] | None:
+    """The block the driver runs in: an agent started in home, preferring
+    the pane the driver last recorded, then one labelled driver."""
+    found = []
+    for block in blocks():
+        live = agent(block) or {}
+        # A terminal the app opened runs login, which reports no cwd.
+        folder = live.get("cwd") or live.get("foreground_cwd")
+        if folder and Path(folder).resolve() == home:
+            found.append(block)
+    found.sort(key=lambda b: (b["block_id"] != driver_pane, b.get("label") != "driver"))
+    return found[0] if found else None
+
+
+def put_first(session: str) -> None:
+    """Make this session the top of the sidebar, so its agent is number 1."""
+    listing = json.loads(rex("api", "call", "session.list"))["sessions"]
+    ids = [s["session_id"] for s in listing]
+    if ids and ids[0] != session:
+        request = {"session_id": session, "before_session_id": ids[0]}
+        rex("api", "call", "session.move", json.dumps(request))
+
+
+def focus_driver(
+    home: Path, command: list[str], driver_pane: str | None
+) -> dict[str, str]:
+    """Find the driver, starting command in a session named moto in home when
+    none runs, and put its session first. Returns the session and block, for
+    the caller to show: a key in init.lua shows them in the app that pressed
+    it, and show tries every app."""
+    block = driver_block(home, driver_pane)
+    if block:
+        found = {"session_id": block["session_id"], "block_id": block["block_id"]}
+    else:
+        started = json.loads(
+            rex(
+                "new",
+                "moto",
+                "--cwd",
+                str(home),
+                "--window",
+                "claude",
+                "--keep-open",
+                "--json",
+                "--",
+                *command,
+                timeout=60,
+            )
+        )
+        found = {
+            "session_id": started["session_id"],
+            "block_id": started["initial_windows"][0]["block_ids"][0],
+        }
+        rename(found["block_id"], "driver")
+    put_first(found["session_id"])
+    rex("focus", "-s", found["block_id"], found["block_id"])
+    return found
+
+
+def pin(home: Path) -> None:
+    if block := driver_block(home, None):
+        put_first(block["session_id"])
+
+
 def remove_worktree(terminal: str, tab: str, path: str, repo: str, force: bool) -> None:
     """Close the worker's tab, then remove its worktree with git."""
     close_tab(terminal, tab)
