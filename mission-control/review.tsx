@@ -1135,11 +1135,13 @@ function Strip({
 				<button type="button" class="back" onClick={goBack} title="Back (g)">
 					←
 				</button>
-				<span class="pr-ref">
-					{pr.repo}
-					<span class="pr-number">#{pr.number}</span>
-				</span>
-				<h1>{pr.title}</h1>
+				<div class="strip-title">
+					<span class="pr-ref">
+						{pr.repo}
+						<span class="pr-number">#{pr.number}</span>
+					</span>
+					<h1>{pr.title}</h1>
+				</div>
 			</div>
 			<div class="strip-meta">
 				<span class="author">
