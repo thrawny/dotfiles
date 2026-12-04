@@ -451,6 +451,11 @@ body.review-mode {
 }
 .strip-title {
 	grid-column: 2;
+	/* On a smaller screen the file tree is a large part of the width, so
+	   the title is centred on the whole strip. */
+	@media (max-width: 1800px) {
+		grid-column: 1 / -1;
+	}
 	display: flex;
 	align-items: baseline;
 	justify-content: center;
@@ -826,6 +831,8 @@ body.review-mode {
 	font-weight: 600;
 }
 .verdict .approve {
+	/* Approve, Confirm and Approve… fit, so the button keeps its width. */
+	min-width: 6.5rem;
 	background: var(--add-bg);
 	color: var(--add);
 	border-color: var(--add);
@@ -839,6 +846,19 @@ body.review-mode {
 .comment-box textarea:disabled {
 	opacity: 0.5;
 	cursor: default;
+}
+/* The result of a post shows under the buttons, so the strip does not move. */
+.verdict > .posted,
+.verdict > .refused {
+	position: absolute;
+	top: calc(100% + 0.3rem);
+	right: 0;
+	z-index: 2;
+	padding: 0.15rem 0.5rem;
+	border: 1px solid var(--line);
+	border-radius: 4px;
+	background: var(--bg);
+	white-space: nowrap;
 }
 .verdict .posted {
 	color: var(--add);

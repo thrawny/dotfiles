@@ -1225,7 +1225,7 @@ function Strip({
 const ARM_MS = 5000;
 
 const EVENT_TEXT: Record<ReviewEvent, [string, string]> = {
-	APPROVE: ["Approve", "Confirm approve"],
+	APPROVE: ["Approve", "Confirm"],
 	COMMENT: ["Comment", "Confirm comment"],
 	REQUEST_CHANGES: ["Request changes", "Confirm request changes"],
 };
@@ -1256,6 +1256,13 @@ function Verdict({
 	const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(
 		null,
 	);
+	// A post's result floats over the page, so it goes after a while. An
+	// error stays until the next press.
+	useEffect(() => {
+		if (!message?.ok) return;
+		const timer = setTimeout(() => setMessage(null), 4000);
+		return () => clearTimeout(timer);
+	}, [message]);
 
 	useEffect(() => {
 		if (!armed) return;
@@ -1354,11 +1361,18 @@ function Verdict({
 				class={isArmed ? `${cls} armed` : cls}
 				disabled={posting !== null}
 				onClick={() => press(event, now)}
+				// The label keeps its length when armed, so the strip does not
+				// move. Who it posts as shows on hover.
+				title={
+					isArmed
+						? `${EVENT_TEXT[event][1]} as ${data.viewer} (A or Enter). Escape cancels.`
+						: undefined
+				}
 			>
 				{posting === event
 					? `${EVENT_TEXT[event][0]}…`
 					: isArmed
-						? `${EVENT_TEXT[event][1]} as ${data.viewer}`
+						? EVENT_TEXT[event][1]
 						: EVENT_TEXT[event][0]}
 			</button>
 		);
