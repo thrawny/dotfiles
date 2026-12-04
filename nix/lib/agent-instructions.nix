@@ -97,6 +97,8 @@ rec {
     - Never background a persistent service or a supervisor/restart loop.${
       if on "zmxRule" then
         " Dev stacks and servers run in zmx (`zmx run -d`), which survives the session and is visible to other sessions. Inspect via `zmx history`; on observed failure restart once, never via a loop."
+      else if on "rexRule" then
+        " Inside Rex, dev stacks and servers run in a tab of your session, opened with `rex run --focus=false` as the `rex` skill shows, so the user sees them. On observed failure restart once, never via a loop."
       else
         ""
     }
@@ -181,6 +183,13 @@ rec {
       name = "zmxRule";
       text = "";
       agents = [ ];
+    }
+    {
+      # Switch on, with zmxRule off, on a host whose dev stacks run in Rex tabs.
+      name = "rexRule";
+      text = "";
+      agents = [ ];
+      default = false;
     }
   ];
 

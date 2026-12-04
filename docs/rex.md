@@ -1,18 +1,18 @@
 # Rex
 
-[Rex](https://www.superlogical.com/rex/docs) is Superlogical's terminal multiplexer. The M1 runs the Rex app, and z13 runs a personal Rex server that the app reaches over SSH.
+[Rex](https://www.superlogical.com/rex/docs) is Superlogical's terminal multiplexer. The M1 and the work Mac run the Rex app, and z13 runs a personal Rex server that the M1's app reaches over SSH. The work Mac keeps Herdr installed beside Rex to fall back on.
 
 ## Install
 
-- **M1 app.** Install the DMG from `https://blob.superlogical.com/download/rex-app/preview/latest.dmg` into `/Applications`. The app updates itself, so Nix leaves it alone.
-- **Home Manager.** `dotfiles.rex.enable` installs the `rex` CLI from the Rex flake, Rex's terminfo entry, and `~/.config/rex/init.lua` as a link to `config/rex/init.lua`. It is on for the M1 and z13.
+- **Mac app.** Install the DMG from `https://blob.superlogical.com/download/rex-app/preview/latest.dmg` into `/Applications`. The app updates itself, so Nix leaves it alone.
+- **Home Manager.** `dotfiles.rex.enable` installs the `rex` CLI from the Rex flake, Rex's terminfo entry, and `~/.config/rex/init.lua` as a link to `config/rex/init.lua`. It is on for the M1, the work Mac and z13. On a Rex host, agents also get the `rex` skill.
 - **z13 server.** `dotfiles.rex.server` runs the personal server as the systemd user unit `rex`. Linger keeps it running after logout.
 
 The flake input tracks the preview channel, the only channel with releases so far. `nix flake update rex` from `nix/` moves it to the newest preview. The app and the server can run different versions, and the server refuses a client that is too far apart.
 
 ## Connecting
 
-The app's local server declares z13 in `init.lua` as `ssh://thrawny@thrawny-z13`. If the app does not list it, choose Add Remote Host and enter that address. Rex then runs `rex` on z13 over SSH. Both machines take SSH through Tailscale SSH, which signs you in by your tailnet identity, so Rex needs no key and no port of its own.
+On the M1, the app's local server declares z13 in `init.lua` as `ssh://thrawny@thrawny-z13`. The work Mac is not on that tailnet, so its server does not declare z13. If the app does not list it, choose Add Remote Host and enter that address. Rex then runs `rex` on z13 over SSH. Both machines take SSH through Tailscale SSH, which signs you in by your tailnet identity, so Rex needs no key and no port of its own.
 
 After `just switch-hm` on z13, check the server:
 
@@ -25,9 +25,9 @@ From the M1, run `rex -S ssh://thrawny@thrawny-z13 ls`.
 
 Rex for iOS connects the same way. With the Tailscale app connected, add `ssh://thrawny@thrawny-z13` and `ssh://thrawny@thrawnym1` under Settings > Remote Hosts. The M1 address reaches the Rex app's own server, which keeps running with the app's window closed while the Mac is awake. To match the Mac's colors, paste the color lines of `~/.config/ghostty/config` into Settings > Themes > Import Theme: `background`, `foreground`, `cursor-color`, `cursor-text`, the two `selection-` lines and the 16 `palette` lines.
 
-## Agent keys
+## Keys
 
-`init.lua` gives Rex the agent keys of the [Herdr desktop app](herdr-app.md). An agent is a terminal whose program reports its status to Rex, as Claude Code does. Agents are numbered in sidebar order. Each server runs the file for its own sessions, so the keys act on the host the app is showing.
+`init.lua` gives Rex the keys of the [Herdr desktop app](herdr-app.md). An agent is a terminal whose program reports its status to Rex, as Claude Code does. Agents are numbered in sidebar order. Each server runs the file for its own sessions, so the keys act on the host the app is showing.
 
 | Keys | Action |
 | --- | --- |
@@ -35,9 +35,26 @@ Rex for iOS connects the same way. With the Tailscale app connected, add `ssh://
 | Cmd+J/K | Next / previous agent |
 | Cmd+O | Cycle blocked, done, working agents; oldest first in each tier |
 | Cmd+Shift+J/K | Move the focused session down / up |
+| Cmd+Shift+O | Show the moto driver, starting it when none runs |
+| Cmd+P | Open a project |
+| Cmd+G | Rex's Go to Anything picker |
+| Cmd+Shift+P | Rex's command palette |
+| Cmd+R | Review a pull request, on the work Mac only |
+| Cmd+Enter / Cmd+Shift+Enter | Split right / new tab |
+| Cmd+W / Cmd+Shift+W | Close pane / close tab |
+| Cmd+F | Zoom pane |
+| Cmd+H/L, Ctrl+Shift+H/L | Previous / next tab |
+| Cmd+U/I | Previous / next session |
+| Cmd+M / Cmd+Shift+M | Next pane in this tab / back to the previous pane |
 | Cmd+B | Toggle the sidebar |
+| Ctrl+A, then a key | Herdr's prefix keys: C, V, -, X, Shift+X, Z, H/L, P/N, J/K, Tab, 1–9, Shift+, and Shift+. to move a tab, Shift+R to reload the config |
+| Ctrl+A, then A or Ctrl+A | Send Ctrl+A to the terminal |
 
-These replace Rex's Cmd+1–9 tab keys and its Cmd+K session switcher. Cmd+P still opens Rex's go-to picker for sessions, tabs and panes. `rex config reload` applies an edit to `init.lua`.
+These replace Rex's own keys on Cmd+1–9 (tabs), Cmd+K (session switcher), Cmd+P (Go to Anything), Cmd+F (find), Cmd+Enter and Cmd+Shift+Enter (split and zoom), and Cmd+Shift+W (close window). Find and the other displaced actions stay in the command palette. `rex config reload` applies an edit to `init.lua`. A shortcut set in the app's Change Shortcut command wins over `init.lua`.
+
+Cmd+P lists the same projects as `bin/project-picker --list`: zoxide history and the repositories under the code folders. Typing a path that is not listed opens that path. A project opens as a new tab in the session that works on it. That session is one labelled with the project's name, or one with most of its terminals in the project folder. Without such a session, Cmd+P starts a session named after the project.
+
+Cmd+R opens a tab that runs `bin/pr-review`. The tab becomes the review, because pr-review reviews in place when it runs in Rex. `init.lua` binds the key only when the private work config exists.
 
 The sidebar's look, such as vertical tabs and the Activity grouping, stays an app setting.
 
@@ -47,9 +64,13 @@ On the Mac, every Home Manager switch writes the app's look into its defaults: G
 
 ## moto
 
-moto runs workers in Rex when it starts from a Rex terminal. Each worker gets a session of its own, named after the worker, so the sidebar shows one row per worker. Claude Code's status reports give moto the agent's state. `spawn-session --focus` switches the app only while Remote Control is on in the app's General settings.
+moto runs workers in Rex when it starts from a Rex terminal. Each worker gets a session of its own, named after the worker, so the sidebar shows one row per worker. Claude Code's status reports give moto the agent's state.
+
+Cmd+Shift+O runs `moto focus --rex`. It finds the Claude session in `MOTO_HOME`, or starts one in a session named `moto` with the moto-watch mod. It moves that session to the top of the sidebar, and the key then shows it. `moto focus` from a Rex terminal does the same, but it can switch the app only while Remote Control is on in the app's General settings. `spawn-session --focus` has the same limit.
+
+Herdr's sidebar rows for PR state, Jira key, a worker's open question and its checkout come from `bin/herdr-decorator`, which reports to Herdr only. Rex shows each agent's own blocked, working or done state.
 
 ## Not set up
 
-- `rex skill setup` would write a Claude skill and hook into this repository's `config/claude`, so it stays unrun.
+- `rex skill setup` would write a skill and hook into this repository's `config/claude`, so it stays unrun. `skills/rex` is the dotfiles copy: it runs `rex skill show`, and adds where dev servers go.
 - The SSH guard needs Home Manager to own `~/.ssh/config`. Without it, Rex terminals use `TERM=xterm-256color`. `rex terminfo setup` adds the guard to a hand-kept `~/.ssh/config`.

@@ -17,8 +17,11 @@
 
   dotfiles.agentSkills.herdrTui = true;
   dotfiles.herdrApp.enable = true;
+  # Rex is the main multiplexer here, with Herdr kept beside it to fall back
+  # on. The Rex app itself is installed by hand and updates itself.
+  dotfiles.rex.enable = true;
 
-  # Dev servers here run in Herdr tabs, not zmx. Pi keeps zmx-pi, its own
+  # Dev servers here run in Rex tabs, not zmx. Pi keeps zmx-pi, its own
   # skill for background tasks.
   # A plugin loads its own language rules into every session here, and unslop
   # contradicts them on brackets and colons.
@@ -30,6 +33,7 @@
   dotfiles.agentInstructions.issueTracker.enable = false;
   dotfiles.agentInstructions.unslop.enable = false;
   dotfiles.agentInstructions.zmxRule.enable = false;
+  dotfiles.agentInstructions.rexRule.enable = true;
 
   home.packages = with pkgs; [
     terraform

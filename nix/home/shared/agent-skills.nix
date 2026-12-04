@@ -19,6 +19,8 @@ let
             "herdr-demo"
           ]
       )
+      # The rex skill drives the Rex CLI, which only Rex hosts install.
+      ++ lib.optional (!config.dotfiles.rex.enable) "rex"
     );
 in
 {

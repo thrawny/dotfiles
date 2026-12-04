@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Pick an open PR labelled ready-for-review and waiting on your team, and open
-# it as a codediff review in that repo's Herdr workspace. The team, label and
-# extra repos come from the private work config, read with work-config.
+# it as a codediff review in that repo's Herdr workspace, or in place in a Rex
+# tab or a plain terminal. The team, label and extra repos come from the private
+# work config, read with work-config.
 # Nothing is checked out: `:CodeReview pr` fetches refs/pull/N/head into a
 # temporary ref, diffs it against the merge base, and deletes the ref again, so
 # a repo already on a feature branch is left alone.
@@ -157,11 +158,16 @@ die() {
   exit 1
 }
 
+# A Rex terminal reviews in place, even while a Herdr server runs beside it.
+herdr_up() {
+  [[ ${HERDR_ENV:-} == 1 || -z ${REX_BLOCK:-} ]] && "$herdr_bin" status >/dev/null 2>&1
+}
+
 # fzf's execute-silent swallows output, so a failed keypress inside the picker
 # has nowhere to report except a Herdr toast.
 report() {
   printf 'pr-review: %s\n' "$1" >&2
-  if "$herdr_bin" status >/dev/null 2>&1; then
+  if herdr_up; then
     "$herdr_bin" notification show "$1" --sound none >/dev/null 2>&1 || true
   fi
 }
@@ -397,7 +403,7 @@ open_review() {
   ensure_clone "$repo" "$dir"
 
   # Outside Herdr there is no workspace to open, so review in place.
-  if ! "$herdr_bin" status >/dev/null 2>&1; then
+  if ! herdr_up; then
     cd "$dir"
     exec nvim "+CodeReview pr $number"
   fi
@@ -431,7 +437,7 @@ open_worktree() {
   [[ $number =~ ^[0-9]+$ ]] || fail "not a PR number: $number"
   local dir="$code_dir/$repo"
   ensure_clone "$repo" "$dir"
-  "$herdr_bin" status >/dev/null 2>&1 || fail 'a worktree review needs Herdr'
+  herdr_up || fail 'a worktree review needs Herdr'
 
   local pr branch
   pr=$(gh pr view --repo "$org/$repo" "$number" --json headRefName,isCrossRepository) ||
