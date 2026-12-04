@@ -25,7 +25,7 @@ def cmd_attach(args: argparse.Namespace) -> int:
         raise MotoError("Name the task to attach, or pass --hook")
     pane_id = args.pane or backend.here()
     if not pane_id:
-        raise MotoError("Pass --pane, or run it from inside the worker's Herdr pane")
+        raise MotoError("Pass --pane, or run it from inside the worker's pane")
     live = live_agents()
     if (live.get(pane_id) or {}).get("agent") != "claude":
         raise MotoError(f"No live Claude agent in pane {pane_id}")

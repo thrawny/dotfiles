@@ -67,7 +67,9 @@ def parser() -> argparse.ArgumentParser:
     )
     spawn.add_argument("--worktree", metavar="BRANCH", help="Work in a linked worktree")
     spawn.add_argument("--base", help="Base ref for a new worktree")
-    spawn.add_argument("--name", help="Herdr agent name")
+    spawn.add_argument(
+        "--name", help="Agent name, shown in Herdr or as the Rex block label"
+    )
     spawn.add_argument(
         "--title",
         required=True,
@@ -214,7 +216,9 @@ def parser() -> argparse.ArgumentParser:
         help="Move a task to the pane its Claude session was resumed in",
     )
     attach_.add_argument("agent", nargs="?")
-    attach_.add_argument("--pane", help="Herdr pane id; default: this pane")
+    attach_.add_argument(
+        "--pane", help="Herdr pane or Rex block id; default: this pane"
+    )
     attach_.add_argument(
         "--hook",
         action="store_true",

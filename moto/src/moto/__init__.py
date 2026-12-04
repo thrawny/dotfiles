@@ -1,13 +1,13 @@
-"""Track the worker sessions a driver session starts in Herdr.
+"""Track the worker sessions a driver session starts in Herdr or Rex.
 
 The driver is a Claude session that hands each task to a worker: a Claude
-session in its own Herdr tab, usually in its own worktree. This command is the
-driver's toolbelt. It starts workers, lists them with their live Herdr state,
-takes reports from workers, waits until a worker needs the driver, and cleans
-up after a merge. A task blocked for a while can be snoozed: its worktree and
-workspace go away, its branch stays, and wake brings them back on the same
-Claude session, in a linked worktree at the old path and its own workspace.
-Wake refuses rather than fall back to the main checkout: when the branch is
+session in its own Herdr tab or Rex session, usually in its own worktree. This
+command is the driver's toolbelt. It starts workers, lists them with their live
+state from Herdr or Rex, takes reports from workers, waits until a worker
+needs the driver, and cleans up after a merge. A task blocked for a while can
+be snoozed: its worktree and workspace go away, its branch stays, and wake
+brings them back on the same Claude session, in a linked worktree at the old
+path and its own workspace. Wake refuses rather than fall back to the main checkout: when the branch is
 gone, when the main checkout has the branch checked out, or when the session
 ran outside the worktree. Close removes a worktree only when the task's
 checkout is a linked worktree. A task in a main checkout loses only its tab,
@@ -49,7 +49,7 @@ closes its own pane mid-turn.
 
 The user also runs those skills in Claude sessions they started by hand, which
 no task owns. A wrap or snooze from one adopts the session first: it
-becomes a task built from its Herdr pane, its git checkout and its Claude
+becomes a task built from its terminal pane, its git checkout and its Claude
 session id, logged as an adopt event, and the report lands as usual. A report
 sent with --to-driver adopts it too, as a task the user owns, so the driver
 then hears only what it hears from any task the user owns. moto made
