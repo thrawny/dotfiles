@@ -178,6 +178,7 @@ def notify(title: str, body: str) -> None:
     subprocess.run(
         [herdr_bin(), "notification", "show", title, "--body", body],
         capture_output=True,
+        timeout=10,
         check=False,
     )
 
@@ -215,8 +216,14 @@ def invoke(plugin_id: str, action_id: str) -> int:
 def invoke_failure(command: list[str]) -> str | None:
     """Why the action invoke failed, or None when Herdr accepted it."""
     try:
+        # errors="replace": undecodable output must not crash this unwatched process.
         out = subprocess.run(
-            command, capture_output=True, text=True, timeout=10, check=False
+            command,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=10,
+            check=False,
         )
     except subprocess.TimeoutExpired:
         return "herdr did not answer within 10 seconds"
