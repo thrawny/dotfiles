@@ -178,6 +178,7 @@ def notify(title: str, body: str) -> None:
     subprocess.run(
         [herdr_bin(), "notification", "show", title, "--body", body],
         capture_output=True,
+        timeout=10,
         check=False,
     )
 
@@ -196,12 +197,49 @@ def invoke_later(plugin_id: str, action_id: str) -> None:
 def invoke(plugin_id: str, action_id: str) -> int:
     """Close the palette's popup, then run the action."""
     close_popup()
-    reply = herdr_json("plugin", "action", "invoke", action_id, "--plugin", plugin_id)
+    failure = invoke_failure(
+        [herdr_bin(), "plugin", "action", "invoke", action_id, "--plugin", plugin_id]
+    )
+    if failure is None:
+        return 0
+    message = f"{plugin_id}.{action_id}: {failure}"
+    # This process runs detached with stderr discarded, so the notification is
+    # the only place a failure shows. stderr still helps a manual --invoke run.
+    print(message, file=sys.stderr)
+    try:
+        notify("Palette", message)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return 1
+
+
+def invoke_failure(command: list[str]) -> str | None:
+    """Why the action invoke failed, or None when Herdr accepted it."""
+    try:
+        # errors="replace": undecodable output must not crash this unwatched process.
+        out = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=10,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return "herdr did not answer within 10 seconds"
+    except (OSError, subprocess.SubprocessError) as error:
+        return f"could not run herdr: {error}"
+    try:
+        reply = as_dict(json.loads(out.stdout or out.stderr or "{}"))
+    except ValueError:
+        reply = {}
     error = as_dict(reply.get("error"))
     if error:
-        notify("Palette", f"{plugin_id}.{action_id}: {error.get('message')}")
-        return 1
-    return 0
+        return str(error.get("message") or "Herdr reported an error")
+    if out.returncode != 0:
+        detail = out.stderr.strip() or out.stdout.strip()
+        return detail or f"herdr exited with status {out.returncode}"
+    return None
 
 
 def main(argv: list[str]) -> int:
