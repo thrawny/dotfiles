@@ -50,7 +50,7 @@ Rex for iOS connects the same way. With the Tailscale app connected, add `ssh://
 | Ctrl+A, then a key | Herdr's prefix keys: C, V, -, X, Shift+X, Z, H/L, P/N, J/K, Tab, 1–9, Shift+, and Shift+. to move a tab, Shift+R to reload the config |
 | Ctrl+A, then A or Ctrl+A | Send Ctrl+A to the terminal |
 
-These replace Rex's own keys on Cmd+1–9 (tabs), Cmd+K (session switcher), Cmd+P (Go to Anything), Cmd+F (find), Cmd+Enter and Cmd+Shift+Enter (split and zoom), and Cmd+Shift+W (close window). Find and the other displaced actions stay in the command palette. `rex config reload` applies an edit to `init.lua`. A shortcut set in the app's Change Shortcut command wins over `init.lua`.
+These replace Rex's own keys on Cmd+1–9 (tabs), Cmd+K (session switcher), Cmd+P (Go to Anything), Cmd+F (find), Cmd+Enter and Cmd+Shift+Enter (split and zoom), and Cmd+Shift+W (close window). Find and the other displaced actions stay in the command palette. `rex config reload` applies an edit to `init.lua`. A shortcut set in the app's Change Shortcut command wins over `init.lua`. On the Mac, every Home Manager switch removes Cmd+H from the app's Hide Rex menu item, so the key reaches `init.lua`. A running app picks that up after a restart.
 
 Cmd+P lists the same projects as `bin/project-picker --list`: zoxide history and the repositories under the code folders. Typing a path that is not listed opens that path. A project opens as a new tab in the session that works on it. That session is one labelled with the project's name, or one with most of its terminals in the project folder. Without such a session, Cmd+P starts a session named after the project.
 

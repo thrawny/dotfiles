@@ -79,6 +79,15 @@ in
       ''
     );
 
+    # Releases Cmd+H to init.lua's previous-tab key, as Ghostty's menu is
+    # released for Herdr. Cmd+M's Minimize is released for every app.
+    home.activation.unbindRexMenuShortcuts = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin (
+      lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+        $DRY_RUN_CMD /usr/bin/defaults write com.superlogical.rex NSUserKeyEquivalents \
+          -dict-add "Hide Rex" '\0'
+      ''
+    );
+
     # Rex puts the running server's own rex first on PATH in its terminals.
     # The macOS profile above re-prepends the Nix profile, which would put this
     # pinned CLI ahead of the app's newer one, so restore Rex's choice.
