@@ -453,6 +453,20 @@ body.review-mode {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
+/* The repository and number, ahead of the title, never cut short. */
+.pr-ref {
+	flex: none;
+	padding: 0.1rem 0.55rem;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--code-bg);
+	font-family: var(--diffs-font-family, ui-monospace, monospace);
+	font-size: 1rem;
+	font-weight: 600;
+}
+.pr-ref .pr-number {
+	color: var(--accent);
+}
 .strip-main .back {
 	padding: 0 0.5rem;
 }
