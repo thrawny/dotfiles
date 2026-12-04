@@ -132,10 +132,10 @@ def test_prompt_box_reads_the_text_between_the_last_rules(spawn: ModuleType):
     assert spawn.prompt_box("Do you trust this folder?\n") is None
 
 
-def trust_prompt(selected: str) -> str:
+def trust_prompt(selected: str, yes: str = "Yes, I trust this folder") -> str:
     options = [
         f" {'❯' if option == selected else ' '} {option}"
-        for option in ("No, exit", "Yes, I trust this folder")
+        for option in ("No, exit", yes)
     ]
     return "\n".join(
         [RULE, " Accessing workspace:", "", " /tmp/repo", "", " Security guide", ""]
@@ -144,14 +144,20 @@ def trust_prompt(selected: str) -> str:
     )
 
 
-def test_trust_keys_select_yes_from_whichever_option_is_selected(spawn: ModuleType):
-    assert spawn.trust_keys(trust_prompt("No, exit")) == ["down", "enter"]
-    assert spawn.trust_keys(trust_prompt("Yes, I trust this folder")) == ["enter"]
+@pytest.mark.parametrize(
+    "yes",
+    ["Yes, I trust this folder", "Yes, I trust this folder and its repository"],
+)
+def test_trust_keys_select_yes_from_whichever_option_is_selected(
+    spawn: ModuleType, yes: str
+):
+    assert spawn.trust_keys(trust_prompt("No, exit", yes)) == ["down", "enter"]
+    assert spawn.trust_keys(trust_prompt(yes, yes)) == ["enter"]
     # Scrollback holds older frames; the newest one counts.
-    stacked = trust_prompt("No, exit") + "\n" + trust_prompt("Yes, I trust this folder")
+    stacked = trust_prompt("No, exit", yes) + "\n" + trust_prompt(yes, yes)
     assert spawn.trust_keys(stacked) == ["enter"]
     # The same words in an echoed brief are no prompt.
-    assert spawn.trust_keys("❯ Pick Yes, I trust this folder\n  next") is None
+    assert spawn.trust_keys(f"❯ Pick {yes}\n  next") is None
     # No cursor drawn yet, or no prompt at all: press nothing.
     assert spawn.trust_keys(trust_prompt("")) is None
     assert spawn.trust_keys(screen("")) is None

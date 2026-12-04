@@ -53,7 +53,12 @@ RULE = re.compile(r"─{10,}.*─")
 WORKTREES = Path.home() / ".herdr/worktrees"
 # How long a new hc or Rex agent may take to start working on its brief.
 HC_START_SECONDS = 90
-TRUST_PROMPT = "Yes, I trust this folder"
+# The "Yes" option of Claude's folder trust prompt; a linked worktree adds
+# "and its repository".
+TRUST_PROMPTS = (
+    "Yes, I trust this folder",
+    "Yes, I trust this folder and its repository",
+)
 # The mark on the option Claude's menus have selected.
 CURSOR = "❯"
 # A menu option's line: the cursor when selected, an optional number, the text.
@@ -308,7 +313,7 @@ def trust_option(lines: list[str]) -> int | None:
     alone on its line, unlike the same words in an echoed brief. Rex captures
     scrollback too, so the newest frame is the last one."""
     found = [
-        i for i, line in enumerate(lines) if OPTION.fullmatch(line)[1] == TRUST_PROMPT
+        i for i, line in enumerate(lines) if OPTION.fullmatch(line)[1] in TRUST_PROMPTS
     ]
     return found[-1] if found else None
 
