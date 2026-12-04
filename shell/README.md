@@ -84,8 +84,12 @@ connecting to a different SSID replaces the old connection immediately. Set
 `wifi_grace_seconds` (default `1200`, `0` disables it) to adjust the delay, including
 in existing configs. A daemon restart or wake clears Wi-Fi history, so grace
 requires an observed connection first. Other rule conditions still apply during
-grace: unplugging immediately stops an AC-only rule, and pausing or disabling a
-rule releases its hold.
+grace: pausing or disabling a rule releases its hold.
+
+Rules with `ac_power = true` keep matching for 20 minutes after UPower reports
+battery power, because it can briefly misreport an unplug while the charger
+stays in. Plugging back in resets the grace; the battery floor still applies.
+Set `ac_grace_seconds` (default `1200`, `0` disables it) to adjust the delay.
 
 All sessions and rules release their holds at or below the battery floor when
 unplugged, and have no battery limit on AC. Manual sessions end at the floor;

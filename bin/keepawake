@@ -130,6 +130,7 @@ def load_config(filename: Path) -> dict[str, Any]:
         "battery_floor",
         "poll_seconds",
         "wifi_grace_seconds",
+        "ac_grace_seconds",
         "notifications",
         "keep_display_awake",
         "allow_lid_closed",
@@ -144,14 +145,16 @@ def load_config(filename: Path) -> dict[str, Any]:
         ("battery_floor", 20),
         ("poll_seconds", 5),
         ("wifi_grace_seconds", 1200),
+        ("ac_grace_seconds", 1200),
     ):
         data.setdefault(key, default)
         if type(data[key]) not in (int, float) or not math.isfinite(data[key]):
             raise KeepawakeError(f"{key} must be a finite number.")
     if not 0 <= data["battery_floor"] <= 100 or not 1 <= data["poll_seconds"] <= 10:
         raise KeepawakeError("battery_floor must be 0–100; poll_seconds must be 1–10.")
-    if not 0 <= data["wifi_grace_seconds"] <= 86400:
-        raise KeepawakeError("wifi_grace_seconds must be 0–86400.")
+    for key in ("wifi_grace_seconds", "ac_grace_seconds"):
+        if not 0 <= data[key] <= 86400:
+            raise KeepawakeError(f"{key} must be 0–86400.")
     for key in ("notifications", "keep_display_awake", "allow_lid_closed"):
         data.setdefault(key, key == "notifications")
         if type(data[key]) is not bool:
@@ -422,6 +425,8 @@ class Engine:
         self.sessions: list[dict[str, Any]] = []
         self.last_wifi_ssids: list[str] = []
         self.wifi_lost_at: float | None = None
+        self.ac_seen = False
+        self.ac_lost_at: float | None = None
         self.logged_state: dict[str, Any] = {}
         self.snapshot: dict[str, Any] = {
             "active": False,
@@ -443,11 +448,13 @@ class Engine:
             offset = suspend_offset()
             if offset > self.suspend_offset + 1:
                 LOG.info(
-                    "Resumed from sleep; clearing manual sessions and Wi-Fi history"
+                    "Resumed from sleep; clearing manual sessions, Wi-Fi and AC history"
                 )
                 self.sessions = []
                 self.last_wifi_ssids = []
                 self.wifi_lost_at = None
+                self.ac_seen = False
+                self.ac_lost_at = None
             self.suspend_offset = offset
             now = time.monotonic()
             if facts["wifi_ssids"]:
@@ -455,6 +462,11 @@ class Engine:
                 self.wifi_lost_at = None
             elif self.last_wifi_ssids and self.wifi_lost_at is None:
                 self.wifi_lost_at = now
+            # UPower can briefly report battery while the charger stays in.
+            if facts["on_ac"] is True:
+                self.ac_seen, self.ac_lost_at = True, None
+            elif facts["on_ac"] is False and self.ac_seen and self.ac_lost_at is None:
+                self.ac_lost_at = now
             self.config, self.config_error = config, config_error
             self.facts, self.errors, self.sampled_at = facts, errors, now
             self.update()
@@ -502,9 +514,20 @@ class Engine:
             if self.wifi_lost_at is not None
             else 0.0
         )
+        ac_remaining = (
+            max(
+                0.0,
+                self.config.get("ac_grace_seconds", 1200) - (now - self.ac_lost_at),
+            )
+            if self.ac_lost_at is not None and self.facts["on_ac"] is False
+            else 0.0
+        )
         rule_facts = self.facts
         if wifi_remaining > 0:
-            rule_facts = {**self.facts, "wifi_ssids": self.last_wifi_ssids}
+            rule_facts = {**rule_facts, "wifi_ssids": self.last_wifi_ssids}
+        if ac_remaining > 0:
+            # The battery floor still applies through `allowed`.
+            rule_facts = {**rule_facts, "on_ac": True}
         rules = [
             {
                 "name": rule["name"],
@@ -566,6 +589,8 @@ class Engine:
             "wifi_ssids": self.facts["wifi_ssids"],
             "wifi_grace_seconds": self.config.get("wifi_grace_seconds", 1200),
             "wifi_grace_remaining_seconds": math.ceil(wifi_remaining),
+            "ac_grace_seconds": self.config.get("ac_grace_seconds", 1200),
+            "ac_grace_remaining_seconds": math.ceil(ac_remaining),
             "reasons": [hold["name"] for hold in holds],
             "sessions": public_sessions,
             "rules": rules,
@@ -590,6 +615,7 @@ class Engine:
         }
         state["sessions"] = [session["id"] for session in public_sessions]
         state["wifi_grace_active"] = wifi_remaining > 0
+        state["ac_grace_active"] = ac_remaining > 0
         state["facts_stale"] = now - self.sampled_at > MAX_AGE
         if state != self.logged_state:
             LOG.info(
@@ -599,6 +625,7 @@ class Engine:
                         **state,
                         "battery_percent": self.facts["battery_percent"],
                         "wifi_grace_remaining_seconds": math.ceil(wifi_remaining),
+                        "ac_grace_remaining_seconds": math.ceil(ac_remaining),
                         "last_wifi_ssids": self.last_wifi_ssids,
                     }
                 ),
@@ -781,6 +808,7 @@ def can_idle(action: str, directory: Path) -> bool:
                             "battery_percent",
                             "wifi_ssids",
                             "wifi_grace_remaining_seconds",
+                            "ac_grace_remaining_seconds",
                             "reasons",
                             "error",
                         )

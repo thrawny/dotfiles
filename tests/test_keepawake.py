@@ -42,7 +42,7 @@ def engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(keepawake.time, "monotonic", lambda: clock[0])
     filename = tmp_path / "config.toml"
     filename.write_text(
-        'version = 1\nbattery_floor = 20\nnotifications = false\nwifi_grace_seconds = 0\n[[rules]]\nname = "Wi-Fi"\n[rules.when]\nwifi_ssid = "Test Wi-Fi"\n'
+        'version = 1\nbattery_floor = 20\nnotifications = false\nwifi_grace_seconds = 0\nac_grace_seconds = 0\n[[rules]]\nname = "Wi-Fi"\n[rules.when]\nwifi_ssid = "Test Wi-Fi"\n'
     )
     directory = tmp_path / "runtime"
     directory.mkdir(mode=0o700)
@@ -207,6 +207,41 @@ def test_wifi_grace_rejects_invalid_durations(engine: Any, value: str):
     )
     with pytest.raises(keepawake.KeepawakeError):
         keepawake.load_config(daemon.filename)
+
+
+def test_ac_grace_keeps_ac_rules_through_brief_unplugs(
+    engine: Any, monkeypatch: pytest.MonkeyPatch
+):
+    daemon, facts, clock = engine
+    daemon.filename.write_text(
+        daemon.filename.read_text().replace("ac_grace_seconds = 0\n", "")
+        + "ac_power = true\n"
+    )
+    facts.data["on_ac"] = True
+    daemon.poll(facts)
+    facts.data["on_ac"] = False
+    daemon.poll(facts)
+    assert not keepawake.can_idle("can-suspend", daemon.directory)
+    clock[0] += 1199
+    daemon.poll(facts)
+    assert daemon.snapshot["active"]
+    clock[0] += 1
+    daemon.poll(facts)
+    assert not daemon.snapshot["active"]
+
+    facts.data["on_ac"] = True
+    daemon.poll(facts)
+    facts.data["on_ac"] = False
+    daemon.poll(facts)
+    assert daemon.snapshot["active"], "Plugging back in must rearm the grace"
+    facts.data["battery_percent"] = 20
+    daemon.poll(facts)
+    assert not daemon.snapshot["active"], "The battery floor still applies"
+
+    facts.data["battery_percent"] = 80
+    monkeypatch.setattr(keepawake, "suspend_offset", lambda: daemon.suspend_offset + 60)
+    daemon.poll(facts)
+    assert not daemon.snapshot["active"], "Waking clears AC history"
 
 
 def test_independent_manual_and_automatic_sessions(engine: Any):
