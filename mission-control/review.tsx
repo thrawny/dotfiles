@@ -1132,10 +1132,10 @@ function Strip({
 	return (
 		<header class="strip">
 			<div class="strip-main">
-				<button type="button" class="back" onClick={goBack} title="Back (g)">
-					←
-				</button>
 				<div class="strip-title">
+					<button type="button" class="back" onClick={goBack} title="Back (g)">
+						←
+					</button>
 					<span class="pr-ref">
 						{pr.repo}
 						<span class="pr-number">#{pr.number}</span>

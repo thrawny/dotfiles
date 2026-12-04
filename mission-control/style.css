@@ -440,19 +440,17 @@ body.review-mode {
 	padding: 0.6rem 1rem 0.5rem;
 	border-bottom: 1px solid var(--line);
 }
-/* The back button sits over the file tree, and the title is centred over
-   the diff, where the eye reads on a wide screen. The columns match
-   .review-body's, less the strip's padding. */
+/* The back button and the title are centred over the diff, where the eye
+   reads on a wide screen. The empty first column matches .review-body's
+   file tree, less the strip's padding. */
 .strip-main {
 	display: grid;
 	grid-template-columns: minmax(12rem, 17rem) minmax(0, 1fr);
 	align-items: center;
 	min-width: 0;
 }
-.strip-main .back {
-	justify-self: start;
-}
 .strip-title {
+	grid-column: 2;
 	display: flex;
 	align-items: baseline;
 	justify-content: center;
