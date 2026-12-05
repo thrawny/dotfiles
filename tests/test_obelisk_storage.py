@@ -35,8 +35,8 @@ def test_unknown_incoming_paths_fail_closed():
 
 def test_a_failed_check_exits_255_so_systemd_fails_the_backup():
     script = Path(__file__).resolve().parents[1] / "bin/obelisk-storage"
-    failed = subprocess.run(
-        [sys.executable, str(script), "check", "--required-bytes", "-1"],
-        capture_output=True,
-    )
-    assert failed.returncode == 255
+    for args in (["check", "--required-bytes", "-1"], ["check", "--no-such-flag"]):
+        failed = subprocess.run(
+            [sys.executable, str(script), *args], capture_output=True
+        )
+        assert failed.returncode == 255, args
