@@ -13,8 +13,10 @@ promising uninterrupted writes. Arbitrary privileged writes can still consume it
 - Refuse deployment imports and backup staging when their estimated size plus
   overhead would cross the 15 GiB floor. Estimates do not serialize concurrent
   writers; the filesystem reserve protects against ordinary writers regardless.
-  A refused backup is skipped without failing its unit; an error in the check
-  itself, such as `du` failing on a vanished file, fails the backup unit.
+  A refused backup is skipped without failing its unit. An error raised while
+  the check runs, such as `du` failing on a vanished file, fails the backup
+  unit. Python failing to start, or a failed write to the journal, can still
+  exit 1 or 120 and skip the backup.
 - Limit the journal to 256 MiB and configure Nix's automatic GC thresholds.
 - Disable local Nix build jobs. Build the system elsewhere, using the Mac's Linux
   VM builder when deploying from macOS. Use `just nix::plan-deploy obelisk` and
