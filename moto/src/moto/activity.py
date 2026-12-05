@@ -43,7 +43,9 @@ def commits_since(task: dict[str, Any], since: float) -> int | None:
 
     Counting only the user's own commits leaves out what a merge or rebase
     brings in from the base branch. A snoozed worktree is gone, so its branch
-    is read from the repo.
+    is read from the repo. Git stores whole seconds and --since keeps its
+    boundary second, so a commit made in the second of the report would pass;
+    the strict check on each commit time drops it.
     """
     snooze: dict[str, Any] = task.get("snoozed") or {}
     cwd = task["cwd"] if os.path.isdir(task["cwd"]) else task["repo"]
@@ -58,7 +60,7 @@ def commits_since(task: dict[str, Any], since: float) -> int | None:
         )
     except (MotoError, subprocess.TimeoutExpired):
         return None
-    return len(log.split())
+    return sum(int(at) > since for at in log.split())
 
 
 def pr_updated(url: str) -> float | None:

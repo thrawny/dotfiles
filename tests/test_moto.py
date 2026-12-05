@@ -2195,6 +2195,9 @@ def test_commits_since_counts_the_user_s_own_on_the_branch(
     )
     assert moto.commits_since(gone, 1_700_002_000) == 2
     assert moto.commits_since(task(), 1_700_002_000) is None
+    # A commit in the second of the report came before it.
+    assert moto.commits_since(gone, 1_700_003_999.5) == 1
+    assert moto.commits_since(gone, 1_700_004_000.5) == 0
 
 
 def list_output(
