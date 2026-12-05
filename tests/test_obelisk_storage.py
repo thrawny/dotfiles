@@ -1,6 +1,8 @@
 """Disk admission decisions, with plain closure metadata and byte counts."""
 
 import runpy
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -29,3 +31,12 @@ def test_deployment_budget_counts_only_missing_paths():
 def test_unknown_incoming_paths_fail_closed():
     with pytest.raises(KeyError):
         STORAGE["missing_size"]({}, {"/nix/store/unknown"})
+
+
+def test_a_failed_check_exits_255_so_systemd_fails_the_backup():
+    script = Path(__file__).resolve().parents[1] / "bin/obelisk-storage"
+    failed = subprocess.run(
+        [sys.executable, str(script), "check", "--required-bytes", "-1"],
+        capture_output=True,
+    )
+    assert failed.returncode == 255

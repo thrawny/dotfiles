@@ -12,6 +12,10 @@ GIB = 1024**3
 FLOOR = 15 * GIB
 TRIGGER = 20 * GIB
 TARGET = 25 * GIB
+# The restic units run `check` as ExecCondition, where systemd treats exit codes
+# 1-254 as "condition false" and skips the backup without marking it failed. A
+# refusal should skip; an error in the check itself must fail the unit.
+ERROR_EXIT = 255
 
 
 def available() -> int:
@@ -138,4 +142,4 @@ if __name__ == "__main__":
         sys.exit(main())
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         print(f"Storage check failed: {error}", file=sys.stderr)
-        sys.exit(1)
+        sys.exit(ERROR_EXIT)
