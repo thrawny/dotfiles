@@ -21,16 +21,18 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
-root=$(git rev-parse --show-toplevel)
-repo=$(basename "$root")
-wt_dir="${root}/../${repo}-worktrees/${branch}"
+# Merge into main in the main checkout, wherever this runs; git-worktree-go
+# owns the layout.
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+root=$("$script_dir/git-worktree-go" --main) || exit 1
+wt_dir=$("$script_dir/git-worktree-go" "$branch") || exit 1
 
 if [[ ! -d "$wt_dir" ]]; then
   echo "Worktree not found: $wt_dir" >&2
   exit 1
 fi
 
-cd "$root"
+cd "$root" || exit 1
 
 if ! git show-ref --verify --quiet "refs/heads/$branch"; then
   echo "Branch '$branch' not found" >&2

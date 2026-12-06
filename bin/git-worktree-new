@@ -9,9 +9,11 @@ if [[ $# -lt 1 ]]; then
 fi
 
 branch="$1"; shift
-root=$(git rev-parse --show-toplevel)
-repo=$(basename "$root")
-wt_dir="${root}/../${repo}-worktrees/${branch}"
+# git-worktree-go owns the layout, so a run from a linked worktree still puts
+# the new one beside the main checkout and seeds it from there.
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+root=$("$script_dir/git-worktree-go" --main)
+wt_dir=$("$script_dir/git-worktree-go" "$branch")
 
 if [[ ! -d "$wt_dir" ]]; then
   if git show-ref --verify --quiet "refs/heads/$branch"; then
