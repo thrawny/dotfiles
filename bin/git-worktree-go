@@ -1,13 +1,37 @@
 #!/usr/bin/env bash
+# Print where a branch's worktree lives: <main checkout>-worktrees/<branch>.
+# With --main, print the main checkout itself. Both answers are the same from
+# the main checkout and from any of its linked worktrees, so git-worktree-new
+# and git-worktree-merge read them here. shell/services/ProjectWorktree.js
+# follows the same layout.
 
-[[ "${TRACE}" ]] && set -x
+[[ "${TRACE:-}" ]] && set -x
 set -euo pipefail
 
-if [[ $# -lt 1 ]]; then
-  echo "Usage: git-worktree-go <branch>" >&2
+if [[ $# -ne 1 || -z "$1" ]]; then
+  echo "Usage: git-worktree-go <branch> | --main" >&2
   exit 1
 fi
 
-root=$(git rev-parse --show-toplevel)
-repo=$(basename "$root")
-echo "${root}/../${repo}-worktrees/${1}"
+# The first entry of the worktree list is the main checkout, wherever this runs.
+listing=$(git worktree list --porcelain)
+main=""
+bare=false
+while IFS= read -r line; do
+  [[ -n "$line" ]] || break
+  case "$line" in
+    "worktree "*) main=${line#worktree } ;;
+    bare) bare=true ;;
+  esac
+done <<<"$listing"
+
+if [[ -z "$main" || "$bare" == true ]]; then
+  echo "git-worktree-go: this repository has no main checkout" >&2
+  exit 1
+fi
+
+if [[ "$1" == --main ]]; then
+  printf '%s\n' "$main"
+else
+  printf '%s\n' "${main}-worktrees/$1"
+fi
