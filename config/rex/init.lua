@@ -359,6 +359,15 @@ rex.bind("cmd+i", "session.next")
 rex.bind("cmd+m", "pane.focus_next")
 rex.bind("shift+cmd+m", "client.navigate.back")
 
+-- Text size is the app's terminal font size setting, so one press changes every
+-- tab. Rex's own zoom keys only change the current tab, so they move to Shift.
+rex.bind("cmd+=", "client.setting.terminal.typography.size", { increase = 1 })
+rex.bind("cmd+-", "client.setting.terminal.typography.size", { decrease = 1 })
+rex.bind("cmd+0", "client.setting.terminal.typography.size", { reset = true })
+rex.bind("shift+cmd+=", "client.font.increase")
+rex.bind("shift+cmd+-", "client.font.decrease")
+rex.bind("shift+cmd+0", "client.font.reset")
+
 -- The Ctrl+A prefix, with the tmux-style keys Herdr has. Pressed twice, or
 -- followed by A, it sends Ctrl+A to the terminal.
 local PREFIX = {

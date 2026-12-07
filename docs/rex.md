@@ -43,6 +43,8 @@ Rex for iOS connects the same way. With the Tailscale app connected, add `ssh://
 | Cmd+Enter / Cmd+Shift+Enter | Split right / new tab |
 | Cmd+W / Cmd+Shift+W | Close pane / close tab |
 | Cmd+F | Zoom pane |
+| Cmd+= / Cmd+- / Cmd+0 | Text bigger / smaller / default, in every tab and session |
+| Cmd+Shift+= / Cmd+Shift+- / Cmd+Shift+0 | The same for the current tab only |
 | Cmd+H/L, Ctrl+Shift+H/L | Previous / next tab |
 | Cmd+U/I | Previous / next session |
 | Cmd+M / Cmd+Shift+M | Next pane in this tab / back to the previous pane |
@@ -55,6 +57,8 @@ These replace Rex's own keys on Cmd+1–9 (tabs), Cmd+K (session switcher), Cmd+
 Cmd+P lists the same projects as `bin/project-picker --list`: zoxide history and the repositories under the code folders. Typing a path that is not listed opens that path. A project opens as a new tab in the session that works on it. That session is one labelled with the project's name, or one with most of its terminals in the project folder. Without such a session, Cmd+P starts a session named after the project.
 
 Cmd+R opens a tab that runs `bin/pr-review`. The tab becomes the review, because pr-review reviews in place when it runs in Rex. `init.lua` binds the key only when the private work config exists.
+
+The text size keys change the app's Terminal Font Size setting (`client.setting.terminal.typography.size`), the same value the Mac defaults set at each switch, so a change reaches every tab and persists. Rex's own `client.font.*` actions only change the current tab, and they stay on the Shift keys. The default size is whatever the last switch wrote, so Cmd+0 returns to it.
 
 The sidebar's look, such as vertical tabs and the Activity grouping, stays an app setting.
 
