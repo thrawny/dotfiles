@@ -580,10 +580,15 @@ in
     "d ${claudeHome} 0700 t3code t3code -"
     "d ${state} 0750 t3code t3code -"
     "d ${repos} 0750 t3code t3code -"
-    # The service's PrivateTmp otherwise grows until T3 restarts: systemd's
-    # own /tmp age rule skips private tmp folders. The daily clean removes
-    # files no process has read, written or changed in 3 days.
+    # systemd's own /tmp age rule skips private tmp folders, so the service's
+    # PrivateTmp grew until T3 restarted. The daily clean removes entries
+    # untouched for 3 days, whether or not a session still uses them.
     "e /tmp/systemd-private-%b-t3code.service-*/tmp - - - 3d"
+    # tmpfiles looks for live sockets by their host path, but a process in
+    # the namespace binds /tmp/..., so the clean would unlink the sockets of
+    # long-running zmx and tmux servers. Keep their folders.
+    "x /tmp/systemd-private-%b-t3code.service-*/tmp/zmx-*"
+    "x /tmp/systemd-private-%b-t3code.service-*/tmp/tmux-*"
   ];
 
   systemd.services.t3code = {
