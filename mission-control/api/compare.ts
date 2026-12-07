@@ -28,14 +28,15 @@ export function moduleStatus(module: ApiModule) {
 	const base = module.base.lines;
 	const head = module.head.lines;
 	return base.length === head.length &&
-		base.every((line, i) => key(line) === key(head[i]))
+		base.every((line, i) => line === head[i] || key(line) === key(head[i]))
 		? "unchanged"
 		: "modified";
 }
 
-// The diff of a module's API. Lines that differ in whitespace only count as
-// the same, and show as the head's line. jsdiff takes the comparator, though
-// the option's type leaves it out. context: the lines kept around a change.
+// The diff of a module's API. Lines compare by lineKey, so a difference in
+// whitespace only, apart from Python's indentation, leaves a line the same,
+// shown as the head's line. jsdiff takes the comparator, though the option's
+// type leaves it out. context: the lines kept around a change.
 export function moduleDiff(module: ApiModule, context?: number) {
 	const { id, language, base, head } = module;
 	const side = (lines: ApiSide | null) =>
