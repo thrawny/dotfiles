@@ -1,5 +1,5 @@
 ---
-description: Fork this conversation into a Herdr tab or Hyprland window
+description: Fork this conversation into a Herdr or Rex tab, or a Hyprland window
 allowed-tools: Bash(fork-window:*)
 disable-model-invocation: true
 ---

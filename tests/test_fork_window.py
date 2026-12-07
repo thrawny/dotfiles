@@ -129,6 +129,24 @@ def test_herdr_precedes_hypr_and_quotes_once(fork: ModuleType, tmp_path: Path):
     assert shlex.split(launch_args[4]) == command
 
 
+def test_rex_opens_a_tab_in_the_callers_session(fork: ModuleType, tmp_path: Path):
+    command = ["/bin/claude", "--resume", "notice\nwith a newline"]
+    response = json.dumps({"window_id": "w1", "block_ids": ["block:01"]})
+    env = {"REX_BLOCK": "block:00", "HYPRLAND_INSTANCE_SIGNATURE": "active"}
+    with (
+        patch.dict("os.environ", env),
+        patch.object(fork, "rex_binary", return_value="rex"),
+        patch.object(fork, "run", return_value=response) as run,
+    ):
+        assert fork.launch(command, tmp_path)[1] == "block:01"
+    args = run.call_args.args[0]
+    assert args[args.index("-s") + 1] == "block:00"
+    assert args[args.index("--") + 1 :] == command
+    # Herdr, when it runs in the Rex terminal, still wins.
+    with patch.dict("os.environ", {**env, "HERDR_ENV": "1"}):
+        assert not fork.in_rex()
+
+
 def test_missing_workspace_does_not_fall_back(fork: ModuleType, tmp_path: Path):
     with patch.dict(
         "os.environ", {"HERDR_ENV": "1", "HYPRLAND_INSTANCE_SIGNATURE": "active"}

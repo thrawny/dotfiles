@@ -1,6 +1,6 @@
 ---
 name: fork-window
-description: Fork this conversation into a Herdr tab or Hyprland window.
+description: Fork this conversation into a Herdr or Rex tab, or a Hyprland window.
 ---
 
 Run `fork-window codex` once in the current working directory. The launcher uses `CODEX_THREAD_ID` from the tool environment to identify this conversation exactly.
