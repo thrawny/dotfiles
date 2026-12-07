@@ -127,6 +127,12 @@ def repo_session(repo: Path, found: list[dict[str, Any]]) -> str | None:
     return best
 
 
+def named_session(label: str) -> str | None:
+    """The session labelled label, or None when there is none."""
+    listing = json.loads(rex("ls", "--json")).get("sessions") or []
+    return next((x["session_id"] for x in listing if x.get("label") == label), None)
+
+
 def claim_session(session: str, repo: Path, found: list[dict[str, Any]]) -> None:
     """Rename a session that an older moto named after its one worker to the
     repo's name. A label the user chose is no worker's name, so it stays."""
@@ -211,7 +217,8 @@ def name_tab(terminal: str, tab: str) -> None:
 
 def close_tab(terminal: str, tab: str) -> None:
     """Close the worker's window, and its session when nothing else is left
-    in it, so the sidebar keeps no empty row."""
+    in it, so the sidebar keeps no empty row. The moto and background
+    sessions stay, empty or not."""
     try:
         view = json.loads(rex("window", "ls", "-s", terminal, "--json"))
     except MotoError as error:
@@ -219,7 +226,7 @@ def close_tab(terminal: str, tab: str) -> None:
             return  # the block, and with it the session, is already gone
         raise
     windows = [w.get("window_id") for w in view.get("windows") or []]
-    if windows in ([], [tab]):
+    if windows in ([], [tab]) and view.get("label") not in KEPT_SESSIONS:
         rex("kill", terminal)
     elif tab in windows:
         rex("window", "close", "-s", terminal, tab)

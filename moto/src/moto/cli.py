@@ -69,6 +69,13 @@ def parser() -> argparse.ArgumentParser:
     spawn.add_argument("--worktree", metavar="BRANCH", help="Work in a linked worktree")
     spawn.add_argument("--base", help="Base ref for a new worktree")
     spawn.add_argument(
+        "--group",
+        metavar="SESSION",
+        help="Under Rex, open the worker's tab in the Rex session of this name,"
+        + " created when missing, instead of its repo's session, so workers on"
+        + " one ticket or batch sit together. Herdr and hc ignore it",
+    )
+    spawn.add_argument(
         "--name", help="Agent name, shown in Herdr or as the Rex block label"
     )
     spawn.add_argument(

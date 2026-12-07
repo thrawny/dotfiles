@@ -741,7 +741,8 @@ def rex_spawn(
     main checkout's name also for a worktree. The tab shows the task's title,
     or the agent name without one, and the block's label carries the name. The
     task finds its worker by block id. A repo without a session gets one named
-    after it. Rex has no parent terminals, so --child changes nothing and the
+    after it. With --group the tab goes to the session of that name instead,
+    which is created when missing. Rex has no parent terminals, so --child changes nothing and the
     watch carries child reports, as under Herdr."""
     repo, cwd, env = new_checkout(args, "Rex")
     found = rex_backend.blocks()
@@ -752,9 +753,15 @@ def rex_spawn(
     # app's server starts without the user's shell variables.
     command = ["--keep-open", "--json", "--"]
     command += login_command(cwd, env, agent_args, brief, interactive=True)
-    session = rex_backend.repo_session(repo, found)
+    if args.group:
+        if args.group in rex_backend.KEPT_SESSIONS:
+            raise SpawnError(f"--group {args.group} is a session no worker joins")
+        session = rex_backend.named_session(args.group)
+    else:
+        session = rex_backend.repo_session(repo, found)
+        if session:
+            rex_backend.claim_session(session, repo, found)
     if session:
-        rex_backend.claim_session(session, repo, found)
         started = json.loads(
             rex_backend.rex(
                 "window",
@@ -774,7 +781,7 @@ def rex_spawn(
         started = json.loads(
             rex_backend.rex(
                 "new",
-                repo.name,
+                args.group or repo.name,
                 "--cwd",
                 str(cwd),
                 "--window",
@@ -913,6 +920,12 @@ def main() -> int:
         help="Start in this existing pane instead of opening one;"
         + " --worktree then only names the branch for the caller's records",
     )
+    parser.add_argument(
+        "--group",
+        metavar="SESSION",
+        help="Under Rex, open the tab in the Rex session of this name, created"
+        + " when missing, instead of the repo's session; Herdr and hc ignore it",
+    )
     parser.add_argument("--name", help="Herdr agent name; default: from branch or repo")
     parser.add_argument("--kind", default="claude", help="Herdr agent kind")
     parser.add_argument(
@@ -954,6 +967,11 @@ def main() -> int:
         under_hc = os.environ.get("HERDR_ENV") != "1" and not under_rex
         if under_hc and not os.environ.get("HC_TERMINAL_ID"):
             raise SpawnError("Not running inside Herdr, Rex or an hc terminal")
+        if args.group and not under_rex:
+            print(
+                "spawn-session: --group only applies under Rex; ignored",
+                file=sys.stderr,
+            )
         brief = sys.stdin.read().strip()
         if not brief and not args.resume:
             raise SpawnError("Pass the task brief on stdin")

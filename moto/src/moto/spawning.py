@@ -46,6 +46,7 @@ def start_worker(
         "title",
         "resume",
         "pane",
+        "group",
         *MODEL_FLAGS,
     ):
         if value := spec.get(flag):
@@ -138,6 +139,7 @@ def cmd_spawn(args: argparse.Namespace) -> int:
             "title",
             "resume",
             "pane",
+            "group",
             "flow",
             *MODEL_FLAGS,
         )
