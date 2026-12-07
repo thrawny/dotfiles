@@ -172,6 +172,9 @@ def agent(block: dict[str, Any]) -> dict[str, Any] | None:
         "pane_id": block["block_id"],
         "agent": "claude" if app == "claude-code" else app,
         "agent_status": STATUS.get(word, word),
+        # What the program says it does, as in "1 shell still running".
+        "status_note": record.get("msg"),
+        "agent_pid": (record.get("owner") or {}).get("pid"),
         # updated_at moves on every report, as Herdr's sequence does.
         "state_change_seq": record.get("updated_at"),
         "cwd": child.get("cwd"),

@@ -1034,6 +1034,77 @@ def snoozed_worker(moto: ModuleType, repo: Path, worktree: Path, **fields: Any) 
         moto.cmd_snooze(argparse.Namespace(agent="abc-7", reason=["review"]))
 
 
+def tool_shell(command: str) -> str:
+    """The command line of a shell Claude's Bash tool runs command in."""
+    return (
+        "/bin/zsh -c source /h/.claude/shell-snapshots/snapshot-zsh-1.sh"
+        + f" 2>/dev/null || true && eval '{command}' < /dev/null && pwd -P >| /t/cwd"
+    )
+
+
+@pytest.mark.parametrize(
+    ("note", "commands", "found"),
+    [
+        ("1 shell still running", ["prctl watch 7 --timeout 60m"], [60]),
+        (
+            "1 shell still running",
+            ["cd /w; prctl watch 7 --since '\"'\"'2026-12-07T16:08:03Z'\"'\"'"],
+            [60],
+        ),
+        ("Running make test", ["prctl watch 7"], []),
+        ("2 shells still running", ["prctl watch 7", "make dev"], []),
+        ("1 shell still running", ["prctl watch 7 && make deploy"], []),
+        ("2 shells still running", ["prctl watch 7"], []),
+    ],
+)
+def test_only_a_babysit_wait_lets_a_working_worker_snooze(
+    moto: ModuleType, note: str, commands: list[str], found: list[int]
+):
+    agent = {"agent_status": "working", "status_note": note, "agent_pid": 50}
+    procs = [(40, 50, "mcp-server --stdio"), (90, 1, tool_shell("prctl watch 8"))]
+    procs += [(60 + i, 50, tool_shell(c)) for i, c in enumerate(commands)]
+    assert moto.babysit_watches(agent, procs) == found
+
+
+@pytest.mark.parametrize("babysitting", [True, False])
+@pytest.mark.usefixtures("claude_home")
+def test_snooze_stops_a_babysit_wait_and_refuses_real_work(
+    moto: ModuleType, pushed_clone: Path, worktree: Path, babysitting: bool
+):
+    session_file(moto.session_dir(str(worktree)), "s7", mtime=100)
+    with moto.tasks_for_update() as tasks:
+        tasks["abc-7"] = task(
+            agent="abc-7",
+            pane_id="w4:p2",
+            tab_id="w4:t1",
+            repo=str(pushed_clone),
+            branch="ABC-7-fix",
+            cwd=str(worktree),
+            session="s7",
+        )
+    agents = live("working", 1, "w4:p2")
+    note = "1 shell still running" if babysitting else "Running make test"
+    agents["w4:p2"] |= {"status_note": note, "agent_pid": 50}
+    snoozing = sys.modules["moto.snoozing"]
+    with (
+        patch.object(moto, "live_agents", return_value=agents),
+        patch.object(moto, "herdr", MagicMock(side_effect=no_workspaces)),
+        patch.object(
+            moto, "processes", return_value=[(60, 50, tool_shell("prctl watch 7"))]
+        ),
+        patch.object(snoozing.os, "killpg") as killpg,
+    ):
+        args = argparse.Namespace(agent="abc-7", reason=["review"])
+        if babysitting:
+            moto.cmd_snooze(args)
+        else:
+            with pytest.raises(moto.MotoError, match="mid-turn"):
+                moto.cmd_snooze(args)
+    assert ("snoozed" in moto.read_tasks()["abc-7"]) == babysitting
+    assert worktree.exists() != babysitting
+    assert killpg.call_count == babysitting
+
+
 @pytest.mark.usefixtures("claude_home")
 def test_wake_after_a_snooze_restores_the_worktree_and_its_branch(
     moto: ModuleType, pushed_clone: Path, worktree: Path

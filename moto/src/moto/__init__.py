@@ -7,7 +7,9 @@ state from Herdr or Rex, takes reports from workers, waits until a worker
 needs the driver, and cleans up after a merge. A task blocked for a while can
 be snoozed: its worktree and workspace go away, its branch stays, and wake
 brings them back on the same Claude session, in a linked worktree at the old
-path and its own workspace. When the branch is gone, wake recreates the
+path and its own workspace. Snooze refuses a worker mid-turn, apart from one
+whose turn ended and whose only background shells run `prctl watch`, the
+babysit skill's wait: snooze stops those. When the branch is gone, wake recreates the
 worktree detached, on the merged PR's commit or the default branch. Wake
 refuses rather than fall back to the main checkout: when the main checkout
 has the branch checked out, or when the session ran outside the worktree.

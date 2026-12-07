@@ -3,6 +3,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
+import signal
 import sys
 import time
 from typing import Any
@@ -81,8 +83,13 @@ def cmd_snooze(args: argparse.Namespace) -> int:
         if task.get("snoozed"):
             raise MotoError(f"{args.agent} is already snoozed")  # raced a snooze
         agent = live.get(task["pane_id"])
+        watches: list[int] = []
         if agent and agent.get("agent_status") == "working":
-            raise MotoError(f"{args.agent} is mid-turn; snooze it once the turn ends")
+            watches = babysit_watches(agent, processes())
+            if not watches:
+                raise MotoError(
+                    f"{args.agent} is mid-turn; snooze it once the turn ends"
+                )
         cwd, repo, linked = task["cwd"], task["repo"], owns_worktree(task)
         path = transcript(task, agent)
         if path:
@@ -114,6 +121,7 @@ def cmd_snooze(args: argparse.Namespace) -> int:
             except MotoError:
                 branch = None  # detached HEAD
             close_own(task, tasks)
+        stop_watches(watches)
         task["snoozed"] = {
             "session": session,
             "title": title,
@@ -142,6 +150,61 @@ def cmd_snooze(args: argparse.Namespace) -> int:
                 + f" giving up in {args.expires}."
             )
     return 0
+
+
+# Rex's note for a Claude turn that ended while background shells still run.
+SHELLS_LEFT = re.compile(r"(\d+) shells? still running")
+# How Claude's Bash tool runs a command: in a shell that sources a snapshot of
+# the user's shell, as eval '<command>' < /dev/null && pwd -P >| <file>.
+TOOL_SHELL = re.compile(r"/shell-snapshots/.* eval '(.*)' < /dev/null && pwd -P")
+# The babysit skill's wait, alone in its Bash call, perhaps after a cd.
+BABYSIT_WAIT = re.compile(r"(cd [^;&|]+(;|&&) *)?prctl watch [^;&|`$()]*")
+
+
+def processes() -> list[tuple[int, int, str]]:
+    """Every process as (pid, parent pid, command line)."""
+    found = []
+    for line in run(["ps", "-ax", "-o", "pid=,ppid=,command="]).splitlines():
+        pid, ppid, command = line.split(None, 2)
+        found.append((int(pid), int(ppid), command))
+    return found
+
+
+def babysit_watches(
+    agent: dict[str, Any], procs: list[tuple[int, int, str]]
+) -> list[int]:
+    """The background shells of a worker that only waits in the babysit skill.
+
+    Empty unless two facts agree. Rex says the turn ended and names how many
+    background shells still run. Each Bash tool shell under the worker's
+    Claude runs prctl watch and nothing else. Rex's titles for those shells
+    are the descriptions the model wrote, so they cannot tell the wait apart.
+    """
+    left = SHELLS_LEFT.fullmatch(agent.get("status_note") or "")
+    pid = agent.get("agent_pid")
+    if not left or not pid:
+        return []
+    shells = []
+    for child, parent, command in procs:
+        if parent != pid:
+            continue
+        tool = TOOL_SHELL.search(command)
+        if not tool:
+            continue  # an MCP server or another helper, not a Bash call
+        if not BABYSIT_WAIT.fullmatch(tool.group(1).replace("'\"'\"'", "'")):
+            return []
+        shells.append(child)
+    return shells if len(shells) == int(left.group(1)) else []
+
+
+def stop_watches(shells: list[int]) -> None:
+    """Stop each babysit watch with its process group, once the pane is shut,
+    so the end of the watch cannot start a new turn first."""
+    for shell in shells:
+        try:
+            os.killpg(shell, signal.SIGTERM)
+        except ProcessLookupError:
+            pass  # Claude stopped it on the way out
 
 
 def replace_check(args: argparse.Namespace, check: str, reason: str) -> int:
