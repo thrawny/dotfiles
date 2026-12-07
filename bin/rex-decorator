@@ -1,0 +1,588 @@
+#!/usr/bin/env python3
+"""Decorate moto workers' Rex tabs with their PR, Jira key and babysit state,
+and show a worker's open question in the Rex sidebar.
+
+One long-lived process, started by hand in a tab of the Rex `background`
+session. Rex has no sidebar metadata, so the tokens go in the tab label after
+the worker's moto name: `name  #12 ` for a PR, `name CON-42` without one, and
+an eye while the worker babysits a PR. The PR icon's shape is its state, as on
+GitHub, and the mark after the number is checks and review.
+
+A worker's question or blocker becomes a blocked status record with the id
+`moto`, written into the worker's terminal with OSC 7501. Rex shows a blocked
+record's message in place of the label, with a dot, until the user views the
+tab. Once the worker works again, the record goes back to idle. The driver's
+tab shows the number of questions in questions.md the same way.
+
+Labels do not expire. A stopped decorator leaves them as they were, and the
+next start rewrites them.
+
+Pane state for other tools (moto list's links) is written to
+$XDG_STATE_HOME/rex-decorator/panes.json, keyed by block id. Agents write the
+folder they work in to $XDG_STATE_HOME/rex-decorator/agent-cwd/<block id>,
+which wins over the folder the worker started in.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+POLL_SECONDS = int(os.environ.get("REX_DECORATOR_POLL", "120"))
+TICK_SECONDS = 5
+RECORD_ID = "moto"
+AGENTS_SCRIPT = Path(__file__).resolve().parent.parent / "moto/src/moto/rex_agents.lua"
+JIRA_KEY = re.compile(r"(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9]+-\d+)")
+# Titles are prose, so only an uppercase key counts there: "utf-8" is not one.
+TITLE_JIRA_KEY = re.compile(r"(?<![A-Za-z0-9])([A-Z][A-Z0-9]+-\d+)")
+GITHUB_REMOTE = re.compile(r"github\.com[:/]([^/]+)/(.+?)(?:\.git)?/?$")
+DEFAULT_BRANCHES = {"main", "master", "HEAD"}
+# Nerd Font octicons, the same as herdr-decorator's.
+PR_ICONS = {
+    "merged": "",  # oct-git_merge
+    "closed": "",  # oct-git_pull_request_closed
+    "draft": "",  # oct-git_pull_request_draft
+}
+PR_OPEN_ICON = ""  # oct-git_pull_request
+PR_MARKS = {
+    "failing": "",  # oct-x
+    "changes": "±",
+    "checks": "◷",
+    "approved": "",  # oct-check
+}
+WAITING_KINDS = {"question", "blocked"}
+BABYSIT_ICON = ""  # oct-eye
+
+
+def log(message: str) -> None:
+    print(f"{time.strftime('%H:%M:%S')} {message}", flush=True)
+
+
+def state_base() -> Path:
+    return Path(
+        os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+    )
+
+
+def state_dir() -> Path:
+    return state_base() / "rex-decorator"
+
+
+def read_json(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def mtime(path: Path) -> float:
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return 0.0
+
+
+def rex(*args: str) -> str | None:
+    try:
+        out = subprocess.run(
+            ["rex", "--autostart=false", *args],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        log(f"rex {args[0]} failed: {exc}")
+        return None
+    if out.returncode:
+        log(f"rex {args[0]} failed: {out.stderr.strip()[:300]}")
+        return None
+    return out.stdout
+
+
+def rex_blocks() -> dict[str, dict[str, Any]] | None:
+    """Block id → the facts rex_agents.lua lists, or None when Rex did not answer."""
+    out = rex("do", str(AGENTS_SCRIPT))
+    if out is None:
+        return None
+    try:
+        listing = json.loads(out)
+    except ValueError:
+        return None
+    return (
+        {b["block_id"]: b for b in listing if isinstance(b, dict)}
+        if isinstance(listing, list)
+        else {}
+    )
+
+
+def root_state(block: dict[str, Any]) -> str | None:
+    records = block.get("records")
+    for record in records if isinstance(records, list) else []:
+        if isinstance(record, dict) and "id" not in record:
+            return record.get("state")
+    return None
+
+
+def git(cwd: str, *args: str) -> str | None:
+    try:
+        out = subprocess.run(
+            ["git", "-C", cwd, *args],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return out.stdout.strip() if out.returncode == 0 else None
+
+
+def reported_cwd(block_id: str) -> str | None:
+    """The folder the agent in this block reported, if it still exists."""
+    try:
+        cwd = (state_dir() / "agent-cwd" / block_id).read_text().strip()
+    except OSError:
+        return None
+    return cwd if os.path.isdir(cwd) else None
+
+
+@dataclass
+class Worker:
+    name: str
+    block_id: str
+    window_id: str
+    task: dict[str, Any]
+    block: dict[str, Any]
+    repo: tuple[str, str] | None = None
+    branch: str | None = None
+    links: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def pid(self) -> int | None:
+        child = self.block.get("child") or {}
+        return child.get("pid") if isinstance(child, dict) else None
+
+    def locate(self) -> None:
+        self.repo, self.branch = None, None
+        child = self.block.get("child") or {}
+        cwd = reported_cwd(self.block_id) or self.task.get("cwd") or child.get("cwd")
+        if not cwd or not os.path.isdir(cwd):
+            return
+        self.branch = git(cwd, "rev-parse", "--abbrev-ref", "HEAD")
+        remote = git(cwd, "remote", "get-url", "origin") or ""
+        if match := GITHUB_REMOTE.search(remote):
+            self.repo = (match.group(1), match.group(2))
+
+
+def dig(value: Any, *keys: str | int) -> Any:
+    """Walk nested GraphQL JSON, yielding None at the first missing step."""
+    for key in keys:
+        try:
+            value = value[key]
+        except (KeyError, IndexError, TypeError):
+            return None
+    return value
+
+
+def pr_state(pr: dict[str, Any]) -> str:
+    """One word for the label, most urgent first."""
+    if pr["state"] == "MERGED":
+        return "merged"
+    if pr["state"] == "CLOSED":
+        return "closed"
+    if pr["isDraft"]:
+        return "draft"
+    rollup = dig(pr, "commits", "nodes", 0, "commit", "statusCheckRollup", "state")
+    review = pr.get("reviewDecision")
+    if rollup in ("FAILURE", "ERROR"):
+        return "failing"
+    if review == "CHANGES_REQUESTED":
+        return "changes"
+    if rollup in ("PENDING", "EXPECTED"):
+        return "checks"
+    if review == "APPROVED":
+        return "approved"
+    return "review"
+
+
+PR_FIELDS = " ".join(
+    [
+        "nodes { number url title state isDraft reviewDecision",
+        "commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }",
+    ]
+)
+
+
+def build_query(
+    targets: list[tuple[tuple[str, str], str]],
+) -> tuple[str, dict[str, tuple[tuple[str, str], str]]]:
+    """One GraphQL query for every (repo, branch); returns it and alias → target."""
+    by_repo: dict[tuple[str, str], list[str]] = {}
+    for repo, branch in targets:
+        by_repo.setdefault(repo, [])
+        if branch not in by_repo[repo]:
+            by_repo[repo].append(branch)
+    parts: list[str] = []
+    aliases: dict[str, tuple[tuple[str, str], str]] = {}
+    for r, (repo, branches) in enumerate(by_repo.items()):
+        fields: list[str] = []
+        for b, branch in enumerate(branches):
+            alias = f"b{b}"
+            aliases[f"r{r}.{alias}"] = (repo, branch)
+            args = f"headRefName: {json.dumps(branch)}, first: 1, orderBy: {{field: UPDATED_AT, direction: DESC}}"
+            fields.append(f"{alias}: pullRequests({args}) {{ {PR_FIELDS} }}")
+        parts.append(
+            f"r{r}: repository(owner: {json.dumps(repo[0])}, name: {json.dumps(repo[1])}) {{ {' '.join(fields)} }}"
+        )
+    return "query { " + " ".join(parts) + " }", aliases
+
+
+def fetch_prs(
+    targets: list[tuple[tuple[str, str], str]],
+) -> dict[tuple[tuple[str, str], str], dict[str, Any] | None] | None:
+    """Latest PR per (repo, branch), or None when GitHub could not be asked."""
+    if not targets:
+        return {}
+    query, aliases = build_query(targets)
+    try:
+        out = subprocess.run(
+            ["gh", "api", "graphql", "-f", f"query={query}"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        log(f"gh failed: {exc}")
+        return None
+    try:
+        body = json.loads(out.stdout or "{}")
+    except json.JSONDecodeError:
+        body = {}
+    data = body.get("data")
+    if data is None:
+        log(f"gh failed: {(out.stderr or out.stdout).strip()[:300]}")
+        return None
+    if errors := body.get("errors"):
+        log(f"gh partial errors: {[e.get('message') for e in errors][:3]}")
+    found: dict[tuple[tuple[str, str], str], dict[str, Any] | None] = {}
+    for key, target in aliases.items():
+        repo_alias, branch_alias = key.split(".")
+        found[target] = dig(data, repo_alias, branch_alias, "nodes", 0)
+    return found
+
+
+def pr_label(pr: dict[str, Any]) -> str:
+    state = pr_state(pr)
+    label = f"{PR_ICONS.get(state, PR_OPEN_ICON)} #{pr['number']}"
+    if mark := PR_MARKS.get(state):
+        label += f" {mark}"
+    return label
+
+
+def jira_browse_url() -> str | None:
+    """The Jira site's browse URL from the private work config, if any."""
+    work_config = Path(__file__).resolve().parent / "work-config"
+    try:
+        out = subprocess.run(
+            [str(work_config), "jira.browse_url"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return out.stdout.strip() or None
+
+
+def jira_key(branch: str | None, titles: list[str | None]) -> str | None:
+    """The first Jira key in the branch, then in the titles."""
+    if branch and (match := JIRA_KEY.search(branch)):
+        return match.group(1).upper()
+    for title in titles:
+        match = TITLE_JIRA_KEY.search(title) if title else None
+        if match:
+            return match.group(1)
+    return None
+
+
+def babysat_pids(ps_output: str, roots: set[int]) -> set[int]:
+    """The pids in roots that have a `prctl watch` process somewhere below them.
+
+    ps_output is `ps -ax -o pid=,ppid=,command=`.
+    """
+    parents: dict[int, int] = {}
+    watchers: list[int] = []
+    for line in ps_output.splitlines():
+        fields = line.split(None, 2)
+        if len(fields) < 3 or not fields[0].isdigit() or not fields[1].isdigit():
+            continue
+        pid, ppid = int(fields[0]), int(fields[1])
+        parents[pid] = ppid
+        # Skip the interpreter, as in `python3 .../prctl watch 12`, but not
+        # another command, as in `grep prctl watch`.
+        argv = fields[2].split()
+        if argv and os.path.basename(argv[0]).startswith("python"):
+            argv = argv[1:]
+        if (
+            len(argv) > 1
+            and os.path.basename(argv[0]) == "prctl"
+            and argv[1] == "watch"
+        ):
+            watchers.append(pid)
+    found: set[int] = set()
+    for pid in watchers:
+        seen: set[int] = set()
+        while pid > 1 and pid not in seen:
+            if pid in roots:
+                found.add(pid)
+                break
+            seen.add(pid)
+            pid = parents.get(pid, 0)
+    return found
+
+
+def ps(*args: str) -> str | None:
+    try:
+        out = subprocess.run(
+            ["ps", *args], capture_output=True, text=True, timeout=5, check=False
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        log(f"ps failed: {exc}")
+        return None
+    return out.stdout if out.returncode == 0 else None
+
+
+def report_status(pid: int | None, state: str, message: str = "") -> bool:
+    """Write a status record into the terminal of the process pid.
+
+    The record goes to the terminal's device, as if the program in it had
+    written it. It can land between two writes of the program's own output,
+    so it is kept to one short write.
+    """
+    tty = (ps("-o", "tty=", "-p", str(pid)) or "").strip() if pid else ""
+    if not tty or tty.startswith("?"):
+        return False
+    fields = [f"id={RECORD_ID}", f"state={state}"]
+    if message:
+        fields.append("msg=" + base64.b64encode(message.encode()).decode())
+    if state == "blocked":
+        fields.append("kind=question")
+    sequence = f"\033]7501;{':'.join(fields)}\033\\"
+    try:
+        with open(f"/dev/{tty}", "w") as device:
+            device.write(sequence)
+    except OSError as exc:
+        log(f"status write to /dev/{tty} failed: {exc}")
+        return False
+    return True
+
+
+def waiting_text(
+    task: dict[str, Any], block: dict[str, Any], working_since: float | None
+) -> str | None:
+    """The question a worker waits on, or None once it has moved on."""
+    report = task.get("report") or {}
+    if report.get("kind") not in WAITING_KINDS:
+        return None
+    at = report.get("at", 0)
+    if root_state(block) == "working":
+        return None
+    if working_since is not None and working_since > at:
+        return None
+    if (task.get("told") or 0) > at:
+        return None
+    mark = "?" if report["kind"] == "question" else "!"
+    return f"{mark} {report.get('text', '')}"
+
+
+def driver_text() -> str | None:
+    try:
+        questions = (state_base() / "moto/questions.md").read_text()
+    except OSError:
+        return None
+    count = sum(line.startswith("## ") for line in questions.splitlines())
+    return f"{count} to answer" if count else None
+
+
+class Decorator:
+    def __init__(self) -> None:
+        self.jira_base: str | None = jira_browse_url()
+        # What this process last wrote, so it writes only changes.
+        self.labels: dict[str, str] = {}
+        self.records: dict[str, str | None] = {}
+        # When each block's agent was last seen working, by this process.
+        self.working_since: dict[str, float] = {}
+        self.tokens: dict[str, list[str]] = {}
+        self.links: dict[str, dict[str, str]] = {}
+        self.stamp: tuple[float, ...] = ()
+        self.names: set[str] = set()
+        self.polled: float = 0.0
+        self.driver_block: str | None = None
+
+    def run(self) -> None:
+        log(f"rex-decorator: poll GitHub every {POLL_SECONDS}s")
+        while True:
+            self.tick()
+            time.sleep(TICK_SECONDS)
+
+    def tick(self) -> None:
+        moto = state_base() / "moto"
+        stamp = tuple(
+            mtime(moto / name) for name in ("tasks.json", "driver.json", "questions.md")
+        )
+        # Only a worker's question needs the listing each tick, to see it move
+        # on. The driver's count changes only with questions.md.
+        waiting = any(
+            text
+            for block_id, text in self.records.items()
+            if block_id != self.driver_block
+        )
+        due = time.monotonic() - self.polled >= POLL_SECONDS
+        if stamp == self.stamp and not waiting and not due:
+            return
+        self.stamp = stamp
+        blocks = rex_blocks()
+        if blocks is None:
+            return
+        now = time.time()
+        for block_id, block in blocks.items():
+            if root_state(block) == "working":
+                self.working_since[block_id] = now
+        workers = self.workers(blocks)
+        names = {w.block_id for w in workers}
+        if due or names != self.names:
+            self.names = names
+            self.polled = time.monotonic()
+            self.decorate(workers)
+        for worker in workers:
+            self.label(worker)
+            text = waiting_text(
+                worker.task, worker.block, self.working_since.get(worker.block_id)
+            )
+            self.record(worker.block_id, worker.pid, text)
+        self.driver(blocks)
+        self.write_state(workers)
+
+    def workers(self, blocks: dict[str, dict[str, Any]]) -> list[Worker]:
+        tasks = (read_json(state_base() / "moto/tasks.json") or {}).get("tasks") or {}
+        found: list[Worker] = []
+        for name, task in tasks.items():
+            block = blocks.get(task.get("pane_id") or "")
+            if not block or not block.get("window_id"):
+                continue
+            found.append(
+                Worker(
+                    name=task.get("agent") or name,
+                    block_id=block["block_id"],
+                    window_id=block["window_id"],
+                    task=task,
+                    block=block,
+                )
+            )
+        return found
+
+    def decorate(self, workers: list[Worker]) -> None:
+        """Ask GitHub and ps once for every worker, and work out its tokens."""
+        for worker in workers:
+            worker.locate()
+        targets = [
+            (w.repo, w.branch)
+            for w in workers
+            if w.repo and w.branch and w.branch not in DEFAULT_BRANCHES
+        ]
+        prs = fetch_prs(targets)
+        if prs is None:
+            return  # keep the tokens we had rather than wipe them
+        table = ps("-ax", "-o", "pid=,ppid=,command=")
+        roots = {w.pid for w in workers if w.pid}
+        babysat = babysat_pids(table, roots) if table else set()
+        for worker in workers:
+            target = (
+                (worker.repo, worker.branch) if worker.repo and worker.branch else None
+            )
+            pr = prs.get(target) if target else None
+            tokens: list[str] = []
+            links: dict[str, str] = {}
+            key = jira_key(
+                worker.branch, [(pr or {}).get("title"), worker.block.get("title")]
+            )
+            if pr:
+                tokens.append(pr_label(pr))
+                links["pr"] = pr["url"]
+            elif key:
+                tokens.append(key)
+            if key and self.jira_base:
+                links["jira"] = f"{self.jira_base}/{key}"
+            if worker.pid in babysat:
+                tokens.append(BABYSIT_ICON)
+            self.tokens[worker.block_id] = tokens
+            self.links[worker.block_id] = links
+
+    def label(self, worker: Worker) -> None:
+        label = " ".join([worker.name, *self.tokens.get(worker.block_id, [])])
+        if self.labels.get(worker.block_id) == label:
+            return
+        if (
+            rex("window", "rename", "-s", worker.block_id, worker.window_id, label)
+            is not None
+        ):
+            self.labels[worker.block_id] = label
+            log(f"{worker.name}: {label}")
+
+    def record(self, block_id: str, pid: int | None, text: str | None) -> None:
+        if self.records.get(block_id, "") == text:
+            return
+        if text:
+            ok = report_status(pid, "blocked", text)
+        elif block_id in self.records:
+            ok = report_status(pid, "idle")
+        else:
+            ok = True  # nothing written yet, so nothing to clear
+        if ok:
+            self.records[block_id] = text
+
+    def driver(self, blocks: dict[str, dict[str, Any]]) -> None:
+        driver = read_json(state_base() / "moto/driver.json") or {}
+        block = blocks.get(driver.get("pane_id") or "")
+        if not block:
+            return
+        self.driver_block = block["block_id"]
+        pid = (block.get("child") or {}).get("pid")
+        self.record(block["block_id"], pid, driver_text())
+
+    def write_state(self, workers: list[Worker]) -> None:
+        panes = {
+            w.block_id: {
+                "name": w.name,
+                "label": self.labels.get(w.block_id),
+                "links": self.links.get(w.block_id, {}),
+            }
+            for w in workers
+        }
+        state_dir().mkdir(parents=True, exist_ok=True)
+        tmp = state_dir() / f"panes.json.{os.getpid()}.tmp"
+        tmp.write_text(json.dumps(panes, indent=2) + "\n")
+        os.replace(tmp, state_dir() / "panes.json")
+
+
+def main() -> int:
+    try:
+        Decorator().run()
+    except KeyboardInterrupt:
+        return 0
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

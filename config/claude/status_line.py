@@ -135,16 +135,20 @@ def env_flag_set(name: str) -> bool:
 
 
 def report_herdr_cwd(cwd: str) -> None:
-    """Tell herdr-decorator where this agent works; its process cwd can be stale."""
+    """Tell herdr-decorator or rex-decorator where this agent works; its
+    process cwd can be stale."""
+    decorator = "herdr-decorator"
     pane_id = os.getenv("HERDR_PANE_ID")
-    if os.getenv("HERDR_ENV") != "1" or not pane_id:
+    if block := os.getenv("REX_BLOCK"):
+        decorator, pane_id = "rex-decorator", block
+    elif os.getenv("HERDR_ENV") != "1" or not pane_id:
         # Under the Herdr desktop app, terminals run in herdr-core instead.
         terminal = os.getenv("HC_TERMINAL_ID")
         if not terminal:
             return
         pane_id = f"hc-{terminal}"
     base = os.getenv("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
-    target = os.path.join(base, "herdr-decorator", "agent-cwd", pane_id)
+    target = os.path.join(base, decorator, "agent-cwd", pane_id)
     try:
         with open(target) as f:
             if f.read() == cwd:

@@ -72,7 +72,16 @@ moto runs workers in Rex when it starts from a Rex terminal. Each worker gets a 
 
 Cmd+Shift+O runs `moto focus --rex`. It finds the Claude session in `MOTO_HOME`, or starts one in a session named `moto` with the moto-watch mod. It moves that session to the top of the sidebar, and the key then shows it. `moto focus` from a Rex terminal does the same, but it can switch the app only while Remote Control is on in the app's General settings. `spawn-session --focus` has the same limit.
 
-Herdr's sidebar rows for PR state, Jira key, a worker's open question and its checkout come from `bin/herdr-decorator`, which reports to Herdr only. Rex shows each agent's own blocked, working or done state.
+## Decorator
+
+`bin/rex-decorator` adds moto's data to the sidebar, for moto workers only. Start it with `just rex-decorator` in a tab of the `background` session. It rewrites every worker's label when it starts. A stopped decorator leaves the labels as they were.
+
+The Rex sidebar shows only a tab's label and a state icon, so the decorator writes into those two places:
+
+- **Tab label.** The worker's name, then its PR's icon, number and checks mark, as in herdr-decorator. The Jira key shows only when there is no PR. An eye shows while the worker babysits a PR. GitHub is asked every 2 minutes.
+- **Status record.** A worker's open question or blocker becomes a blocked status record with the id `moto`. Rex shows its text in place of the label, with a blue dot, until you view the tab. The record goes back to idle once the worker works again. The driver's tab shows the number of questions in `questions.md` the same way.
+
+The decorator writes the status record into the worker's terminal with OSC 7501, the escape sequence programs use to report their status to Rex. Rex picks a tab's icon from the program running in it, so the icon can't show PR state.
 
 ## Not set up
 

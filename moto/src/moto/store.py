@@ -137,13 +137,16 @@ def tag(sender: str | None) -> str:
 
 
 def decorator_links() -> dict[str, dict[str, str]]:
-    """Pane id → the PR and Jira links herdr-decorator found for it."""
+    """Pane id → the PR and Jira links herdr-decorator or rex-decorator found for it."""
     base = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
-    try:
-        panes = json.loads((Path(base) / "herdr-decorator/panes.json").read_text())
-    except (OSError, ValueError):
-        return {}
-    return {pane_id: info.get("links") or {} for pane_id, info in panes.items()}
+    links: dict[str, dict[str, str]] = {}
+    for decorator in ("herdr-decorator", "rex-decorator"):
+        try:
+            panes = json.loads((Path(base) / decorator / "panes.json").read_text())
+        except (OSError, ValueError):
+            continue
+        links |= {pane_id: info.get("links") or {} for pane_id, info in panes.items()}
+    return links
 
 
 def unseen_reports(task: dict[str, Any]) -> list[dict[str, Any]]:

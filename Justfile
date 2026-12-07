@@ -196,6 +196,11 @@ test-claude-mods:
 herdr-decorator-dev:
     watchexec --restart --watch bin/herdr-decorator -- bin/herdr-decorator
 
+# Run the Rex tab decorator for moto workers in the foreground, restarting it on every edit.
+# Start it in a tab of the Rex background session.
+rex-decorator:
+    watchexec --restart --watch bin/rex-decorator -- bin/rex-decorator
+
 # Run the moto job scheduler in the foreground, restarting it on every edit.
 # Start it in a background-workspace tab, where it has Herdr's socket, and keep
 # its cwd out of ~/code/<repo> so job workers open in their own workspaces.
