@@ -26,8 +26,11 @@ const questions = atom({ plugin: 'moto-watch', key: 'questions' } as const, '')
 const turns = new Set<string>()
 let isPolling = false
 let questionsPath = ''
-// -1 until the first look, so a reload reads the file again.
+// -1 until the first look. Each session start resets it, because the
+// questions atom starts empty while the module and the file's mtime stay.
 let questionsMtime = -1
+// The module outlives /clear, and a timer runs until cancelled.
+let pollTimer: { cancel: () => void } | undefined
 let background: string | undefined
 
 const countOpen = (text: string) => text.match(/^## /gm)?.length ?? 0
@@ -133,12 +136,21 @@ export const register: Register = on => {
     const result = await next(e)
     questionsPath = `${await stateHome($)}/moto/questions.md`
     background = await themeBackground($)
+    questionsMtime = -1
+    pollTimer?.cancel()
+    pollTimer = undefined
     // A fork of the driver owns no task; moto refuses to watch from one.
     if ((await $.env.get('MOTO_FORK')) === undefined) {
-      $.clock.every(POLL_MS, () => void poll($))
+      pollTimer = $.clock.every(POLL_MS, () => void poll($))
       void refreshQuestions($).catch(() => undefined)
     }
     return result
+  })
+
+  on('session.end', async ($, e, next) => {
+    pollTimer?.cancel()
+    pollTimer = undefined
+    return next(e)
   })
 
   on('prompt.compose', async ($, e, next) => {
