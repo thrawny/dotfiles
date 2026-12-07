@@ -42,6 +42,18 @@
           }
         ]
       }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -n \"${HERDR_PANE_ID:-}${HC_TERMINAL_ID:-}${REX_BLOCK:-}\" ] && ! git rev-parse --git-dir >/dev/null 2>&1; then moto restore --hook; fi",
+            "timeout": 120
+          }
+        ]
+      }
     ]
   },
   "statusLine": {

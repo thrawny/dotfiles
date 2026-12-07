@@ -9,6 +9,7 @@ from moto import backend
 from moto.adopting import cmd_fork
 from moto.afk import cmd_afk, cmd_back, cmd_log, cmd_log_action
 from moto.attaching import cmd_attach
+from moto.checkouts import cmd_restore, ensure_checkout
 from moto.closing import cmd_close, cmd_drop
 from moto.common import (
     EFFORTS,
@@ -34,7 +35,7 @@ from moto.roles import cmd_link, cmd_role
 from moto.scheduler import cmd_job_list, cmd_job_loop, cmd_job_run, cmd_job_tick
 from moto.snoozing import cmd_snooze, cmd_wake
 from moto.spawning import cmd_spawn
-from moto.store import forked
+from moto.store import forked, read_tasks
 from moto.watching import cmd_watch
 from moto.whenstore import (
     AUTOMERGE_HELP,
@@ -341,6 +342,22 @@ def parser() -> argparse.ArgumentParser:
     wake.add_argument("text", nargs="*", help="What changed, sent as with tell")
     wake.set_defaults(handler=cmd_wake)
 
+    restore = commands.add_parser(
+        "restore",
+        help="Recreate a task's linked worktree whose folder is gone: its branch,"
+        + " else its merged PR's commit or the default branch, detached. tell,"
+        + " close, attach, snooze, handoff and wake do this first by themselves",
+    )
+    restore.add_argument("agent", nargs="?")
+    restore.add_argument("--cwd", help="The task's folder; default: this folder")
+    restore.add_argument(
+        "--hook",
+        action="store_true",
+        help="Claude's PreToolUse hook: restore the folder in the payload's cwd;"
+        + " silent, and always exits 0",
+    )
+    restore.set_defaults(handler=cmd_restore)
+
     drop = commands.add_parser("drop", help="Stop tracking a worker, leaving it open")
     drop.add_argument("agent")
     drop.set_defaults(handler=cmd_drop)
@@ -440,6 +457,11 @@ def add_when_timing(command: argparse.ArgumentParser) -> None:
     )
 
 
+# Commands that work in a task's folder, so they recreate a missing worktree
+# first. wake brings a snoozed task's worktree back by itself.
+FOLDER_COMMANDS = ("tell", "close", "attach", "snooze", "handoff")
+
+
 def main() -> int:
     args = parser().parse_args()
     try:
@@ -452,6 +474,9 @@ def main() -> int:
                 "This session is a fork, neither the driver nor a moto worker, so it"
                 + f" cannot run moto {args.command}. Answer the user in this pane."
             )
+        if args.command in FOLDER_COMMANDS and (name := getattr(args, "agent", None)):
+            if task := read_tasks().get(name):
+                ensure_checkout(task)
         return args.handler(args)
     except subprocess.TimeoutExpired as error:
         print(

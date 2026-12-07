@@ -1075,20 +1075,42 @@ def test_wake_after_a_snooze_restores_the_worktree_and_its_branch(
 
 
 @pytest.mark.usefixtures("claude_home")
-def test_wake_refuses_when_the_snoozed_branch_is_gone(
+def test_wake_recreates_a_worktree_whose_branch_is_gone_detached(
     moto: ModuleType, pushed_clone: Path, worktree: Path
 ):
     snoozed_worker(moto, pushed_clone, worktree)
     git(pushed_clone, "branch", "-q", "-D", "ABC-7-fix")
+    git(pushed_clone, "push", "-q", "origin", "--delete", "ABC-7-fix")
+    # Claude wrote into the folder after the worktree went.
+    (worktree / ".claude").mkdir(parents=True)
+    (worktree / ".claude/settings.local.json").write_text("{}\n")
+    real_run = sys.modules["moto.common"].run
+
+    def fake(command: list[str], **kwargs: Any) -> str:
+        if command[0] != "spawn-session":
+            return real_run(command, **kwargs)
+        cwd = command[command.index("--repo") + 1]
+        return json.dumps(
+            {"cwd": cwd, "pane_id": "w5:p1", "tab_id": "w5:t1", "workspace_id": "w5"}
+        )
+
     snoozing = sys.modules["moto.snoozing"]
     with (
-        patch.object(snoozing, "run", spawn_session_restoring(moto)) as run,
-        pytest.raises(moto.MotoError, match="its branch is gone"),
+        patch.object(snoozing, "run", MagicMock(side_effect=fake)) as run,
+        patch.object(moto, "live_agents", return_value=live("working", 3, "w5:p1")),
     ):
         moto.cmd_wake(argparse.Namespace(agent="abc-7", text=[]))
-    assert not any(c.args[0][0] == "spawn-session" for c in run.call_args_list)
-    assert not worktree.exists()
-    assert "snoozed" in moto.read_tasks()["abc-7"]
+    spawned = next(
+        c.args[0] for c in run.call_args_list if c.args[0][0] == "spawn-session"
+    )
+    assert "--worktree" not in spawned
+    assert spawned[spawned.index("--repo") + 1] == str(worktree)
+    assert real_run(["git", "branch", "--show-current"], cwd=worktree) == ""
+    assert real_run(["git", "rev-parse", "HEAD"], cwd=worktree) == real_run(
+        ["git", "rev-parse", "HEAD"], cwd=pushed_clone
+    )
+    assert (worktree / ".claude/settings.local.json").read_text() == "{}\n"
+    assert "snoozed" not in moto.read_tasks()["abc-7"]
 
 
 @pytest.mark.parametrize("same_tab", [True, False])

@@ -9,6 +9,7 @@ from typing import Any
 
 from moto import backend
 from moto.backend import live_agents
+from moto.checkouts import checkout_ok, has_ref, restore
 from moto.closing import branch_checkout, close_own, owns_worktree, release_adopted
 from moto.common import CLAUDE_HOME, MODEL_FLAGS, WORKER_ENV, MotoError, run
 from moto.roles import role_file
@@ -230,6 +231,15 @@ def wake_task(name: str, text: str, sender: str | None) -> str:
     path = session_path(cwd, session)
     if not path:
         raise MotoError(f"Session {session} is not in {CLAUDE_HOME / 'projects'}")
+    if (
+        linked
+        and branch
+        and not has_ref(repo, f"refs/heads/{branch}")
+        and not checkout_ok(cwd)
+    ):
+        # code-sync deleted the merged branch; the session resumes on what it merged.
+        what, linked = restore(repo, cwd, branch)
+        print(f"moto: recreated {name}'s worktree {cwd} on {what}", file=sys.stderr)
     if linked:
         check_branch(name, repo, branch)
     # claude --resume finds a session only from the folder it ran in, which

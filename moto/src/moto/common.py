@@ -171,7 +171,7 @@ UNTRACKED = (
     + "Tell the user directly."
 )
 # What a fork may run: commands that only read, and hooks that skip forks.
-FORK_SAFE = ("list", "log", "focus", "pin", "link", "role", "doc-sizes")
+FORK_SAFE = ("list", "log", "focus", "pin", "link", "role", "doc-sizes", "restore")
 ROLE_NAME = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 # The role moto focus starts the driver in; spawn refuses it to workers.
 DRIVER_ROLE = "driver"
