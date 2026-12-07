@@ -32,7 +32,7 @@ Rex for iOS connects the same way. With the Tailscale app connected, add `ssh://
 | Keys | Action |
 | --- | --- |
 | Cmd+1–9 | Focus the numbered agent |
-| Cmd+J/K | Next / previous session, in sidebar order |
+| Cmd+J/K | Next / previous tab across all sessions, in sidebar order, skipping the `background` session |
 | Cmd+O | Cycle blocked, done, working agents; oldest first in each tier |
 | Cmd+Shift+J/K | Move the focused session down / up |
 | Cmd+Shift+O | Show the moto driver, starting it when none runs |

@@ -134,6 +134,63 @@ rex.action{
   end,
 }
 
+-- Sessions whose tabs Cmd+J/K steps past. Rex does not expose the sidebar's
+-- collapsed state, so this list stands in for it.
+local SKIP_SESSIONS = { background = true }
+
+-- Every tab of every session in sidebar order, minus the skipped sessions.
+local function tabs()
+  rex.call("session.attach_all", { event_scope = "session" })
+  local found = {}
+  local listing = rex.call("session.list") or { sessions = {} }
+  for _, session in ipairs(listing.sessions) do
+    local view = rex.session.view{ session_id = session.session_id } or {}
+    for _, window in ipairs(view.windows or {}) do
+      local blocks = {}
+      for _, layer in ipairs(window.layers or {}) do
+        for _, block in ipairs(layer.blocks or {}) do
+          blocks[block.block_id] = true
+        end
+      end
+      table.insert(found, {
+        session_id = session.session_id,
+        window_id = window.window_id,
+        blocks = blocks,
+        skipped = SKIP_SESSIONS[session.label] == true,
+      })
+    end
+  end
+  return found
+end
+
+rex.action{
+  name = "tab_step",
+  title = "Tabs: Next or Previous Across Sessions",
+  args = { by = "integer" },
+  run = function(ctx, args)
+    local all = tabs()
+    local here
+    for i, tab in ipairs(all) do
+      if tab.blocks[ctx.block_id] then
+        here = i
+      end
+    end
+    -- From a skipped session, or from outside any tab, the nearest kept tab
+    -- in the direction of travel is the target.
+    local start = here or (args.by > 0 and 0 or #all + 1)
+    for n = 1, #all do
+      local tab = all[(start - 1 + args.by * n) % #all + 1]
+      if not tab.skipped then
+        rex.client.queue("session.select", {
+          session_id = tab.session_id,
+          window_id = tab.window_id,
+        })
+        return
+      end
+    end
+  end,
+}
+
 rex.action{
   name = "session_shift",
   title = "Sessions: Move Down or Up",
@@ -340,8 +397,8 @@ end
 for n = 1, 9 do
   rex.bind("cmd+[Digit" .. n .. "]", "agent_goto", { index = n })
 end
-rex.bind("cmd+j", "session.next")
-rex.bind("cmd+k", "session.previous")
+rex.bind("cmd+j", "tab_step", { by = 1 })
+rex.bind("cmd+k", "tab_step", { by = -1 })
 rex.bind("cmd+o", "agent_attention")
 rex.bind("shift+cmd+j", "session_shift", { by = 1 })
 rex.bind("shift+cmd+k", "session_shift", { by = -1 })
