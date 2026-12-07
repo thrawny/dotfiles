@@ -21,9 +21,10 @@ promising uninterrupted writes. Arbitrary privileged writes can still consume it
   `t3code.service` runs with `PrivateTmp`, and systemd's 10-day `/tmp` rule
   skips private tmp folders, so Claude scratchpads and `nix-shell` folders grew
   until T3 restarted, once to 8.7 GB. The `systemd-tmpfiles-clean` timer now
-  removes entries there untouched for 3 days. A thread resumed after 3 idle
-  days may find its scratch files gone. The `zmx-*` and `tmux-*` socket
-  folders are kept, because tmpfiles cannot tell their sockets are live.
+  removes files untouched for 3 days inside those folders. A thread resumed
+  after 3 idle days may find its scratch files gone. The rest of T3's `/tmp` is
+  not cleaned, because tmpfiles cannot tell that a socket bound inside the
+  namespace is live.
 - Limit the journal to 256 MiB and configure Nix's automatic GC thresholds.
 - Disable local Nix build jobs. Build the system elsewhere, using the Mac's Linux
   VM builder when deploying from macOS. Use `just nix::plan-deploy obelisk` and

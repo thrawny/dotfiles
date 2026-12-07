@@ -580,15 +580,18 @@ in
     "d ${claudeHome} 0700 t3code t3code -"
     "d ${state} 0750 t3code t3code -"
     "d ${repos} 0750 t3code t3code -"
-    # systemd's own /tmp age rule skips private tmp folders, so the service's
-    # PrivateTmp grew until T3 restarted. The daily clean removes entries
-    # untouched for 3 days, whether or not a session still uses them.
-    "e /tmp/systemd-private-%b-t3code.service-*/tmp - - - 3d"
-    # tmpfiles looks for live sockets by their host path, but a process in
-    # the namespace binds /tmp/..., so the clean would unlink the sockets of
-    # long-running zmx and tmux servers. Keep their folders.
-    "x /tmp/systemd-private-%b-t3code.service-*/tmp/zmx-*"
-    "x /tmp/systemd-private-%b-t3code.service-*/tmp/tmux-*"
+  ]
+  # systemd's own /tmp age rule skips private tmp folders, so the service's
+  # PrivateTmp grew until T3 restarted. The daily clean removes what has been
+  # untouched for 3 days inside the folders that grow: Claude's scratchpads and
+  # nix-shell and nix develop temp folders. The folders themselves stay, as a
+  # live shell's TMPDIR. The rest of /tmp is left alone because tmpfiles looks
+  # for live sockets by host path, while T3 and its agents bind /tmp/... inside
+  # the namespace, so it would unlink live sockets such as T3's token broker.
+  ++ map (folder: "e /tmp/systemd-private-%b-t3code.service-*/tmp/${folder} - - - 3d") [
+    "claude-*"
+    "nix-shell*"
+    "nix-develop-*"
   ];
 
   systemd.services.t3code = {
