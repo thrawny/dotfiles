@@ -1,6 +1,6 @@
 """Bring back a task's linked worktree after something removed its folder.
 
-code-sync removes a merged worktree once no process works in it, and a user
+code-sync removes a merged worktree, whether or not a process works in it, and a user
 may delete one by hand. A task still points at that folder, so the commands
 that work in it recreate it first.
 """

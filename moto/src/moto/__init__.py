@@ -12,7 +12,7 @@ worktree detached, on the merged PR's commit or the default branch. Wake
 refuses rather than fall back to the main checkout: when the main checkout
 has the branch checked out, or when the session ran outside the worktree.
 A task's worktree folder can vanish under it, because code-sync removes a
-merged worktree once no process works in it. tell, close, attach, snooze and
+merged worktree, whether or not a process works in it. tell, close, attach, snooze and
 handoff recreate it first, in the same way, and moto restore does it by hand.
 Claude's PreToolUse hook runs moto restore --hook before each Bash call whose
 folder is no git checkout. New worktrees go where git-worktree-go says,
