@@ -9,8 +9,8 @@
 
 local TERMINAL = "com.superlogical.terminal"
 local SHELL = TERMINAL .. ".shell"
--- Cmd+O visits blocked agents first, then finished ones, then working ones.
-local TIER = { blocked = 1, error = 2, done = 2, working = 3 }
+-- Cmd+O visits blocked agents first, then finished ones not yet visited.
+local TIER = { blocked = 1, error = 2, done = 2 }
 local HOME = os.getenv("HOME") or ""
 -- The server starts without the login shell's PATH, which has moto and the
 -- dotfiles scripts.
@@ -31,13 +31,20 @@ if host and host.stdout:match("^thrawnym1") then
   rex.host{ label = "z13", endpoint = "ssh://thrawny@thrawny-z13" }
 end
 
--- The record a program keeps for itself, not one of its sub-records.
-local function root_record(records)
+-- The record that decides an agent's state: the program's own record, unless
+-- the moto decorator marks the worker blocked on a question. Other records
+-- with an id are the program's background tasks.
+local function deciding_record(records)
+  local root
   for _, record in ipairs(records or {}) do
-    if record.id == nil and record.app then
+    if record.id == "moto" and record.state == "blocked" then
       return record
     end
+    if record.id == nil and record.app then
+      root = record
+    end
   end
+  return root
 end
 
 local function agents()
@@ -54,7 +61,7 @@ local function agents()
               session_id = session.session_id,
               block_id = block.block_id,
             }) or {}
-            local record = root_record(status.records)
+            local record = deciding_record(status.records)
             if record then
               table.insert(found, {
                 session_id = session.session_id,
@@ -113,24 +120,64 @@ rex.action{
   end,
 }
 
+-- Block id to the updated_at of the finished state it was visited in. Rex
+-- does not expose its own viewed flag to Lua, and the server keeps this table
+-- until the config reloads. A new turn changes updated_at, so the agent counts
+-- again once it finishes that turn.
+local visited = {}
+
+local function mark_visited(agent)
+  if agent and agent.state ~= "blocked" then
+    visited[agent.block_id] = agent.updated_at
+  end
+end
+
+local function notify(text)
+  local shown = rex.exec({ "osascript", "-e", "display notification \"" .. text .. "\" with title \"Rex\"" })
+  if not (shown and shown.ok) then
+    rex.log("info", text)
+  end
+end
+
 rex.action{
   name = "agent_attention",
-  title = "Agents: Cycle Blocked, Done, Working",
-  run = function(ctx)
+  title = "Agents: Cycle Blocked, Then Unvisited Done",
+  args = { peek = "boolean?" },
+  run = function(ctx, args)
     local ranked = {}
     for _, agent in ipairs(agents()) do
-      if TIER[agent.state] then
+      if agent.block_id == ctx.block_id then
+        mark_visited(agent)
+      end
+      if TIER[agent.state] and visited[agent.block_id] ~= agent.updated_at then
         table.insert(ranked, agent)
       end
     end
-    -- Oldest first within a tier. RFC 3339 times in one zone sort as text.
+    -- Oldest wait first. RFC 3339 times in one zone sort as text, and the
+    -- block id breaks ties, so repeat presses keep the order.
     table.sort(ranked, function(a, b)
       if TIER[a.state] ~= TIER[b.state] then
         return TIER[a.state] < TIER[b.state]
       end
-      return a.updated_at < b.updated_at
+      if a.updated_at ~= b.updated_at then
+        return a.updated_at < b.updated_at
+      end
+      return a.block_id < b.block_id
     end)
-    focus(step(ranked, ctx.block_id, 1))
+    local target = step(ranked, ctx.block_id, 1)
+    if args and args.peek then
+      local order = {}
+      for _, agent in ipairs(ranked) do
+        table.insert(order, agent.state .. " " .. agent.updated_at .. " " .. agent.block_id)
+      end
+      return { order = order, target = target and target.block_id }
+    end
+    if not target or target.block_id == ctx.block_id then
+      notify("Nothing needs you")
+      return
+    end
+    mark_visited(target)
+    focus(target)
   end,
 }
 

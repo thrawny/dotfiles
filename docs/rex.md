@@ -33,7 +33,7 @@ Rex for iOS connects the same way. With the Tailscale app connected, add `ssh://
 | --- | --- |
 | Cmd+1–9 | Focus the numbered agent |
 | Cmd+J/K | Next / previous tab across all sessions, in sidebar order, skipping the `background` session |
-| Cmd+O | Cycle blocked, done, working agents; oldest first in each tier |
+| Cmd+O | Next agent that waits on you: blocked ones, then done ones not yet visited, oldest wait first. Shows "Nothing needs you" when none waits |
 | Cmd+Shift+J/K | Move the focused session down / up |
 | Cmd+Shift+O | Show the moto driver, starting it when none runs |
 | Cmd+P | Open a project |
@@ -50,6 +50,8 @@ Rex for iOS connects the same way. With the Tailscale app connected, add `ssh://
 | Cmd+B | Toggle the sidebar |
 
 These replace Rex's own keys on Cmd+1–9 (tabs), Cmd+K (session switcher), Cmd+P (Go to Anything), Cmd+F (find), Cmd+Enter and Cmd+Shift+Enter (split and zoom), and Cmd+Shift+W (close window). Find and the other displaced actions stay in the command palette. `rex config reload` applies an edit to `init.lua`. A shortcut set in the app's Change Shortcut command wins over `init.lua`. On the Mac, every Home Manager switch removes Cmd+H from the app's Hide Rex menu item, so the key reaches `init.lua`. A running app picks that up after a restart.
+
+Cmd+O never visits a working agent. A done agent counts as visited once Cmd+O goes to it, or once you press Cmd+O from it. Rex's own viewed flag is not readable from `init.lua`, so a visit by mouse or another key does not count. The agent waits again after its next turn ends. A config reload forgets every visit. A worker's open question, the decorator's blocked `moto` record, makes it blocked.
 
 Cmd+P lists the same projects as `bin/project-picker --list`: zoxide history and the repositories under the code folders. Typing a path that is not listed opens that path. A project opens as a new tab in the session that works on it. That session is one labelled with the project's name, or one with most of its terminals in the project folder. Without such a session, Cmd+P starts a session named after the project.
 
