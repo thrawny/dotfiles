@@ -18,7 +18,7 @@ import {
 import type { ComponentChildren } from "preact";
 import { createPortal } from "preact/compat";
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { apiText, moduleDiff, moduleStatus, spaceless } from "./api/compare.ts";
+import { apiText, lineKey, moduleDiff, moduleStatus } from "./api/compare.ts";
 import type {
 	ApiModule,
 	ApiSites,
@@ -193,19 +193,20 @@ function changedLines(
 		for (const line of declared) found.set(line, { first: line, last: line });
 		return found;
 	}
-	const before = new Set(module.base.lines.map(spaceless));
+	const key = lineKey(module.language);
+	const before = new Set(module.base.lines.map(key));
 	const starts = new Set(declared);
 	for (const line of declared)
 		for (let at = line; at <= head.length; at++) {
 			const text = head[at - 1];
 			if (!text.trim() || (at > line && starts.has(at))) break;
-			if (!before.has(spaceless(text))) {
+			if (!before.has(key(text))) {
 				let end = at;
 				while (
 					end < head.length &&
 					head[end].trim() &&
 					!starts.has(end + 1) &&
-					!before.has(spaceless(head[end]))
+					!before.has(key(head[end]))
 				)
 					end++;
 				found.set(line, { first: at, last: end });

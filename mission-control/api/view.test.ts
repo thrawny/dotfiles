@@ -169,9 +169,13 @@ describe("comparing a module's API", () => {
 		sources: [],
 		targets: lines.map(() => [-1, 0]),
 	});
-	const module = (base: string[], head: string[]) => ({
+	const module = (
+		base: string[],
+		head: string[],
+		language: LanguageId = "go",
+	) => ({
 		id: "store/package store",
-		language: "go" as const,
+		language,
 		files: ["store/store.go"],
 		base: side(base),
 		head: side(head),
@@ -199,6 +203,22 @@ describe("comparing a module's API", () => {
 		];
 		expect(moduleStatus(module(base, head))).toBe("modified");
 		expect(changes(base, head)).toEqual([[0, 1]]);
+	});
+
+	test("Python's indentation still counts, as it nests a class", () => {
+		const nested = [
+			"class Server:",
+			"    class Config:",
+			"        strict: bool",
+		];
+		const moved = ["class Server:", "class Config:", "    strict: bool"];
+		expect(moduleStatus(module(nested, moved, "python"))).toBe("modified");
+		const spaced = [
+			"class Server:",
+			"    class Config:",
+			"        strict:  bool",
+		];
+		expect(moduleStatus(module(nested, spaced, "python"))).toBe("unchanged");
 	});
 });
 
