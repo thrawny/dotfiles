@@ -17,14 +17,9 @@ promising uninterrupted writes. Arbitrary privileged writes can still consume it
   the check runs, such as `du` failing on a vanished file, fails the backup
   unit. Python failing to start, or a failed write to the journal, can still
   exit 1 or 120 and skip the backup.
-- Clean T3's private `/tmp` daily, with a rule in `nix/modules/t3code.nix`.
-  `t3code.service` runs with `PrivateTmp`, and systemd's 10-day `/tmp` rule
-  skips private tmp folders, so Claude scratchpads and `nix-shell` folders grew
-  until T3 restarted, once to 8.7 GB. The `systemd-tmpfiles-clean` timer now
-  removes files untouched for 3 days inside those folders. A thread resumed
-  after 3 idle days may find its scratch files gone. The rest of T3's `/tmp` is
-  not cleaned, because tmpfiles cannot tell that a socket bound inside the
-  namespace is live.
+- Each day, remove files untouched for 3 days from the folders in T3's private
+  `/tmp` that grow until T3 restarts, once to 8.7 GB. The tmpfiles rules in
+  `nix/modules/t3code.nix` list the folders and say why the rest stays.
 - Limit the journal to 256 MiB and configure Nix's automatic GC thresholds.
 - Disable local Nix build jobs. Build the system elsewhere, using the Mac's Linux
   VM builder when deploying from macOS. Use `just nix::plan-deploy obelisk` and
