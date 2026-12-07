@@ -758,6 +758,7 @@ def rex_spawn(
     command += login_command(cwd, env, agent_args, brief, interactive=True)
     session = rex_backend.repo_session(repo, found)
     if session:
+        rex_backend.claim_session(session, repo, found)
         started = json.loads(
             rex_backend.rex(
                 "window",

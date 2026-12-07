@@ -126,6 +126,17 @@ def repo_session(repo: Path, found: list[dict[str, Any]]) -> str | None:
     return best
 
 
+def claim_session(session: str, repo: Path, found: list[dict[str, Any]]) -> None:
+    """Rename a session that an older moto named after its one worker to the
+    repo's name. A label the user chose is no worker's name, so it stays."""
+    mine = [b for b in found if b["session_id"] == session]
+    label = mine[0].get("session_label") if mine else None
+    if not label or label == repo.name or label in KEPT_SESSIONS:
+        return
+    if label in {label_name(b.get("label")) for b in mine}:
+        rex("session", "rename", session, repo.name)
+
+
 def label_name(label: str | None) -> str | None:
     """The moto name in a block label, or None for a label Rex chose."""
     if not label or label in DEFAULT_LABELS or label.startswith("Block "):

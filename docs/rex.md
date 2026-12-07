@@ -68,7 +68,7 @@ On the Mac, every Home Manager switch writes the app's look into its defaults: G
 
 ## moto
 
-moto runs workers in Rex when it starts from a Rex terminal. Each worker gets a tab, labelled with the worker's name, in its repo's session, so the sidebar shows one row per repo. The repo is the main checkout's name, also for a worker in a worktree. moto finds the session as Cmd+P does and starts one named after the repo when none exists. `moto close` closes the worker's tab, and the repo session only when that leaves it empty. The `moto` and `background` sessions are never a repo's. Claude Code's status reports give moto the agent's state.
+moto runs workers in Rex when it starts from a Rex terminal. Each worker gets a tab, labelled with the worker's name, in its repo's session, so the sidebar shows one row per repo. The repo is the main checkout's name, also for a worker in a worktree. moto finds the session as Cmd+P does and starts one named after the repo when none exists. `moto close` closes the worker's tab, and the repo session only when that leaves it empty. A session an older moto named after its worker is renamed to the repo. The `moto` and `background` sessions are never a repo's. Claude Code's status reports give moto the agent's state.
 
 Cmd+Shift+O runs `moto focus --rex`. It finds the Claude session in `MOTO_HOME`, or starts one in a session named `moto` with the moto-watch mod. It moves that session to the top of the sidebar, and the key then shows it. `moto focus` from a Rex terminal does the same, but it can switch the app only while Remote Control is on in the app's General settings. `spawn-session --focus` has the same limit.
 
