@@ -399,7 +399,11 @@ def parser() -> argparse.ArgumentParser:
     role.set_defaults(handler=cmd_role)
 
     rex_help = "act in Rex, as from a Rex terminal; init.lua's keys pass it"
-    focus = commands.add_parser("focus", help="Jump to the driver session")
+    focus = commands.add_parser(
+        "focus",
+        help="Jump to the driver session; in Rex it keeps the session's place"
+        + " in the sidebar, and a session it starts goes first",
+    )
     focus.add_argument("--rex", action="store_true", help=rex_help)
     focus.set_defaults(handler=cmd_focus)
 

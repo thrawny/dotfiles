@@ -27,7 +27,9 @@ def cmd_pin(args: argparse.Namespace) -> int:
 
 
 def cmd_focus(args: argparse.Namespace) -> int:
-    """Focus the driver session, starting it in its home folder if none is open."""
+    """Focus the driver session, starting it in its home folder if none is open.
+
+    In Rex a running driver keeps its place in the sidebar."""
     home = MOTO_HOME.resolve()
     if not home.is_dir():
         raise MotoError(f"moto home not found: {home}")
