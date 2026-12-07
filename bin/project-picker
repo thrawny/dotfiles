@@ -53,16 +53,28 @@ case "$1" in
   *) usage >&2; exit 2 ;;
 esac
 
+# One git call per remembered directory is slow in series, so they run at once
+# and print in zoxide's order.
+repo_root() {
+  if [[ "$backend" == --list ]]; then
+    # Desktop discovery must not stall on a sleeping mount or a macOS
+    # privacy-protected folder remembered by zoxide.
+    timeout --kill-after=0.2s 0.2s git -C "$1" rev-parse --show-toplevel 2>/dev/null || true
+  else
+    git -C "$1" rev-parse --show-toplevel 2>/dev/null || true
+  fi
+}
+
 projects=$({
+  roots_dir=$(mktemp -d)
+  count=0
   while IFS= read -r candidate; do
-    if [[ "$backend" == --list ]]; then
-      # Desktop discovery must not stall on a sleeping mount or a macOS
-      # privacy-protected folder remembered by zoxide.
-      timeout --kill-after=0.2s 0.2s git -C "$candidate" rev-parse --show-toplevel 2>/dev/null || true
-    else
-      git -C "$candidate" rev-parse --show-toplevel 2>/dev/null || true
-    fi
+    repo_root "$candidate" >"$roots_dir/$(printf '%06d' "$count")" &
+    count=$((count + 1))
   done < <(zoxide query -l 2>/dev/null || true)
+  wait
+  cat "$roots_dir"/* 2>/dev/null || true
+  rm -rf "$roots_dir"
   shopt -s nullglob
   for root in "$HOME/code" "$HOME"/work/*/code; do
     [[ -d "$root" ]] || continue
