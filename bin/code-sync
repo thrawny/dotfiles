@@ -22,9 +22,11 @@
 # updated default branch and the merged branch is deleted, as long as the tree
 # is clean and the branch holds nothing the PR did not. Linked worktrees get the
 # same treatment: one whose branch's PR has merged is removed along with the
-# branch, under the same conditions. Nothing here rewrites history or touches a
-# dirty tree. A branch moto has snoozed always stays, merged or not: its task
-# comes back on it.
+# branch, under the same conditions, unless git keeps it (a lock) or a process
+# has its working folder inside it. That covers every linked worktree outside
+# ~/code, so both ~/.worktrees and the older ~/.herdr/worktrees. Nothing here
+# rewrites history or touches a dirty tree. A main checkout's branch that moto
+# has snoozed always stays, merged or not: its task comes back on it.
 #
 # With --park, a main checkout left idle on some other branch switches back to
 # the freshly updated default branch. The branch stays as it is, unpushed
@@ -59,9 +61,9 @@ A repo on some other branch stays on it: only its local default branch moves.
 If that branch's PR has merged, the repo switches to the default branch and
 deletes the merged one, unless the tree is dirty or the branch has commits the
 PR did not. Linked worktrees on a merged PR's branch are removed, with the
-same conditions, unless Herdr has them open, a running Herdr cannot answer,
-or they live under $CODE_DIR.
-Branches of tasks snoozed with `moto snooze` are always kept.
+same conditions, unless git has them locked, a process has its working folder
+in them (checked with lsof), or they live under $CODE_DIR.
+A main checkout's branch of a task snoozed with `moto snooze` is always kept.
 
 With -p, a checkout that is idle on some other branch switches to its default
 branch, keeping the branch and its commits. It stays put when the tree has
@@ -69,6 +71,7 @@ changes or untracked files, an agent pane in Herdr is in it, a moto task uses
 it, or its HEAD moved in the last 24 hours.
 
   -n  Print what would change and what would be updated, change nothing.
+      Also print which merged worktrees would be removed and which stay.
       With -p, also print which checkouts would be parked and which stay.
   -p, --park
       Switch idle checkouts on other branches to their default branch.
@@ -245,17 +248,16 @@ retire_branch() {
 # Writes one line per worktree with a merged PR: "worktree", then removed or
 # kept, then a note. Worktrees without a merged PR say nothing.
 #
-# Two kinds of worktree are never removed. One Herdr has open as a workspace
-# would leave that workspace pointing at a missing directory, so when a Herdr
-# server is running but cannot list its worktrees, none is removed. With no
-# Herdr socket nothing can be open in it. One under
-# $code_dir, outside this repo's own directory, was put there on purpose: a
-# checkout code-sync tracks as a repo of its own, or part of a multi-service
-# stack grouped in one folder.
+# A worktree stays when a process has its working folder inside it: removing
+# it would pull the folder out from under that process. One under $code_dir,
+# outside this repo's own directory, also stays, because it was put there on
+# purpose: a checkout code-sync tracks as a repo of its own, or part of a
+# multi-service stack grouped in one folder. With -n the lines say what would
+# happen and nothing changes.
 retire_worktrees() {
-  local repo=$1 line wt_path='' wt_branch='' open_paths='' pr number head_oid reason log
-  local i git_dirs main_seen=false herdr_known=true
-  local -a wt_paths=() wt_branches=()
+  local repo=$1 line wt_path='' wt_branch='' wt_locked=false pr number head_oid reason log
+  local i git_dirs main_seen=false
+  local -a wt_paths=() wt_branches=() wt_locks=()
 
   # Only the main checkout does this. A linked worktree under $code_dir is a
   # repo here too, and both would otherwise act on the same worktrees at once.
@@ -263,11 +265,14 @@ retire_worktrees() {
     return 0
   [[ ${git_dirs%%$'\n'*} == "${git_dirs#*$'\n'}" ]] || return 0
 
-  git -C "$repo" worktree prune || true
+  if [[ $dry_run == false ]]; then
+    git -C "$repo" worktree prune || true
+  fi
   while IFS= read -r line; do
     case $line in
-      'worktree '*) wt_path=${line#worktree } wt_branch='' ;;
+      'worktree '*) wt_path=${line#worktree } wt_branch='' wt_locked=false ;;
       'branch refs/heads/'*) wt_branch=${line#branch refs/heads/} ;;
+      locked | 'locked '*) wt_locked=true ;;
       '')
         # The first entry is always the main checkout, whatever its path says.
         if [[ $main_seen == false ]]; then
@@ -275,21 +280,13 @@ retire_worktrees() {
         elif [[ -n $wt_path && -n $wt_branch ]]; then
           wt_paths+=("$wt_path")
           wt_branches+=("$wt_branch")
+          wt_locks+=("$wt_locked")
         fi
-        wt_path='' wt_branch=''
+        wt_path='' wt_branch='' wt_locked=false
         ;;
     esac
   done < <(git -C "$repo" worktree list --porcelain; printf '\n')
   ((${#wt_paths[@]} > 0)) || return 0
-
-  # An empty reply, or one without .result.worktrees, makes jq fail too: input
-  # errors when there is nothing to read, and iterating null is an error.
-  if [[ -S ${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock} ]] &&
-    command -v herdr >/dev/null 2>&1; then
-    open_paths=$(herdr worktree list --cwd "$repo" 2>/dev/null |
-      jq -rn 'input | .result.worktrees[] | select(.open_workspace_id) | .path' 2>/dev/null) ||
-      herdr_known=false
-  fi
 
   for i in "${!wt_paths[@]}"; do
     wt_path=${wt_paths[i]}
@@ -301,18 +298,23 @@ retire_worktrees() {
     number=${pr%% *}
     head_oid=${pr#* }
 
-    if [[ $herdr_known == false ]]; then
-      reason='Herdr cannot say whether it has it open'
-    elif printf '%s\n' "$open_paths" | grep -Fxq -- "$wt_path"; then
-      reason='Herdr has it open'
-    elif snoozed "$repo" "$wt_branch"; then
-      reason='moto has it snoozed'
+    if [[ ${wt_locks[i]} == true ]]; then
+      reason='git has it locked'
+    elif [[ $process_cwds_known == false ]]; then
+      reason='lsof cannot list the working folders of processes'
+    elif in_use "$wt_path"; then
+      reason='a process works in it'
     else
       reason=$(keep_reason "$wt_path" "$head_oid")
     fi
     if [[ -n $reason ]]; then
       printf 'worktree\tkept\tPR #%s merged, but %s, kept worktree %s\n' \
         "$number" "$reason" "$wt_path"
+      continue
+    fi
+    if [[ $dry_run == true ]]; then
+      printf 'worktree\tremoved\tPR #%s merged, would remove worktree %s and delete %s\n' \
+        "$number" "$wt_path" "$wt_branch"
       continue
     fi
     # No --force: git refuses a worktree with untracked files or a lock, and
@@ -330,6 +332,15 @@ retire_worktrees() {
     printf 'worktree\tremoved\tPR #%s merged, removed worktree %s and deleted %s\n' \
       "$number" "$wt_path" "$wt_branch"
   done
+}
+
+# Whether some process has its working folder in this worktree. lsof reports
+# the resolved path, so a folder reached through a symlink is checked both ways.
+in_use() {
+  local dir=$1 physical
+  within "$dir" "$process_cwds" && return 0
+  physical=$(cd "$dir" 2>/dev/null && pwd -P) || return 1
+  [[ $physical != "$dir" ]] && within "$physical" "$process_cwds"
 }
 
 # Whether any of the newline-separated paths is this directory or lies inside it.
@@ -592,6 +603,19 @@ if [[ $park == true ]]; then
   fi
 fi
 
+# The working folders of all processes this user can see, for retire_worktrees.
+# Without them no worktree is removed. -w drops the warnings about other users'
+# processes, which lsof may also count in its exit code, so an empty list is
+# the failure signal.
+process_cwds=''
+process_cwds_known=false
+if command -v lsof >/dev/null 2>&1; then
+  process_cwds=$(lsof -w -d cwd -Fn 2>/dev/null | sed -n 's/^n//p') || true
+  if [[ -n $process_cwds ]]; then
+    process_cwds_known=true
+  fi
+fi
+
 # Directory names from the ignore file, one per line, comments and blank lines
 # dropped.
 ignore_names=''
@@ -719,6 +743,12 @@ if [[ $dry_run == true ]]; then
       fi
     done
   fi
+  # Merged PRs are looked up as they stand; the worktrees are not fetched.
+  for i in "${!names[@]}"; do
+    while IFS=$'\t' read -r _ _ wt_note; do
+      printf '  %-30s %s\n' "${names[i]}" "$wt_note"
+    done < <(retire_worktrees "${paths[i]}")
+  done
   exit 0
 fi
 
