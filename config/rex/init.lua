@@ -91,7 +91,7 @@ local function focus(agent)
   })
 end
 
--- The agent step places after the caller's, wrapping; from outside an agent,
+-- A step places after the caller's, wrapping; from outside an agent,
 -- the first one going forward and the last one going back.
 local function step(list, block_id, by)
   if #list == 0 then
@@ -110,15 +110,6 @@ rex.action{
   args = { index = "integer" },
   run = function(ctx, args)
     focus(agents()[args.index])
-  end,
-}
-
-rex.action{
-  name = "agent_step",
-  title = "Agents: Next or Previous",
-  args = { by = "integer" },
-  run = function(ctx, args)
-    focus(step(agents(), ctx.block_id, args.by))
   end,
 }
 
@@ -349,8 +340,8 @@ end
 for n = 1, 9 do
   rex.bind("cmd+[Digit" .. n .. "]", "agent_goto", { index = n })
 end
-rex.bind("cmd+j", "agent_step", { by = 1 })
-rex.bind("cmd+k", "agent_step", { by = -1 })
+rex.bind("cmd+j", "session.next")
+rex.bind("cmd+k", "session.previous")
 rex.bind("cmd+o", "agent_attention")
 rex.bind("shift+cmd+j", "session_shift", { by = 1 })
 rex.bind("shift+cmd+k", "session_shift", { by = -1 })
@@ -370,8 +361,6 @@ rex.bind("cmd+h", "client.tab.previous")
 rex.bind("cmd+l", "client.tab.next")
 rex.bind("ctrl+shift+h", "client.tab.previous")
 rex.bind("ctrl+shift+l", "client.tab.next")
-rex.bind("cmd+u", "session.previous")
-rex.bind("cmd+i", "session.next")
 rex.bind("cmd+m", "pane.focus_next")
 rex.bind("shift+cmd+m", "client.navigate.back")
 
@@ -383,32 +372,3 @@ rex.bind("cmd+0", "client.setting.terminal.typography.size", { reset = true })
 rex.bind("shift+cmd+=", "client.font.increase")
 rex.bind("shift+cmd+-", "client.font.decrease")
 rex.bind("shift+cmd+0", "client.font.reset")
-
--- The Ctrl+A prefix, with the tmux-style keys Herdr has. Pressed twice, or
--- followed by A, it sends Ctrl+A to the terminal.
-local PREFIX = {
-  c = { "client.tab.new" },
-  v = { "pane.split.right" },
-  ["-"] = { "pane.split.down" },
-  x = { "pane.close" },
-  ["shift+x"] = { "client.tab.close" },
-  z = { "pane.zoom" },
-  h = { "client.tab.previous" },
-  p = { "client.tab.previous" },
-  l = { "client.tab.next" },
-  n = { "client.tab.next" },
-  j = { "agent_step", { by = 1 } },
-  k = { "agent_step", { by = -1 } },
-  tab = { "pane.focus_next" },
-  ["shift+,"] = { "client.tab.move.backward" },
-  ["shift+."] = { "client.tab.move.forward" },
-  ["shift+r"] = { "client.config.reload" },
-  a = { "pane.send_key", { key = "ctrl+a" } },
-  ["ctrl+a"] = { "pane.send_key", { key = "ctrl+a" } },
-}
-for key, binding in pairs(PREFIX) do
-  rex.bind("ctrl+a>" .. key, binding[1], binding[2])
-end
-for n = 1, 9 do
-  rex.bind("ctrl+a>" .. n, "agent_goto", { index = n })
-end

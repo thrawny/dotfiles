@@ -32,7 +32,7 @@ Rex for iOS connects the same way. With the Tailscale app connected, add `ssh://
 | Keys | Action |
 | --- | --- |
 | Cmd+1–9 | Focus the numbered agent |
-| Cmd+J/K | Next / previous agent |
+| Cmd+J/K | Next / previous session, in sidebar order |
 | Cmd+O | Cycle blocked, done, working agents; oldest first in each tier |
 | Cmd+Shift+J/K | Move the focused session down / up |
 | Cmd+Shift+O | Show the moto driver, starting it when none runs |
@@ -46,11 +46,8 @@ Rex for iOS connects the same way. With the Tailscale app connected, add `ssh://
 | Cmd+= / Cmd+- / Cmd+0 | Text bigger / smaller / default, in every tab and session |
 | Cmd+Shift+= / Cmd+Shift+- / Cmd+Shift+0 | The same for the current tab only |
 | Cmd+H/L, Ctrl+Shift+H/L | Previous / next tab |
-| Cmd+U/I | Previous / next session |
 | Cmd+M / Cmd+Shift+M | Next pane in this tab / back to the previous pane |
 | Cmd+B | Toggle the sidebar |
-| Ctrl+A, then a key | Herdr's prefix keys: C, V, -, X, Shift+X, Z, H/L, P/N, J/K, Tab, 1–9, Shift+, and Shift+. to move a tab, Shift+R to reload the config |
-| Ctrl+A, then A or Ctrl+A | Send Ctrl+A to the terminal |
 
 These replace Rex's own keys on Cmd+1–9 (tabs), Cmd+K (session switcher), Cmd+P (Go to Anything), Cmd+F (find), Cmd+Enter and Cmd+Shift+Enter (split and zoom), and Cmd+Shift+W (close window). Find and the other displaced actions stay in the command palette. `rex config reload` applies an edit to `init.lua`. A shortcut set in the app's Change Shortcut command wins over `init.lua`. On the Mac, every Home Manager switch removes Cmd+H from the app's Hide Rex menu item, so the key reaches `init.lua`. A running app picks that up after a restart.
 
