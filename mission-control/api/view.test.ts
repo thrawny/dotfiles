@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { moduleDiff, moduleStatus } from "./compare.ts";
 import {
 	type ApiSide,
 	apiLanguage,
@@ -160,6 +161,73 @@ describe("call sites", () => {
 			if (Bun.env.UPDATE_GOLDEN) await Bun.write(golden, actual);
 			expect(actual).toBe(await golden.text());
 		});
+});
+
+describe("comparing a module's API", () => {
+	const side = (lines: string[]): ApiSide => ({
+		lines,
+		sources: [],
+		targets: lines.map(() => [-1, 0]),
+	});
+	const module = (
+		base: string[],
+		head: string[],
+		language: LanguageId = "go",
+	) => ({
+		id: "store/package store",
+		language,
+		files: ["store/store.go"],
+		base: side(base),
+		head: side(head),
+	});
+	const changes = (
+		base: string[],
+		head: string[],
+		language: LanguageId = "go",
+	) =>
+		moduleDiff(module(base, head, language)).hunks.map((hunk) => [
+			hunk.deletionLines,
+			hunk.additionLines,
+		]);
+	const base = ["type Store struct {", "\tID int", "\tName string", "}"];
+
+	test("a change in whitespace only leaves the API unchanged", () => {
+		const head = ["type Store struct {", "\tID   int", "    Name  string", "}"];
+		expect(moduleStatus(module(base, head))).toBe("unchanged");
+		expect(changes(base, head)).toEqual([]);
+	});
+
+	test("a real change shows without the lines realigned around it", () => {
+		const head = [
+			"type Store struct {",
+			"\tID      int",
+			"\tName    string",
+			"\tCreated time.Time",
+			"}",
+		];
+		expect(moduleStatus(module(base, head))).toBe("modified");
+		expect(changes(base, head)).toEqual([[0, 1]]);
+	});
+
+	test("Python's indentation still counts, as it nests a class", () => {
+		const nested = [
+			"class Server:",
+			"    class Config:",
+			"        strict: bool",
+		];
+		const moved = ["class Server:", "class Config:", "    strict: bool"];
+		expect(moduleStatus(module(nested, moved, "python"))).toBe("modified");
+		const spaced = [
+			"class Server:",
+			"    class Config:",
+			"        strict:  bool",
+		];
+		expect(moduleStatus(module(nested, spaced, "python"))).toBe("unchanged");
+		const doc = ["def f():", '    """Do it.', "    ", '    More."""'];
+		const stripped = ["def f():", '    """Do it.', "", '    More."""'];
+		expect(moduleStatus(module(doc, stripped, "python"))).toBe("unchanged");
+		expect(changes(doc, stripped, "python")).toEqual([]);
+	});
 });
 
 describe("paths", () => {
