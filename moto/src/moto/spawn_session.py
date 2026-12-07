@@ -893,7 +893,7 @@ def main() -> int:
         "--base", help="Base ref for a new worktree; default: origin/HEAD"
     )
     parser.add_argument(
-        "--path", help="Folder for a new worktree; default: where Herdr puts it"
+        "--path", help="Folder for a new worktree; default: where git-worktree-go says"
     )
     parser.add_argument(
         "--cwd",

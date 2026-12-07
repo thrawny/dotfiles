@@ -7,9 +7,16 @@ state from Herdr or Rex, takes reports from workers, waits until a worker
 needs the driver, and cleans up after a merge. A task blocked for a while can
 be snoozed: its worktree and workspace go away, its branch stays, and wake
 brings them back on the same Claude session, in a linked worktree at the old
-path and its own workspace. Wake refuses rather than fall back to the main checkout: when the branch is
-gone, when the main checkout has the branch checked out, or when the session
-ran outside the worktree. Close removes a worktree only when the task's
+path and its own workspace. When the branch is gone, wake recreates the
+worktree detached, on the merged PR's commit or the default branch. Wake
+refuses rather than fall back to the main checkout: when the main checkout
+has the branch checked out, or when the session ran outside the worktree.
+A task's worktree folder can vanish under it, because code-sync removes a
+merged worktree once no process works in it. tell, close, attach, snooze and
+handoff recreate it first, in the same way, and moto restore does it by hand.
+Claude's PreToolUse hook runs moto restore --hook before each Bash call whose
+folder is no git checkout. New worktrees go where git-worktree-go says,
+~/.worktrees/<repo>/<branch>. Close removes a worktree only when the task's
 checkout is a linked worktree. A task in a main checkout loses only its tab,
 or only its pane when another task works in the same tab.
 When the user resumes a worker's session in a new pane, moto attach moves the
