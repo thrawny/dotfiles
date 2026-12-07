@@ -133,7 +133,8 @@ async function teamList(gh: Client): Promise<string[]> {
 
 async function refresh(list: List, kind: Kind, days: number | null) {
 	const gh = client(token());
-	const team = await teamList(gh);
+	// The list's review queue skips pull requests the viewer has reviewed.
+	const [team] = await Promise.all([teamList(gh), whoAmI()]);
 	const now = Date.now();
 	const window = kind === "merged" ? (days ?? MERGED_MAX_DAYS) : days;
 	const since =
@@ -190,6 +191,7 @@ async function snapshot(fresh: boolean, kind: Kind, days: number | null) {
 	return {
 		...(list.last ?? { fetchedAt: null, members: [], prs: [] }),
 		error: list.error,
+		viewer: viewer ?? "",
 		readyLabel,
 		jiraBase,
 		reviewBot,

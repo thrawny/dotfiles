@@ -8,7 +8,9 @@ import {
 	botClass,
 	botTitle,
 	CI_TEXT,
+	isTyping,
 	jiraHref,
+	leftToReview,
 	lines,
 	listHref,
 	navigate,
@@ -16,6 +18,7 @@ import {
 	REVIEW_MARK,
 	setQueue,
 	ThemeButton,
+	useQueue,
 } from "./ui.tsx";
 
 type Data = {
@@ -23,6 +26,8 @@ type Data = {
 	members: string[];
 	prs: PR[];
 	error: string | null;
+	// The login the server reads GitHub as, or "" before it knows.
+	viewer: string;
 	readyLabel: string;
 	jiraBase: string;
 	// The review bot's name, or "" when none is configured.
@@ -278,6 +283,23 @@ function App() {
 				})),
 		);
 	}, [visible, members.join(",")]);
+
+	// n opens the pull request the review page's Next would: the first one
+	// in the queue left to review.
+	const next = leftToReview(useQueue(), data?.viewer)[0];
+	useEffect(() => {
+		if (!active || !next) return;
+		const onKey = (event: KeyboardEvent) => {
+			if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event))
+				return;
+			if (event.key !== "n") return;
+			show(`/pr/${next.repo}/${next.number}`);
+			event.preventDefault();
+			event.stopPropagation();
+		};
+		window.addEventListener("keydown", onKey, true);
+		return () => window.removeEventListener("keydown", onKey, true);
+	});
 	const open = prs.filter((p) => !p.draft && !p.mergedAt);
 	const count = (bucket: Bucket) =>
 		open.filter((p) => p.bucket === bucket).length;

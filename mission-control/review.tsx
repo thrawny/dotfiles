@@ -42,7 +42,9 @@ import {
 	CI_TEXT,
 	goBack,
 	isDark,
+	isTyping,
 	jiraHref,
+	leftToReview,
 	lines,
 	markReviewed,
 	navigate,
@@ -561,18 +563,6 @@ function save(key: string, value: string) {
 	} catch {}
 }
 
-// Inputs that take keys as text. A checkbox or a button does not, so the
-// review keys work after a click on one.
-const NOT_TEXT = new Set(["checkbox", "radio", "button", "submit", "reset"]);
-
-function isTyping(event: KeyboardEvent) {
-	const target = event.composedPath()[0] as HTMLElement | undefined;
-	if (!target) return false;
-	if (target.isContentEditable) return true;
-	if (target instanceof HTMLInputElement) return !NOT_TEXT.has(target.type);
-	return ["TEXTAREA", "SELECT"].includes(target.tagName);
-}
-
 type Mode = "diff" | "api";
 
 type SitesState = {
@@ -811,16 +801,7 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 		if (openLine("head", path, line)) cameFrom.current = from;
 	};
 
-	// The review queue skips pull requests the reviewer has reviewed, on
-	// GitHub or on this page, but keeps this one, to count its place.
-	const items = useQueue();
-	const me = data?.viewer.toLowerCase();
-	const queued = items.filter(
-		(item) =>
-			prKey(item) === key ||
-			(!reviewedHere.has(prKey(item)) &&
-				!item.reviewers.some((login) => login.toLowerCase() === me)),
-	);
+	const queued = leftToReview(useQueue(), data?.viewer, key);
 	const at = queued.findIndex((item) => prKey(item) === key);
 	// The queue wraps: after the last pull request comes the first one left.
 	const others = queued.length - (at >= 0 ? 1 : 0);
@@ -1032,6 +1013,11 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 	);
 }
 
+const LIST_KEYS: [string, string][] = [
+	["n", "The next pull request to review"],
+	["?", "This list"],
+];
+
 const KEYS: [string, string][] = [
 	["Space, Tab", "Next file, one at a time. Shift: the file before"],
 	["j, k", "Next or previous file"],
@@ -1052,8 +1038,8 @@ const KEYS: [string, string][] = [
 	["?", "This list"],
 ];
 
-// The review keys, shown by ? on any page. Escape or a click outside
-// closes it. The list has no keys of its own.
+// The keys, shown by ? on any page: on the list, its own keys come first.
+// Escape or a click outside closes it.
 export function KeyHelp({ onList }: { onList: boolean }) {
 	const dialog = useRef<HTMLDialogElement>(null);
 	useEffect(() => {
@@ -1078,20 +1064,32 @@ export function KeyHelp({ onList }: { onList: boolean }) {
 	return (
 		// closedby="any" closes it on a click outside, as on Escape.
 		<dialog class="key-help" ref={dialog} {...{ closedby: "any" }}>
+			{onList && (
+				<>
+					<h2>Keys on the list</h2>
+					<KeyList keys={LIST_KEYS} />
+				</>
+			)}
 			<h2>{onList ? "Keys on a review page" : "Keys"}</h2>
-			<dl>
-				{KEYS.map(([keys, text]) => (
-					<>
-						<dt>
-							{keys.split(", ").map((key) => (
-								<kbd>{key}</kbd>
-							))}
-						</dt>
-						<dd>{text}</dd>
-					</>
-				))}
-			</dl>
+			<KeyList keys={KEYS} />
 		</dialog>
+	);
+}
+
+function KeyList({ keys }: { keys: [string, string][] }) {
+	return (
+		<dl>
+			{keys.map(([names, text]) => (
+				<>
+					<dt>
+						{names.split(", ").map((name) => (
+							<kbd>{name}</kbd>
+						))}
+					</dt>
+					<dd>{text}</dd>
+				</>
+			))}
+		</dl>
 	);
 }
 

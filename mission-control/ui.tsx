@@ -33,6 +33,23 @@ export function markReviewed(key: string) {
 	dispatchEvent(new Event(QUEUE_EVENT));
 }
 
+// The queue without the pull requests the viewer has reviewed, on GitHub or
+// on a review page. The pull request with key `keep` stays, to count its
+// place.
+export function leftToReview(
+	items: QueueItem[],
+	viewer: string | undefined,
+	keep?: string,
+): QueueItem[] {
+	const me = viewer?.toLowerCase();
+	return items.filter(
+		(item) =>
+			prKey(item) === keep ||
+			(!reviewedHere.has(prKey(item)) &&
+				!item.reviewers.some((login) => login.toLowerCase() === me)),
+	);
+}
+
 export function useQueue(): QueueItem[] {
 	const [, bump] = useState(0);
 	useEffect(() => {
@@ -41,6 +58,18 @@ export function useQueue(): QueueItem[] {
 		return () => removeEventListener(QUEUE_EVENT, changed);
 	}, []);
 	return queue.items;
+}
+
+// Inputs that take keys as text. A checkbox or a button does not, so the
+// keys work after a click on one.
+const NOT_TEXT = new Set(["checkbox", "radio", "button", "submit", "reset"]);
+
+export function isTyping(event: KeyboardEvent) {
+	const target = event.composedPath()[0] as HTMLElement | undefined;
+	if (!target) return false;
+	if (target.isContentEditable) return true;
+	if (target instanceof HTMLInputElement) return !NOT_TEXT.has(target.type);
+	return ["TEXTAREA", "SELECT"].includes(target.tagName);
 }
 
 // Opens a review page in the background, so a switch to it is instant. The
