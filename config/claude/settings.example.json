@@ -15,6 +15,7 @@
     "additionalDirectories": [
       "~/code",
       "~/dotfiles",
+      "~/.worktrees",
       "~/.herdr/worktrees"
     ],
     "deny": [],

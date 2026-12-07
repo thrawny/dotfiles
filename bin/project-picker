@@ -148,7 +148,8 @@ case "$backend" in
         fi
       fi
       # Keep the popup alive on failure so the trap can report the error.
-      "$herdr_bin" worktree create --cwd "$dir" --branch "$branch" --base "$base" --focus
+      "$herdr_bin" worktree create --cwd "$dir" --branch "$branch" --base "$base" \
+        --path "$(git -C "$dir" worktree-go "$branch")" --focus
       exit 0
     fi
     # Workspace records have no cwd. Match the saved cwd of their panes,

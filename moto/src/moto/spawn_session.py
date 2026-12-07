@@ -3,8 +3,8 @@
 Run inside the Herdr TUI, it opens a Herdr tab. Run inside a Rex terminal, it
 starts a tab in its repo's Rex session. Run inside an hc terminal, such as one in
 the Herdr desktop app, it starts an hc terminal labelled with the app space and tab
-it shows in. Under Rex and hc a worktree comes from git, at
-WORKTREES/<repo>/<branch>, where Herdr puts its own.
+it shows in. A new worktree goes where git-worktree-go says, under Herdr
+too; under Rex and hc moto makes it with git.
 
 The brief is read from stdin. The session opens in the repo's Herdr workspace,
 or in a linked worktree workspace with --worktree, and starts on the brief
@@ -49,8 +49,6 @@ PASTE_END = "\x1b[201~"
 SUBMIT_TRIES = 3
 # A horizontal rule around Claude's input box; the top one may carry a title.
 RULE = re.compile(r"─{10,}.*─")
-# Where Herdr puts linked worktrees, which code-sync cleans up.
-WORKTREES = Path.home() / ".herdr/worktrees"
 # How long a new hc or Rex agent may take to start working on its brief.
 HC_START_SECONDS = 90
 # The "Yes" option of Claude's folder trust prompt; a linked worktree adds
@@ -258,8 +256,7 @@ def worktree_pane(
             branch,
             "--no-focus",
         ]
-        if path:
-            args += ["--path", path]
+        args += ["--path", path or worktree_path(repo, branch)]
         base = base or default_base(repo)
         if base:
             args += ["--base", base]
@@ -471,14 +468,15 @@ def hc_app(command: str, **params: Any) -> None:
     run(["herdr-app", "do", command, json.dumps(params)])
 
 
-def worktree_slug(branch: str) -> str:
-    return re.sub(r"[^A-Za-z0-9._-]+", "-", branch).strip("-")
+def worktree_path(repo: Path, branch: str) -> str:
+    """Where the branch's worktree goes: bin/git-worktree-go owns the rule."""
+    return run(["git", "worktree-go", branch], cwd=repo).strip()
 
 
 def git_worktree(repo: Path, branch: str, base: str | None, path: str | None) -> Path:
     """The branch's linked worktree, made with git when it has none.
 
-    A new one goes where Herdr puts its own, so code-sync finds it.
+    A new one goes where git-worktree-go says.
     """
     listing = run(["git", "worktree", "list", "--porcelain"], cwd=repo)
     entries = [e.splitlines() for e in listing.split("\n\n") if e.strip()]
@@ -489,11 +487,7 @@ def git_worktree(repo: Path, branch: str, base: str | None, path: str | None) ->
             if index == 0:
                 raise SpawnError(main_checkout_error(current, branch))
             return Path(current)
-    target = (
-        Path(path).expanduser()
-        if path
-        else WORKTREES / repo.name / worktree_slug(branch)
-    )
+    target = Path(path or worktree_path(repo, branch)).expanduser()
     target.parent.mkdir(parents=True, exist_ok=True)
     try:
         run(

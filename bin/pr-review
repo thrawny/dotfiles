@@ -431,7 +431,7 @@ open_review() {
 # Check the PR's branch out in a Herdr worktree workspace, grouped under the
 # repo's own, with Claude Code on the left and Neovim on the right. Unlike
 # open_review this leaves a real branch behind, so the review can run tests or
-# push a fix. Herdr puts the checkout under ~/.herdr/worktrees/<repo>/<branch>.
+# push a fix. The checkout goes where git-worktree-go says.
 open_worktree() {
   local repo=$1 number=$2
   [[ $number =~ ^[0-9]+$ ]] || fail "not a PR number: $number"
@@ -491,6 +491,7 @@ open_worktree() {
   fi
 
   split_claude_nvim "$("$herdr_bin" worktree create --cwd "$dir" --branch "$branch" \
+    --path "$(git -C "$dir" worktree-go "$branch")" \
     --label "$repo#$number" "$focus")" "$number" "$repo" "$branch"
 }
 
