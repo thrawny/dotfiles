@@ -34,6 +34,11 @@ let
         # Rex's default puts the tabs above the panes, with no sidebar.
         "Workspace.tabStyle".string = "vertical";
         "Workspace.sidebarPosition".string = "left";
+        # Unfocused panes keep full opacity; the border in the theme's red marks the active one.
+        "Workspace.inactivePaneContentOpacity".float = 1;
+        "Workspace.inactivePaneSurfaceOpacity".float = 1;
+        "Workspace.showsActivePaneBorder".bool = true;
+        "Workspace.activePaneBorderColor".string = "red";
         "Workspace.terminalFontName".string = lib.head (lib.toList ghostty.font-family);
         "Workspace.terminalFontPointSize".float = setting "font-size";
         "Workspace.terminalPaddingX".float = setting "window-padding-x";
