@@ -9,10 +9,14 @@ export const apiText = (side: ApiSide | null) =>
 	side ? side.lines.join("\n") : "";
 
 // A line as the comparison sees it. Python's indentation says what a line
-// is nested in, so there it counts; whitespace after it does not.
+// is nested in, so there it counts; whitespace after it does not, and a
+// line of whitespace only reads as empty.
 export function lineKey(language: LanguageId): (line: string) => string {
 	if (language !== "python") return spaceless;
-	return (line) => (line.match(/^\s*/)?.[0] ?? "") + spaceless(line);
+	return (line) => {
+		const text = spaceless(line);
+		return text && (line.match(/^\s*/)?.[0] ?? "") + text;
+	};
 }
 
 const spaceless = (line: string) => line.replace(/\s+/g, "");

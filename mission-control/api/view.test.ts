@@ -180,8 +180,12 @@ describe("comparing a module's API", () => {
 		base: side(base),
 		head: side(head),
 	});
-	const changes = (base: string[], head: string[]) =>
-		moduleDiff(module(base, head)).hunks.map((hunk) => [
+	const changes = (
+		base: string[],
+		head: string[],
+		language: LanguageId = "go",
+	) =>
+		moduleDiff(module(base, head, language)).hunks.map((hunk) => [
 			hunk.deletionLines,
 			hunk.additionLines,
 		]);
@@ -219,6 +223,10 @@ describe("comparing a module's API", () => {
 			"        strict:  bool",
 		];
 		expect(moduleStatus(module(nested, spaced, "python"))).toBe("unchanged");
+		const doc = ["def f():", '    """Do it.', "    ", '    More."""'];
+		const stripped = ["def f():", '    """Do it.', "", '    More."""'];
+		expect(moduleStatus(module(doc, stripped, "python"))).toBe("unchanged");
+		expect(changes(doc, stripped, "python")).toEqual([]);
 	});
 });
 
