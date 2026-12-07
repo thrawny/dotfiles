@@ -1271,11 +1271,11 @@
         "zmx-src-main": "zmx-src-main"
       },
       "locked": {
-        "lastModified": 1795813753,
-        "narHash": "sha256-DpSU93bmliSG0tf/D6rGKC+fD+Y5g24SBPRKAFSjmOM=",
+        "lastModified": 1796637539,
+        "narHash": "sha256-DMgfdw95n7Q5yzxIYEjSH7FFUIESszv1s4pfwTdxBdE=",
         "owner": "thrawny",
         "repo": "zmx-flake",
-        "rev": "e82b380b2463e0504e5c510512400f01c9601631",
+        "rev": "a83557000b5b91e371e686feac372da2c96e2533",
         "type": "github"
       },
       "original": {
@@ -1304,11 +1304,11 @@
     "zmx-src-main": {
       "flake": false,
       "locked": {
-        "lastModified": 1795729944,
-        "narHash": "sha256-wBkZajjoQSkvSKIbFaSmzspH2CQId+qN3bahcTUNCvU=",
+        "lastModified": 1796089191,
+        "narHash": "sha256-24yUlPtoMK0RqdzKBLoOC38Zt9xrdln30Gp1e47ZqjM=",
         "owner": "neurosnap",
         "repo": "zmx",
-        "rev": "2401ad76e82e0ad96d6f8b882ebeabcd3c7d23a4",
+        "rev": "c272caec4eab12b23b91cbac320e6745baa9dd57",
         "type": "github"
       },
       "original": {
