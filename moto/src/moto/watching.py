@@ -25,6 +25,7 @@ from moto.common import (
     Delivery,
     MotoError,
     Step,
+    flow_line,
     state_dir,
 )
 from moto.driverstate import take_notes
@@ -445,7 +446,7 @@ def watch() -> dict[str, Any]:
             )
     for step in steps:
         try:
-            run_step(step, tasks[step.agent]["pane_id"])
+            run_step(step, tasks[step.agent]["pane_id"], tasks[step.agent].get("flow"))
         except (MotoError, OSError, subprocess.TimeoutExpired) as error:
             lines.append(f"{step.agent}: could not {step.action} ({error})")
     return {
@@ -456,7 +457,7 @@ def watch() -> dict[str, Any]:
     }
 
 
-def run_step(step: Step, terminal: str) -> None:
+def run_step(step: Step, terminal: str, flow: str | None = None) -> None:
     """Run what phase_step or compact_line decided for a worker.
 
     A handoff waits minutes for the new session, longer than a watch pass may
@@ -470,7 +471,8 @@ def run_step(step: Step, terminal: str) -> None:
     elif step.action == "handoff":
         state_dir().mkdir(parents=True, exist_ok=True)
         brief = (
-            f"Start the next phase: {step.text}. The handoff above holds what it"
+            flow_line(flow)
+            + f"Start the next phase: {step.text}. The handoff above holds what it"
             + f" needs.\n\n{BRIEF_FOOTER}"
         )
         command = list(SELF)

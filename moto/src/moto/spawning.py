@@ -17,6 +17,7 @@ from moto.common import (
     USER_FOOTER,
     WORKER_ENV,
     MotoError,
+    flow_line,
     run,
 )
 from moto.roles import role_file, role_folder
@@ -159,8 +160,13 @@ def cmd_spawn(args: argparse.Namespace) -> int:
         }
     elif not spec["repo"]:
         raise MotoError("Pass --repo, or --role for a session in MOTO_HOME")
+    opening = flow_line(spec["flow"], brief)
     info = start_worker(
-        spec, f"{tag(parent)} {brief}\n\n{footer}\n", parent, requested_by, user
+        spec,
+        f"{tag(parent)} {opening}{brief}\n\n{footer}\n",
+        parent,
+        requested_by,
+        user,
     )
     if getattr(args, "json", False):
         print(json.dumps(info))

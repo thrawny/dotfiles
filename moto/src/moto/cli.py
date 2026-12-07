@@ -113,8 +113,9 @@ def parser() -> argparse.ArgumentParser:
     spawn.add_argument(
         "--flow",
         choices=FLOWS,
-        help="The flow the worker runs. moto saves it and shows it in moto list"
-        + " --json. While it is grill, the user's answers in the pane do not take"
+        help="The flow the worker runs. The brief opens with a Flow: line, unless"
+        + " it has one, and a phase handoff repeats it. moto saves it and shows"
+        + " it in moto list --json. While it is grill, the user's answers in the pane do not take"
         + " the task; the worker's done report from the grill ends that",
     )
     spawn.add_argument("--json", action="store_true", help="Print the new task as JSON")

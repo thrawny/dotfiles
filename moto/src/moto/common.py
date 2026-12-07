@@ -37,6 +37,20 @@ FINISHED = ("done", "wrap")
 # and the user's earlier prompts no longer keep the driver hands-off.
 ENDED_BY_USER = ("wrap", "snooze")
 FLOWS = ("ship", "verify", "grill", "answer")
+FLOW_PREFIX = "Flow:"
+
+
+def flow_line(flow: str | None, brief: str = "") -> str:
+    """The line that tells a worker its flow, or "" when it has none or the
+    brief already opens with a Flow: line."""
+    if not flow or brief.lstrip().startswith(FLOW_PREFIX):
+        return ""
+    return (
+        f"{FLOW_PREFIX} {flow}. The flow definitions are in the user's"
+        + " instructions: follow this flow's start and stop.\n\n"
+    )
+
+
 # A closed pane is news only once it has stayed gone this long, because the user
 # may be resuming its session in a new pane, which attach then moves the task to.
 PANE_GONE_GRACE = 2 * 60

@@ -47,10 +47,10 @@ EOF
 
 - `--repo` (required): a repo name under `~/code`, or a path with a `/` or a leading `~`. It must be a git checkout.
 - `--title` (required): one to three words separated by single spaces. Each word is lowercase letters, digits and hyphens. A ticket key such as `ABC-123` keeps its capitals. `"fix login"` passes, `"Fix login"` and `"fix: login"` fail.
-- The brief goes on stdin and must not be empty. Write it for a session that knows nothing: the goal, the flow, where to look. moto adds the tag and the report rules.
+- The brief goes on stdin and must not be empty. Write it for a session that knows nothing: the goal, where to look. With `--flow`, moto adds the flow line. moto adds the tag and the report rules.
 - `--worktree <branch>` gives the worker its own linked worktree. Read the target repo's `AGENTS.md` first: leave it out when the repo commits on main. `--base <ref>` picks the new branch's start, by default the remote's default branch.
 - `--name <agent>`: the agent name, `[a-z][a-z0-9_-]{0,31}`. Default: the branch name, or the repo name.
-- `--flow ship|verify|grill|answer`: optional. moto saves the flow on the task and shows it in `moto list --json`. While it is `grill`, the user's answers in the pane do not take the task, and the worker's `done` from the grill ends that.
+- `--flow ship|verify|grill|answer`: optional. moto opens the brief with a `Flow: <flow>.` line, unless your brief already starts with one, and repeats it in a phase handoff. It also saves the flow on the task and shows it in `moto list --json`. While it is `grill`, the user's answers in the pane do not take the task, and the worker's `done` from the grill ends that.
 - `--model` and `--effort low|medium|high|xhigh|max`: set them only when the brief or the user asks. Defaults: `opus` and `medium`.
 
 Spawn fails inside the sandbox (`SANDBOX=1`), outside Herdr, Rex or hc, or on a bad flag. It can take a minute or more. If it ends with "Launch ... was not confirmed", run `moto list` before you retry, because the worker may already exist.
