@@ -53,7 +53,7 @@ These replace Rex's own keys on Cmd+1–9 (tabs), Cmd+K (session switcher), Cmd+
 
 Cmd+P lists the same projects as `bin/project-picker --list`: zoxide history and the repositories under the code folders. Typing a path that is not listed opens that path. A project opens as a new tab in the session that works on it. That session is one labelled with the project's name, or one with most of its terminals in the project folder. Without such a session, Cmd+P starts a session named after the project.
 
-Cmd+R opens a tab that runs `bin/pr-review`. The tab becomes the review, because pr-review reviews in place when it runs in Rex. `init.lua` binds the key only when the private work config exists.
+Cmd+R opens a floating layer over the current tab that runs `bin/pr-review`. The layer becomes the review, because pr-review reviews in place when it runs in Rex. `init.lua` binds the key only when the private work config exists.
 
 The text size keys change the app's Terminal Font Size setting (`client.setting.terminal.typography.size`), the same value the Mac defaults set at each switch, so a change reaches every tab and persists. Rex's own `client.font.*` actions only change the current tab, and they stay on the Shift keys.
 

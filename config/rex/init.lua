@@ -379,15 +379,17 @@ if work_config then
   rex.action{
     name = "pr_review",
     title = "Review a Pull Request",
-    description = "Pick a PR waiting on the team and review it in a new tab.",
+    description = "Pick a PR waiting on the team and review it in a floating layer.",
     run = function(ctx)
-      local made = rex.session.new_window{
+      -- A floating layer, so the review sits over the tab you were in.
+      local made, err = rex.session.new_layer{
         session_id = ctx.session_id,
+        bounds = { 0.05, 0.05, 0.9, 0.9 },
         layout = shell_layout(HOME, { "pr-review" }),
-        window_label = "review",
+        focus = true,
       }
-      if made then
-        show(ctx.session_id, made.window_id)
+      if not made then
+        rex.log("warn", "pr_review: " .. tostring(err))
       end
     end,
   }
