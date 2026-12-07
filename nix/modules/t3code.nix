@@ -580,6 +580,21 @@ in
     "d ${claudeHome} 0700 t3code t3code -"
     "d ${state} 0750 t3code t3code -"
     "d ${repos} 0750 t3code t3code -"
+  ]
+  # systemd's own /tmp age rule skips private tmp folders, so the service's
+  # PrivateTmp grew until T3 restarted. The daily clean removes what has been
+  # untouched for 3 days inside the folders that grow: Claude's scratchpads,
+  # and the pytest trees and Node compile caches left in each nix-shell TMPDIR.
+  # A thread resumed after 3 idle days may find its scratch files gone.
+  # Nothing else is cleaned: tmpfiles looks for live sockets by host path,
+  # while processes bind /tmp/... inside the namespace, so it would unlink
+  # live sockets such as T3's token broker or a dev server's. The [e] makes
+  # tmpfiles list each nix-shell folder itself, which skips symlinks, so an
+  # agent cannot point root's clean at another folder.
+  ++ map (folder: "e /tmp/systemd-private-%b-t3code.service-*/tmp/${folder} - - - 3d") [
+    "claude-${toString uid}"
+    "nix-shell*/pytest-of-*"
+    "nix-shell*/node-compile-cach[e]"
   ];
 
   systemd.services.t3code = {
