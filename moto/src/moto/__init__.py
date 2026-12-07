@@ -1,7 +1,7 @@
 """Track the worker sessions a driver session starts in Herdr or Rex.
 
 The driver is a Claude session that hands each task to a worker: a Claude
-session in its own Herdr tab or Rex session, usually in its own worktree. This
+session in its own Herdr tab or Rex tab, usually in its own worktree. This
 command is the driver's toolbelt. It starts workers, lists them with their live
 state from Herdr or Rex, takes reports from workers, waits until a worker
 needs the driver, and cleans up after a merge. A task blocked for a while can

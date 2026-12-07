@@ -20,6 +20,7 @@ for _, session in ipairs(listing.sessions) do
           local process = call("process")
           table.insert(found, {
             session_id = session.session_id,
+            session_label = session.label,
             window_id = window.window_id,
             block_id = block.block_id,
             label = block.label,

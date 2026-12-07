@@ -1,8 +1,8 @@
 """The Rex backend: workers in Rex terminal blocks, driven by the rex CLI.
 
 A terminal is a Rex block id such as block:01a2..., and its tab is the Rex
-window that holds it. spawn-session starts each worker in a session of its
-own, so the Rex sidebar lists one row per worker. Every rex command takes a
+window that holds it. spawn-session starts each worker as a tab in its repo's
+session, so the Rex sidebar lists one row per repo. Every rex command takes a
 block id where it wants a session, so no call here looks up a block's session.
 
 Claude Code reports its state to Rex through the Program Status Protocol, so
@@ -35,6 +35,8 @@ DEFAULT_LABELS = ("shell",)
 # Rex's status words, in the words Herdr uses. A turn that ends in an error
 # is over all the same.
 STATUS = {"error": "done"}
+# Sessions that hold the driver and the long-running services, never a repo's.
+KEPT_SESSIONS = ("moto", "background")
 PASTE_START, PASTE_END = "\x1b[200~", "\x1b[201~"
 
 
@@ -82,6 +84,46 @@ def blocks() -> list[dict[str, Any]]:
     except ValueError as error:
         raise MotoError("rex do returned no block list") from error
     return found if isinstance(found, list) else []
+
+
+def checkout_folders(repo: Path) -> set[str]:
+    """The repo's main checkout and its linked worktrees."""
+    found = {str(repo)}
+    try:
+        listing = run(["git", "worktree", "list", "--porcelain"], cwd=str(repo))
+    except (MotoError, OSError):
+        return found
+    for line in listing.splitlines():
+        if line.startswith("worktree "):
+            found.add(line.removeprefix("worktree "))
+    return found
+
+
+def repo_session(repo: Path, found: list[dict[str, Any]]) -> str | None:
+    """The session that works on repo, found as init.lua's project_session
+    does for Cmd+P, so the two agree: one labelled with the repo's name that
+    has a terminal in the repo's checkouts, else one with most of its
+    terminals there. The moto and background sessions never count."""
+    folders = checkout_folders(repo)
+    sessions: dict[str, list[int]] = {}
+    labels: dict[str, str | None] = {}
+    for block in found:
+        session = block["session_id"]
+        labels[session] = block.get("session_label")
+        total_matched = sessions.setdefault(session, [0, 0])
+        total_matched[0] += 1
+        foreground, child = block.get("foreground") or {}, block.get("child") or {}
+        if (foreground.get("cwd") or child.get("cwd")) in folders:
+            total_matched[1] += 1
+    best, best_matched = None, 0
+    for session, (total, matched) in sessions.items():
+        if labels[session] in KEPT_SESSIONS:
+            continue
+        if labels[session] == repo.name and matched > 0:
+            return session
+        if matched * 2 > total and matched > best_matched:
+            best, best_matched = session, matched
+    return best
 
 
 def label_name(label: str | None) -> str | None:
@@ -197,10 +239,10 @@ def others_in(tab: str, top: str) -> bool | None:
     return False
 
 
-def show(session: str) -> None:
-    """Show the session in each Rex app, which only works while the app's
-    Remote Control setting is on. A key bound in init.lua shows it without
-    that setting, so a failure here is never an error."""
+def show(session: str, window: str | None = None) -> None:
+    """Show the session, and its tab when given, in each Rex app, which only
+    works while the app's Remote Control setting is on. A key bound in init.lua
+    shows it without that setting, so a failure here is never an error."""
     try:
         clients = json.loads(rex("api", "call", "client.list"))["clients"]
     except (MotoError, ValueError, KeyError, subprocess.TimeoutExpired):
@@ -211,7 +253,10 @@ def show(session: str) -> None:
         request = {
             "client_id": client["client_id"],
             "action": "session.select",
-            "args": {"session_id": session},
+            "args": {
+                "session_id": session,
+                **({"window_id": window} if window else {}),
+            },
         }
         try:
             rex("api", "call", "client.perform", json.dumps(request))

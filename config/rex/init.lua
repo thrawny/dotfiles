@@ -187,12 +187,26 @@ local function basename(dir)
   return dir:match("([^/]+)/*$") or dir
 end
 
+-- A project's main checkout and its linked worktrees, which moto's workers use.
+local function checkout_dirs(dir)
+  local dirs = { [dir] = true }
+  local listed = rex.exec({ "git", "-C", dir, "worktree", "list", "--porcelain" }, { env = USER_ENV })
+  for line in ((listed and listed.ok and listed.stdout) or ""):gmatch("[^\n]+") do
+    local path = line:match("^worktree (.+)$")
+    if path then
+      dirs[path] = true
+    end
+  end
+  return dirs
+end
+
 -- The session that works on dir: one labelled with the project's name that has
 -- a terminal there, else one with most of its terminals there. A shell that
 -- cd'd elsewhere leaves one terminal pointing at another project, so a single
--- terminal is not enough.
+-- terminal is not enough. moto's rex_backend.repo_session finds it the same way.
 local function project_session(dir)
   local name = basename(dir)
+  local dirs = checkout_dirs(dir)
   local best, best_matched = nil, 0
   -- Without it session.list holds only the sessions this action is attached to.
   rex.call("session.attach_all", { event_scope = "session" })
@@ -210,7 +224,7 @@ local function project_session(dir)
               block_id = block.block_id,
             }) or {}
             local cwd = (process.foreground or {}).cwd or (process.child or {}).cwd
-            if cwd == dir then
+            if dirs[cwd] then
               matched = matched + 1
             end
           end
@@ -220,7 +234,9 @@ local function project_session(dir)
     if session.label == name and matched > 0 then
       return session.session_id
     end
-    if matched * 2 > total and matched > best_matched then
+    -- The driver and the long-running services are never a project's.
+    if session.label ~= "moto" and session.label ~= "background"
+      and matched * 2 > total and matched > best_matched then
       best, best_matched = session.session_id, matched
     end
   end

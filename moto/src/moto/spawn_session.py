@@ -1,8 +1,8 @@
 """Start a new agent session in a Herdr tab and give it a task brief.
 
 Run inside the Herdr TUI, it opens a Herdr tab. Run inside a Rex terminal, it
-starts a Rex session of its own. Run inside an hc terminal, such as one in the
-Herdr desktop app, it starts an hc terminal labelled with the app space and tab
+starts a tab in its repo's Rex session. Run inside an hc terminal, such as one in
+the Herdr desktop app, it starts an hc terminal labelled with the app space and tab
 it shows in. Under Rex and hc a worktree comes from git, at
 WORKTREES/<repo>/<branch>, where Herdr puts its own.
 
@@ -743,33 +743,52 @@ def rex_start(block: str, brief: str) -> None:
 def rex_spawn(
     args: argparse.Namespace, brief: str, agent_args: list[str]
 ) -> dict[str, Any]:
-    """Start the agent in a Rex session of its own, which the Rex sidebar
-    shows as one row named after the agent. Rex has no parent terminals, so
+    """Start the agent as a tab, labelled with its name, in the Rex session of
+    its repo, which is the main checkout's name also for a worktree. A repo
+    without a session gets one named after it. Rex has no parent terminals, so
     --child changes nothing and the watch carries child reports, as under
     Herdr."""
     repo, cwd, env = new_checkout(args, "Rex")
-    taken = {rex_backend.label_name(b.get("label")) for b in rex_backend.blocks()}
+    found = rex_backend.blocks()
+    taken = {rex_backend.label_name(b.get("label")) for b in found}
     name = agent_name(args.name, args.worktree or repo.name, taken)
-    started = json.loads(
-        rex_backend.rex(
-            "new",
-            name,
-            "--cwd",
-            str(cwd),
-            "--window",
-            "claude",
-            # A failed start stays on screen to inspect, as hc's --keep does.
-            "--keep-open",
-            "--json",
-            "--",
-            # The Rex app's server starts without the user's shell variables.
-            *login_command(cwd, env, agent_args, brief, interactive=True),
-            timeout=60,
+    # A failed start stays on screen to inspect, as hc's --keep does. The Rex
+    # app's server starts without the user's shell variables.
+    command = ["--keep-open", "--json", "--"]
+    command += login_command(cwd, env, agent_args, brief, interactive=True)
+    session = rex_backend.repo_session(repo, found)
+    if session:
+        started = json.loads(
+            rex_backend.rex(
+                "window",
+                "new",
+                name,
+                "-s",
+                session,
+                "--cwd",
+                str(cwd),
+                f"--focus={'true' if args.focus else 'false'}",
+                *command,
+                timeout=60,
+            )
         )
-    )
-    session = started["session_id"]
-    window = started["initial_windows"][0]
-    block = window["block_ids"][0]
+        window, block = started["window_id"], started["block_ids"][0]
+    else:
+        started = json.loads(
+            rex_backend.rex(
+                "new",
+                repo.name,
+                "--cwd",
+                str(cwd),
+                "--window",
+                name,
+                *command,
+                timeout=60,
+            )
+        )
+        session = started["session_id"]
+        window = started["initial_windows"][0]["window_id"]
+        block = started["initial_windows"][0]["block_ids"][0]
     try:
         rex_backend.rename(block, name)
         rex_start(block, brief)
@@ -779,7 +798,7 @@ def rex_spawn(
             + f" before retrying: {error}"
         ) from error
     if args.focus:
-        rex_backend.show(session)
+        rex_backend.show(session, window)
     return {
         "agent": name,
         "kind": args.kind,
@@ -787,7 +806,7 @@ def rex_spawn(
         "branch": args.worktree,
         "cwd": str(cwd),
         "pane_id": block,
-        "tab_id": window["window_id"],
+        "tab_id": window,
         "workspace_id": session,
     }
 
