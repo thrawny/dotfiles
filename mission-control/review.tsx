@@ -7,7 +7,6 @@ import {
 	type FileDiffMetadata,
 	getFiletypeFromFileName,
 	getSharedHighlighter,
-	parseDiffFromFile,
 	processFile,
 	type ThemedToken,
 } from "@pierre/diffs";
@@ -19,9 +18,9 @@ import {
 import type { ComponentChildren } from "preact";
 import { createPortal } from "preact/compat";
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { apiText, moduleDiff, moduleStatus, spaceless } from "./api/compare.ts";
 import type {
 	ApiModule,
-	ApiSide,
 	ApiSites,
 	ApiView,
 	CallSite,
@@ -113,16 +112,6 @@ type Focus = {
 	plain?: boolean;
 };
 
-const apiText = (side: ApiSide | null) => (side ? side.lines.join("\n") : "");
-
-function moduleStatus(module: ApiModule) {
-	if (!module.base) return "added";
-	if (!module.head) return "removed";
-	return apiText(module.base) === apiText(module.head)
-		? "unchanged"
-		: "modified";
-}
-
 // The review's items. With an API view, each module stands in for the
 // changed files it covers, and the other files keep their line diffs.
 function reviewEntries(files: PRFile[], view: ApiView | null): Entry[] {
@@ -158,13 +147,10 @@ function plainText(entry: Entry): string | null {
 // that did not change is there to show its call sites.
 function entryDiff(entry: Entry, whole = false): FileDiffMetadata {
 	if (entry.file) return toFileDiff(entry.file);
-	const { id, language, base, head } = entry.module as ApiModule;
-	const side = (lines: ApiSide | null) =>
-		lines && { name: id, lang: language, contents: apiText(lines) };
-	return parseDiffFromFile(
-		side(base),
-		side(head),
-		whole ? { context: head?.lines.length ?? 0 } : undefined,
+	const module = entry.module as ApiModule;
+	return moduleDiff(
+		module,
+		whole ? (module.head?.lines.length ?? 0) : undefined,
 	);
 }
 
@@ -207,19 +193,19 @@ function changedLines(
 		for (const line of declared) found.set(line, { first: line, last: line });
 		return found;
 	}
-	const before = new Set(module.base.lines);
+	const before = new Set(module.base.lines.map(spaceless));
 	const starts = new Set(declared);
 	for (const line of declared)
 		for (let at = line; at <= head.length; at++) {
 			const text = head[at - 1];
 			if (!text.trim() || (at > line && starts.has(at))) break;
-			if (!before.has(text)) {
+			if (!before.has(spaceless(text))) {
 				let end = at;
 				while (
 					end < head.length &&
 					head[end].trim() &&
 					!starts.has(end + 1) &&
-					!before.has(head[end])
+					!before.has(spaceless(head[end]))
 				)
 					end++;
 				found.set(line, { first: at, last: end });

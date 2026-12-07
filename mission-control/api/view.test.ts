@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { moduleDiff, moduleStatus } from "./compare.ts";
 import {
 	type ApiSide,
 	apiLanguage,
@@ -160,6 +161,45 @@ describe("call sites", () => {
 			if (Bun.env.UPDATE_GOLDEN) await Bun.write(golden, actual);
 			expect(actual).toBe(await golden.text());
 		});
+});
+
+describe("comparing a module's API", () => {
+	const side = (lines: string[]): ApiSide => ({
+		lines,
+		sources: [],
+		targets: lines.map(() => [-1, 0]),
+	});
+	const module = (base: string[], head: string[]) => ({
+		id: "store/package store",
+		language: "go" as const,
+		files: ["store/store.go"],
+		base: side(base),
+		head: side(head),
+	});
+	const changes = (base: string[], head: string[]) =>
+		moduleDiff(module(base, head)).hunks.map((hunk) => [
+			hunk.deletionLines,
+			hunk.additionLines,
+		]);
+	const base = ["type Store struct {", "\tID int", "\tName string", "}"];
+
+	test("a change in whitespace only leaves the API unchanged", () => {
+		const head = ["type Store struct {", "\tID   int", "    Name  string", "}"];
+		expect(moduleStatus(module(base, head))).toBe("unchanged");
+		expect(changes(base, head)).toEqual([]);
+	});
+
+	test("a real change shows without the lines realigned around it", () => {
+		const head = [
+			"type Store struct {",
+			"\tID      int",
+			"\tName    string",
+			"\tCreated time.Time",
+			"}",
+		];
+		expect(moduleStatus(module(base, head))).toBe("modified");
+		expect(changes(base, head)).toEqual([[0, 1]]);
+	});
 });
 
 describe("paths", () => {
