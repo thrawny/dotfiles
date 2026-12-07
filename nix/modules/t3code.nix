@@ -580,6 +580,10 @@ in
     "d ${claudeHome} 0700 t3code t3code -"
     "d ${state} 0750 t3code t3code -"
     "d ${repos} 0750 t3code t3code -"
+    # The service's PrivateTmp otherwise grows until T3 restarts: systemd's
+    # own /tmp age rule skips private tmp folders. The daily clean removes
+    # files no process has read, written or changed in 3 days.
+    "e /tmp/systemd-private-%b-t3code.service-*/tmp - - - 3d"
   ];
 
   systemd.services.t3code = {
