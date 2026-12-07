@@ -5,6 +5,10 @@ import type { Pass } from '../types'
 
 // Each pass is one short `moto watch`, which hands over what changed since the last.
 const POLL_MS = 3000
+// A pass that outlives RUN_TIMEOUT_MS is cut. After STALE_MS without a finished
+// pass, the next hook that fires restarts the timer and ignores a stuck pass.
+const RUN_TIMEOUT_MS = 15_000
+const STALE_MS = 60_000
 const TAG = '[moto watch]'
 const PANE = 'open-questions'
 const WATCHING = {
@@ -25,11 +29,16 @@ const questions = atom({ plugin: 'moto-watch', key: 'questions' } as const, '')
 // Turns under way. News waits for the last to end, then arrives as one prompt.
 const turns = new Set<string>()
 let isPolling = false
+let pollStartedAt = 0
+let pollId = 0
+let lastPassAt = 0
+let isFork = true
 let questionsPath = ''
 // -1 until the first look. Each session start resets it, because the
 // questions atom starts empty while the module and the file's mtime stay.
 let questionsMtime = -1
-// The module outlives /clear, and a timer runs until cancelled.
+// The module outlives /clear and a resume, which end a session without a
+// `session.start` after, so the timer must survive their `session.end`.
 let pollTimer: { cancel: () => void } | undefined
 let background: string | undefined
 
@@ -99,15 +108,18 @@ async function deliver($: EngineInterface) {
 }
 
 async function poll($: EngineInterface) {
-  if (isPolling) {
+  const startedAt = await $.clock.now()
+  if (isPolling && startedAt - pollStartedAt < STALE_MS) {
     return
   }
   isPolling = true
+  pollStartedAt = startedAt
+  const mine = ++pollId
   try {
     await refreshQuestions($).catch(error => {
       $.ui.status(error instanceof Error ? error.message : String(error))
     })
-    const { exitCode, stdout, stderr } = await $.process.run(['moto', 'watch'])
+    const { exitCode, stdout, stderr } = await $.process.run(['moto', 'watch'], { timeoutMs: RUN_TIMEOUT_MS })
     if (exitCode !== 0) {
       $.ui.status(stderr.trim().split('\n')[0] || `moto watch exited ${exitCode}`)
       return
@@ -125,10 +137,28 @@ async function poll($: EngineInterface) {
     }
     await deliver($)
   } catch (error) {
-    $.ui.status(error instanceof Error ? error.message : String(error))
+    $.ui.status(`moto watch failed: ${error instanceof Error ? error.message : String(error)}`)
   } finally {
-    isPolling = false
+    // A pass that was ignored as stuck must not free its successor's flag.
+    if (pollId === mine) {
+      isPolling = false
+      lastPassAt = await $.clock.now()
+    }
   }
+}
+
+function startTimer($: EngineInterface) {
+  pollTimer?.cancel()
+  pollTimer = isFork ? undefined : $.clock.every(POLL_MS, () => void poll($))
+}
+
+// Any hook that still fires revives a timer that died, or one whose passes stopped.
+async function ensureTimer($: EngineInterface) {
+  if (isFork || (pollTimer !== undefined && (await $.clock.now()) - lastPassAt < STALE_MS)) {
+    return
+  }
+  startTimer($)
+  lastPassAt = await $.clock.now()
 }
 
 export const register: Register = on => {
@@ -137,35 +167,44 @@ export const register: Register = on => {
     questionsPath = `${await stateHome($)}/moto/questions.md`
     background = await themeBackground($)
     questionsMtime = -1
-    pollTimer?.cancel()
-    pollTimer = undefined
+    isPolling = false
+    pollId += 1
+    lastPassAt = await $.clock.now()
     // A fork of the driver owns no task; moto refuses to watch from one.
-    if ((await $.env.get('MOTO_FORK')) === undefined) {
-      pollTimer = $.clock.every(POLL_MS, () => void poll($))
+    isFork = (await $.env.get('MOTO_FORK')) !== undefined
+    startTimer($)
+    if (!isFork) {
       void refreshQuestions($).catch(() => undefined)
     }
     return result
   })
 
+  // Only `unload` stops polling for good. /clear and a resume end a session that
+  // the module outlives, and a subagent or fork ending is none of this chat's.
   on('session.end', async ($, e, next) => {
-    pollTimer?.cancel()
-    pollTimer = undefined
+    if (e.reason === 'unload') {
+      pollTimer?.cancel()
+      pollTimer = undefined
+    }
     return next(e)
   })
 
   on('prompt.compose', async ($, e, next) => {
+    await ensureTimer($)
     const { sections } = await next(e)
     return { sections: [...sections, WATCHING, questionsSection(questionsPath)] }
   })
 
-  on('turn.start', ($, e, next) => {
+  on('turn.start', async ($, e, next) => {
     turns.add(e.turnId)
+    await ensureTimer($)
     return next(e)
   })
 
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
     turns.delete(e.turnId)
+    await ensureTimer($)
     // A fresh pass first, so a task the turn closed drops its held lines.
     await poll($)
     await deliver($)

@@ -7,10 +7,11 @@ type World = { runs: number; prompts: string[]; status: (string | undefined)[] }
 
 // Answers every event the mod raises beneath it: each moto pass hands out the next
 // of `passes`, then quiet ones.
-function world(on: On, passes: Pass[], env: Record<string, string> = {}): World {
+function world(on: On, passes: Pass[], env: Record<string, string> = {}, hangs = 0): World {
   const seen: World = { runs: 0, prompts: [], status: [] }
   mock.env(on, env)
   on('session.start', ($, e) => ({ cwd: e.cwd }))
+  on('session.end', ($, e) => ({ sessionId: e.sessionId }))
   on('turn.start', ($, e) => ({ turnId: e.turnId }))
   on('turn.complete', ($, e) => ({ text: e.answer }))
   on('ui.status', ($, e) => {
@@ -19,6 +20,9 @@ function world(on: On, passes: Pass[], env: Record<string, string> = {}): World 
   })
   on('process.run', () => {
     seen.runs += 1
+    if (seen.runs <= hangs) {
+      return new Promise<never>(() => undefined)
+    }
     const pass = passes.shift() ?? { watching: 1, lines: [], notes: null, tasks: ['abc-1', 'abc-2'] }
     const stdout = JSON.stringify(pass)
     return {
@@ -88,4 +92,51 @@ test('lines held for a task closed during the turn are dropped', async ($, on) =
   await clock.advance(3000)
   await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
   expect(seen.prompts).toEqual([])
+})
+
+const END = { sessionId: 'other', resume: { id: 'other' } } as const
+
+test('a session end that is not an exit keeps polling', async ($, on) => {
+  const clock = mock.clock(on)
+  const seen = world(on, [])
+  await $.session.start({ cwd: '/moto', surface: 'terminal', isInteractive: true })
+  await clock.advance(3000)
+  expect(seen.runs).toBe(1)
+  for (const reason of ['clear', 'resume', 'other'] as const) {
+    await $.session.end({ ...END, reason })
+  }
+  await clock.advance(6000)
+  expect(seen.runs).toBe(3)
+})
+
+test('unloading the mod stops polling', async ($, on) => {
+  const clock = mock.clock(on)
+  const seen = world(on, [])
+  await $.session.start({ cwd: '/moto', surface: 'terminal', isInteractive: true })
+  await $.session.end({ ...END, reason: 'unload' })
+  await clock.advance(9000)
+  expect(seen.runs).toBe(0)
+})
+
+test('a hung moto watch does not stop later passes', async ($, on) => {
+  const clock = mock.clock(on)
+  const seen = world(on, [NEWS], {}, 1)
+  await $.session.start({ cwd: '/moto', surface: 'terminal', isInteractive: true })
+  await clock.advance(30_000)
+  expect(seen.runs).toBe(1)
+  await clock.advance(40_000)
+  expect(seen.runs).toBeGreaterThan(1)
+  expect(seen.prompts).toEqual(['[moto watch]\nabc-1 question: which?'])
+})
+
+test('a stopped timer comes back at the next turn', async ($, on) => {
+  const clock = mock.clock(on)
+  const seen = world(on, [])
+  await $.session.start({ cwd: '/moto', surface: 'terminal', isInteractive: true })
+  await $.session.end({ ...END, reason: 'unload' })
+  await clock.advance(70_000)
+  expect(seen.runs).toBe(0)
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  await clock.advance(3000)
+  expect(seen.runs).toBe(1)
 })
