@@ -588,11 +588,13 @@ in
   # A thread resumed after 3 idle days may find its scratch files gone.
   # Nothing else is cleaned: tmpfiles looks for live sockets by host path,
   # while processes bind /tmp/... inside the namespace, so it would unlink
-  # live sockets such as T3's token broker or a dev server's.
+  # live sockets such as T3's token broker or a dev server's. The [e] makes
+  # tmpfiles list each nix-shell folder itself, which skips symlinks, so an
+  # agent cannot point root's clean at another folder.
   ++ map (folder: "e /tmp/systemd-private-%b-t3code.service-*/tmp/${folder} - - - 3d") [
     "claude-${toString uid}"
     "nix-shell*/pytest-of-*"
-    "nix-shell*/node-compile-cache"
+    "nix-shell*/node-compile-cach[e]"
   ];
 
   systemd.services.t3code = {
