@@ -65,7 +65,7 @@ On the Mac, every Home Manager switch writes the app's look into its defaults: G
 
 ## moto
 
-moto runs workers in Rex when it starts from a Rex terminal. Each worker gets a tab, labelled with the worker's name, in its repo's session, so the sidebar shows one row per repo. The repo is the main checkout's name, also for a worker in a worktree. moto finds the session as Cmd+P does and starts one named after the repo when none exists. `moto close` closes the worker's tab, and the repo session only when that leaves it empty. A session an older moto named after its worker is renamed to the repo. The `moto` and `background` sessions are never a repo's. Claude Code's status reports give moto the agent's state.
+moto runs workers in Rex when it starts from a Rex terminal. Each worker gets a tab in its repo's session, so the sidebar shows one row per repo. The tab is labelled with the task's title (`moto spawn --title`, at most three lowercase words, no ticket key), or the agent name when there is none. The agent name stays in the block's label, and a task finds its worker by block id. The repo is the main checkout's name, also for a worker in a worktree. moto finds the session as Cmd+P does and starts one named after the repo when none exists. `moto close` closes the worker's tab, and the repo session only when that leaves it empty. A session an older moto named after its worker is renamed to the repo. The `moto` and `background` sessions are never a repo's. Claude Code's status reports give moto the agent's state.
 
 Cmd+Shift+O runs `moto focus --rex`. It finds the Claude session in `MOTO_HOME`, or starts one in a session named `moto` with the moto-watch mod. It moves that session to the top of the sidebar, and the key then shows it. `moto focus` from a Rex terminal does the same, but it can switch the app only while Remote Control is on in the app's General settings. `spawn-session --focus` has the same limit.
 
@@ -75,7 +75,7 @@ Cmd+Shift+O runs `moto focus --rex`. It finds the Claude session in `MOTO_HOME`,
 
 The Rex sidebar shows only a tab's label and a state icon, so the decorator writes into those two places:
 
-- **Tab label.** The worker's name, then its PR's icon, number and checks mark, as in herdr-decorator. The Jira key shows only when there is no PR. An eye shows while the worker babysits a PR. GitHub is asked every 2 minutes.
+- **Tab label.** The task's title, then its PR's icon, number and checks mark, as in herdr-decorator. The Jira key shows only when there is no PR and the title does not already contain it. An eye shows while the worker babysits a PR. GitHub is asked every 2 minutes.
 - **Status record.** A worker's open question or blocker becomes a blocked status record with the id `moto`. Rex shows its text in place of the label, with a blue dot, until you view the tab. The record goes back to idle once the worker works again. The driver's tab shows the number of questions in `questions.md` the same way.
 
 The decorator writes the status record into the worker's terminal with OSC 7501, the escape sequence programs use to report their status to Rex. Rex picks a tab's icon from the program running in it, so the icon can't show PR state.

@@ -4,8 +4,8 @@ and show a worker's open question in the Rex sidebar.
 
 One long-lived process, started by hand in a tab of the Rex `background`
 session. Rex has no sidebar metadata, so the tokens go in the tab label after
-the worker's moto name: `name  #12 ` for a PR, `name CON-42` without one, and
-an eye while the worker babysits a PR. The PR icon's shape is its state, as on
+the task's title: `title  #12 ` for a PR, `title ABC-42` without one, and
+an eye while the worker babysits a PR. A key already in the title is not added. The PR icon's shape is its state, as on
 GitHub, and the mark after the number is checks and review.
 
 A worker's question or blocker becomes a blocked status record with the id
@@ -165,6 +165,11 @@ class Worker:
     repo: tuple[str, str] | None = None
     branch: str | None = None
     links: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def title(self) -> str:
+        """The tab's own label: the task's title, or the agent name."""
+        return self.task.get("title") or self.name
 
     @property
     def pid(self) -> int | None:
@@ -520,7 +525,7 @@ class Decorator:
             if pr:
                 tokens.append(pr_label(pr))
                 links["pr"] = pr["url"]
-            elif key:
+            elif key and key.lower() not in worker.title.lower():
                 tokens.append(key)
             if key and self.jira_base:
                 links["jira"] = f"{self.jira_base}/{key}"
@@ -530,7 +535,7 @@ class Decorator:
             self.links[worker.block_id] = links
 
     def label(self, worker: Worker) -> None:
-        label = " ".join([worker.name, *self.tokens.get(worker.block_id, [])])
+        label = " ".join([worker.title, *self.tokens.get(worker.block_id, [])])
         if self.labels.get(worker.block_id) == label:
             return
         if (

@@ -743,15 +743,17 @@ def rex_start(block: str, brief: str) -> None:
 def rex_spawn(
     args: argparse.Namespace, brief: str, agent_args: list[str]
 ) -> dict[str, Any]:
-    """Start the agent as a tab, labelled with its name, in the Rex session of
-    its repo, which is the main checkout's name also for a worktree. A repo
-    without a session gets one named after it. Rex has no parent terminals, so
-    --child changes nothing and the watch carries child reports, as under
-    Herdr."""
+    """Start the agent as a tab in the Rex session of its repo, which is the
+    main checkout's name also for a worktree. The tab shows the task's title,
+    or the agent name without one, and the block's label carries the name. The
+    task finds its worker by block id. A repo without a session gets one named
+    after it. Rex has no parent terminals, so --child changes nothing and the
+    watch carries child reports, as under Herdr."""
     repo, cwd, env = new_checkout(args, "Rex")
     found = rex_backend.blocks()
     taken = {rex_backend.label_name(b.get("label")) for b in found}
     name = agent_name(args.name, args.worktree or repo.name, taken)
+    tab_label = args.title or name
     # A failed start stays on screen to inspect, as hc's --keep does. The Rex
     # app's server starts without the user's shell variables.
     command = ["--keep-open", "--json", "--"]
@@ -763,7 +765,7 @@ def rex_spawn(
             rex_backend.rex(
                 "window",
                 "new",
-                name,
+                tab_label,
                 "-s",
                 session,
                 "--cwd",
@@ -782,7 +784,7 @@ def rex_spawn(
                 "--cwd",
                 str(cwd),
                 "--window",
-                name,
+                tab_label,
                 *command,
                 timeout=60,
             )
