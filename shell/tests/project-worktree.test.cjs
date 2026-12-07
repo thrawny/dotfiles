@@ -12,7 +12,8 @@ function fixture(t, remote = true) {
     const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'shell-worktree-')));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     const repo = path.join(dir, 'project with spaces');
-    const env = { ...process.env, HOME: dir, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_TERMINAL_PROMPT: '0' };
+    const bin = path.join(__dirname, '../../bin');
+    const env = { ...process.env, PATH: bin + path.delimiter + process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_TERMINAL_PROMPT: '0' };
     function git(...args) {
         const result = spawnSync('git', args, { env, encoding: 'utf8' });
         assert.equal(result.status, 0, result.stderr);
@@ -34,7 +35,8 @@ function fixture(t, remote = true) {
         assert.ok(['done', 'error'].includes(state.stage), `Workflow did not finish: ${state.stage}`);
         return state;
     }
-    return { dir, repo, origin, git, run };
+    const worktree = branch => path.join(dir, '.worktrees', 'project with spaces', branch);
+    return { dir, repo, origin, git, run, worktree };
 }
 
 test('new branch fetches the remote default, not the current checkout branch', t => {
@@ -43,7 +45,7 @@ test('new branch fetches the remote default, not the current checkout branch', t
     f.git('-C', f.repo, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-m', 'unrelated');
     const state = f.run('feature/nested');
     assert.equal(state.stage, 'done', state.error);
-    assert.equal(state.path, f.repo + '-worktrees/feature/nested');
+    assert.equal(state.path, f.worktree('feature-nested'));
     assert.equal(state.workspace, 'project with spaces/feature/nested');
     assert.equal(f.git('-C', state.path, 'rev-parse', 'HEAD'), f.git('-C', f.repo, 'rev-parse', 'trunk'));
     assert.equal(f.git('-C', state.path, 'branch', '--show-current'), 'feature/nested');
@@ -84,7 +86,7 @@ test('running from a linked worktree still uses the main project naming conventi
     const f = fixture(t, false);
     const first = f.run('first');
     const second = f.run('second', first.path);
-    assert.equal(second.path, f.repo + '-worktrees/second');
+    assert.equal(second.path, f.worktree('second'));
     assert.equal(second.stage, 'done', second.error);
 });
 
@@ -94,12 +96,12 @@ test('network errors stop creation instead of falling back to another base', t =
     const state = f.run('new-branch');
     assert.equal(state.stage, 'error');
     assert.ok(state.error);
-    assert.equal(fs.existsSync(f.repo + '-worktrees/new-branch'), false);
+    assert.equal(fs.existsSync(f.worktree('new-branch')), false);
 });
 
 test('an existing destination is not overwritten', t => {
     const f = fixture(t, false);
-    const target = f.repo + '-worktrees/taken';
+    const target = f.worktree('taken');
     fs.mkdirSync(target, { recursive: true });
     fs.writeFileSync(path.join(target, 'keep'), 'untouched');
     assert.equal(f.run('taken').stage, 'error');
@@ -113,7 +115,7 @@ test('invalid branch names cannot escape the worktree directory or become option
 });
 
 test('fetch failure and missing remote HEAD are terminal errors', () => {
-    const state = { cwd: '/repo', branch: 'topic', path: '/repo-worktrees/topic', stage: 'fetch' };
+    const state = { cwd: '/repo', branch: 'topic', path: '/worktrees/repo/topic', stage: 'fetch' };
     assert.equal(model.advance(state, 128, '', 'fetch failed').error, 'fetch failed');
     assert.equal(model.advance({ ...state, stage: 'inspect' }, 0, '', '').stage, 'error');
 });

@@ -190,7 +190,7 @@ sandbox() {
     ~/.npm
     ~/.zsh_history
     ~/dotfiles
-    ~/dotfiles-worktrees
+    ~/.worktrees
     ~/code
     ~/.config
     ~/.acpx

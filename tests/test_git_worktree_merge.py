@@ -33,6 +33,7 @@ def test_merge_cleanup_preserves_refused_worktrees(
         "GIT_AUTHOR_EMAIL": "test@example.com",
         "GIT_COMMITTER_NAME": "Test",
         "GIT_COMMITTER_EMAIL": "test@example.com",
+        "WORKTREES_DIR": str(tmp_path / "worktrees"),
     }
     for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
         environment.pop(name, None)
@@ -56,7 +57,7 @@ def test_merge_cleanup_preserves_refused_worktrees(
     git("-C", str(repo), "commit", "-m", "Initial commit")
     git("-C", str(repo), "push", "-u", "origin", "main")
     git("-C", str(repo), "branch", "topic")
-    worktree = tmp_path / "repo-worktrees/topic"
+    worktree = tmp_path / "worktrees/repo/topic"
     # git-worktree-new checks the branch out in its worktree; a detached
     # worktree leaves the command to rebase topic in the main checkout.
     if checkout == "attached":

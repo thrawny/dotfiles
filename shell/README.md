@@ -19,7 +19,7 @@ just shell::use       # Use Quickshell now
   one with one terminal. Ctrl+O accepts an absolute directory path or `~/`.
   Projects come from zoxide Git roots, `~/code`, and `~/work/*/code`.
 - Ctrl+G on a project asks for a worktree branch. Enter reuses an existing checkout
-  or creates `../<project>-worktrees/<branch>`, then opens a workspace named
+  or creates the folder `git-worktree-go` names, `~/.worktrees/<project>/<branch>`, then opens a workspace named
   `<project>/<branch>`. Local branches work offline; origin branches are fetched
   and tracked. New branches start from origin's default branch, or HEAD when
   there is no origin. Network failures stay visible rather than changing the base.

@@ -16,6 +16,7 @@ def test_rerun_seeds_missing_files_and_keeps_existing_ones(tmp_path: Path) -> No
         "GIT_AUTHOR_EMAIL": "test@example.com",
         "GIT_COMMITTER_NAME": "Test",
         "GIT_COMMITTER_EMAIL": "test@example.com",
+        "WORKTREES_DIR": str(tmp_path / "worktrees"),
     }
     for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
         environment.pop(name, None)
@@ -34,7 +35,7 @@ def test_rerun_seeds_missing_files_and_keeps_existing_ones(tmp_path: Path) -> No
     (repo / ".claude/settings.local.json").write_text('{"source": "root"}\n')
 
     run(str(SCRIPT), "topic")
-    worktree = tmp_path / "repo-worktrees/topic"
+    worktree = tmp_path / "worktrees/repo/topic"
     assert (worktree / "sub/.envrc").read_text() == "root\n"
 
     (worktree / ".env").write_text("edited in worktree\n")

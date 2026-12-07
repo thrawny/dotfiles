@@ -56,15 +56,15 @@ function advance(state, code, output, error) {
         const repo = trees[0].path;
         const name = repo.slice(repo.lastIndexOf("/") + 1);
         const existing = trees.find(tree => tree.branch === state.branch);
-        state = Object.assign({}, state, {
-            cwd: repo,
-            path: existing ? existing.path : repo + "-worktrees/" + state.branch,
-            workspace: name + "/" + state.branch
-        });
+        state = Object.assign({}, state, { cwd: repo, workspace: name + "/" + state.branch });
         if (existing)
-            return Object.assign({}, state, { stage: "done", command: [] });
-        return command(state, "local", ["show-ref", "--verify", "--quiet", "refs/heads/" + state.branch]);
+            return Object.assign({}, state, { path: existing.path, stage: "done", command: [] });
+        // bin/git-worktree-go owns where a new worktree goes.
+        return command(state, "path", ["worktree-go", state.branch]);
     }
+    case "path":
+        state = Object.assign({}, state, { path: output.trim() });
+        return command(state, "local", ["show-ref", "--verify", "--quiet", "refs/heads/" + state.branch]);
     case "local":
         return add(state, "", false);
     case "remote":

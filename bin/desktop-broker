@@ -106,7 +106,7 @@ def send(
 
 
 def html_roots(home: Path) -> list[Path]:
-    return [home / "dotfiles", home / "dotfiles-worktrees", home / "code"] + list(
+    return [home / "dotfiles", home / ".worktrees", home / "code"] + list(
         (home / "work").glob("*/code")
     )
 
