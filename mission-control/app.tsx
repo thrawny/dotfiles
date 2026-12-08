@@ -279,6 +279,7 @@ function App() {
 					repo: p.repo,
 					number: p.number,
 					title: p.title,
+					author: p.author,
 					reviewers: p.reviewers.map((r) => r.login),
 				})),
 		);

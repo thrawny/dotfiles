@@ -9,6 +9,7 @@ export type QueueItem = {
 	repo: string;
 	number: number;
 	title: string;
+	author: string;
 	reviewers: string[];
 };
 
@@ -33,9 +34,9 @@ export function markReviewed(key: string) {
 	dispatchEvent(new Event(QUEUE_EVENT));
 }
 
-// The queue without the pull requests the viewer has reviewed, on GitHub or
-// on a review page. The pull request with key `keep` stays, to count its
-// place.
+// The queue without the viewer's own pull requests and those the viewer has
+// reviewed, on GitHub or on a review page. The reviewed pull request with key
+// `keep` stays, to count its place.
 export function leftToReview(
 	items: QueueItem[],
 	viewer: string | undefined,
@@ -44,9 +45,10 @@ export function leftToReview(
 	const me = viewer?.toLowerCase();
 	return items.filter(
 		(item) =>
-			prKey(item) === keep ||
-			(!reviewedHere.has(prKey(item)) &&
-				!item.reviewers.some((login) => login.toLowerCase() === me)),
+			item.author.toLowerCase() !== me &&
+			(prKey(item) === keep ||
+				(!reviewedHere.has(prKey(item)) &&
+					!item.reviewers.some((login) => login.toLowerCase() === me))),
 	);
 }
 
