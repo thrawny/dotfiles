@@ -34,7 +34,7 @@ Rex for iOS connects the same way. With the Tailscale app connected, add `ssh://
 | Cmd+1–9 | Focus the numbered agent |
 | Cmd+J/K | Next / previous tab across all sessions, in sidebar order, skipping the `background` session |
 | Cmd+O | Next agent that waits on you: blocked ones, then done ones not yet visited, oldest wait first. Shows "Nothing needs you" when none waits |
-| Cmd+Shift+J/K | Move the focused session down / up |
+| Cmd+Shift+J/K | Move the focused tab forward / back in its session |
 | Cmd+Shift+O | Show the moto driver, starting it when none runs |
 | Cmd+P | Open a project |
 | Cmd+G | Rex's Go to Anything picker |

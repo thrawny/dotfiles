@@ -238,37 +238,6 @@ rex.action{
   end,
 }
 
-rex.action{
-  name = "session_shift",
-  title = "Sessions: Move Down or Up",
-  args = { by = "integer" },
-  run = function(ctx, args)
-    local listing = rex.call("session.list") or { sessions = {} }
-    local ids = {}
-    for _, session in ipairs(listing.sessions) do
-      table.insert(ids, session.session_id)
-    end
-    local i
-    for n, id in ipairs(ids) do
-      if id == ctx.session_id then
-        i = n
-      end
-    end
-    if not i or (args.by > 0 and i == #ids) or (args.by < 0 and i == 1) then
-      return
-    end
-    -- session.move places a session before another, or last without one.
-    local before
-    if args.by > 0 then
-      before = ids[i + 2]
-    else
-      before = ids[i - 1]
-    end
-    rex.call("session.attach_all", { event_scope = "session" })
-    rex.call("session.move", { session_id = ctx.session_id, before_session_id = before })
-  end,
-}
-
 -- Show a session in the app that ran the action.
 local function show(session_id, window_id)
   rex.client.queue("session.select", { session_id = session_id, window_id = window_id })
@@ -453,8 +422,8 @@ end
 rex.bind("cmd+j", "tab_step", { by = 1 })
 rex.bind("cmd+k", "tab_step", { by = -1 })
 rex.bind("cmd+o", "agent_attention")
-rex.bind("shift+cmd+j", "session_shift", { by = 1 })
-rex.bind("shift+cmd+k", "session_shift", { by = -1 })
+rex.bind("shift+cmd+j", "client.tab.move.forward")
+rex.bind("shift+cmd+k", "client.tab.move.backward")
 rex.bind("shift+cmd+o", "moto_focus")
 rex.bind("cmd+b", "client.sidebar.toggle")
 rex.bind("cmd+p", "project_open")
