@@ -16,7 +16,17 @@ fi
 eternal_branches="$main\$|test\$|sandbox\$|develop\$|master\$|development\$|staging\$"
 main_worktree=$(git rev-parse --show-toplevel)
 
-git stash || exit $?
+stash_before=$(git rev-parse -q --verify refs/stash)
+git stash
+stash_exit=$?
+stash_after=$(git rev-parse -q --verify refs/stash)
+# The script leaves the stash in place and switches branches, and git stash or a
+# later step can fail after saving it, so say where the caller's uncommitted
+# work went on every exit.
+if [[ -n "$stash_after" && "$stash_after" != "$stash_before" ]]; then
+  trap 'echo "Uncommitted changes are stashed as $stash_after; restore them with: git stash apply $stash_after" >&2' EXIT
+fi
+((stash_exit == 0)) || exit "$stash_exit"
 
 git checkout "$main" || exit $?
 
