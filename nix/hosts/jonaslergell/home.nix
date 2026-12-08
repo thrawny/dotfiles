@@ -43,5 +43,8 @@
     jira-cli-go
     ffmpeg
     atlas
+    # 1Password CLI (unfree, covered by allowUnfree above). Signs in through the
+    # desktop app, which is installed by hand.
+    _1password-cli
   ];
 }
