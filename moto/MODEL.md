@@ -51,7 +51,7 @@ A task ends when its PR merged, the user wrapped it, or the user closed its pane
 
 ## 7. Decisions made ahead of time
 
-A scheduled job or an away note may start only what it names. Anything else it finds becomes a proposal for the user.
+A scheduled job may start only what it names. Anything else it finds becomes a proposal for the user.
 
 ## 8. Changing moto
 

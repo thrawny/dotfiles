@@ -8,9 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from moto.activity import activity_line, since_report
-from moto.afk import read_afk
 from moto.backend import live_agents
-from moto.common import MotoError, age, clock
+from moto.common import MotoError, age
 from moto.scheduler import print_jobs
 from moto.store import decorator_links, read_tasks
 
@@ -52,11 +51,6 @@ def cmd_list(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(rows, indent=2))
         return 0
-    if away := read_afk():
-        print(
-            f"The user is away since {clock(away['since'])} ({age(now - away['since'])})."
-        )
-        print(f"  Note: {away['note'] or 'none, so no instructions'}")
     if not rows:
         print("No tasks.")
         print_jobs(now)

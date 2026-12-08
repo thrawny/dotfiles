@@ -72,11 +72,6 @@ report in those and in snoozed tasks, because the driver sees none of it: the
 user's turns in the worker's pane, the user's new commits on its branch, and
 the last change to its PR.
 
-moto afk records that the user is away, with their note word for word, and
-moto back ends it with a brief of what happened meanwhile. moto stores and
-shows the note but never reads it; the driver's own instructions decide what
-it allows. moto log-action records what the driver did, for that brief.
-
 Tasks live in $XDG_STATE_HOME/moto/tasks.json. herdr-decorator reads the same
 file to show a worker's open question under its sidebar row. The driver keeps
 the questions that wait on the user in questions.md in the same folder, one

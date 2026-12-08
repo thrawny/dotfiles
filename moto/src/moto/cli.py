@@ -7,7 +7,6 @@ import sys
 import moto
 from moto import backend
 from moto.adopting import cmd_fork
-from moto.afk import cmd_afk, cmd_back, cmd_log, cmd_log_action
 from moto.attaching import cmd_attach
 from moto.checkouts import cmd_restore, ensure_checkout
 from moto.closing import cmd_close, cmd_drop
@@ -21,6 +20,7 @@ from moto.common import (
     MotoError,
 )
 from moto.docsizes import cmd_doc_sizes
+from moto.eventlog import cmd_log
 from moto.focusing import cmd_focus, cmd_pin
 from moto.listing import cmd_list
 from moto.reporting import (
@@ -375,26 +375,6 @@ def parser() -> argparse.ArgumentParser:
     )
     log.add_argument("agent", nargs="?", help="Only this task's events")
     log.set_defaults(handler=cmd_log)
-
-    afk = commands.add_parser(
-        "afk",
-        help="Record that the user is away, with their note word for word;"
-        + " new words replace the note",
-    )
-    afk.add_argument("text", nargs="*", help="The user's note; may be empty")
-    afk.set_defaults(handler=cmd_afk)
-
-    back = commands.add_parser(
-        "back", help="End away mode and print what happened while the user was away"
-    )
-    back.set_defaults(handler=cmd_back)
-
-    log_action = commands.add_parser(
-        "log-action", help="Log something the driver did, for the return brief"
-    )
-    log_action.add_argument("text", nargs="+")
-    log_action.add_argument("--agent", help="The task it concerns; default: driver")
-    log_action.set_defaults(handler=cmd_log_action)
 
     role = commands.add_parser("role", help="Name this session's moto role")
     role.add_argument(
