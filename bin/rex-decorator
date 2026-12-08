@@ -8,6 +8,9 @@ the task's title: `title  #12 ` for a PR, `title ABC-42` without one, and
 an eye while the worker babysits a PR. A key already in the title is not added. The PR icon's shape is its state, as on
 GitHub, and the mark after the number is checks and review.
 
+In a session whose label contains the task's key, the label leaves the key out
+and starts with the repo instead: `repo · title #12`.
+
 A worker's question or blocker becomes a blocked status record with the id
 `moto`, written into the worker's terminal with OSC 7501. Rex shows a blocked
 record's message in place of the label, with a dot, until the user views the
@@ -155,6 +158,34 @@ def reported_cwd(block_id: str) -> str | None:
     return cwd if os.path.isdir(cwd) else None
 
 
+def main_checkout_name(cwd: str) -> str | None:
+    """The repo's main checkout folder name, also from a linked worktree."""
+    common = git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    if not common:
+        return None
+    folder = Path(common)
+    if folder.name == ".git":
+        folder = folder.parent
+    return folder.name.removesuffix(".git") or None
+
+
+def tab_label(
+    title: str,
+    tokens: list[str],
+    key: str | None,
+    repo_name: str | None,
+    session_label: str | None,
+) -> str:
+    """The tab's label. A session that names the task's key already shows it, so
+    the label drops the key and starts with the repo."""
+    if key and repo_name and key.lower() in (session_label or "").lower():
+        title = re.sub(re.escape(key), "", title, flags=re.IGNORECASE)
+        title = " ".join(title.split()) or title
+        tokens = [t for t in tokens if t != key]
+        return " ".join([f"{repo_name} · {title}", *tokens])
+    return " ".join([title, *tokens])
+
+
 @dataclass
 class Worker:
     name: str
@@ -163,6 +194,7 @@ class Worker:
     task: dict[str, Any]
     block: dict[str, Any]
     repo: tuple[str, str] | None = None
+    repo_name: str | None = None
     branch: str | None = None
     links: dict[str, str] = field(default_factory=dict)
 
@@ -177,12 +209,13 @@ class Worker:
         return child.get("pid") if isinstance(child, dict) else None
 
     def locate(self) -> None:
-        self.repo, self.branch = None, None
+        self.repo, self.repo_name, self.branch = None, None, None
         child = self.block.get("child") or {}
         cwd = reported_cwd(self.block_id) or self.task.get("cwd") or child.get("cwd")
         if not cwd or not os.path.isdir(cwd):
             return
         self.branch = git(cwd, "rev-parse", "--abbrev-ref", "HEAD")
+        self.repo_name = main_checkout_name(cwd)
         remote = git(cwd, "remote", "get-url", "origin") or ""
         if match := GITHUB_REMOTE.search(remote):
             self.repo = (match.group(1), match.group(2))
@@ -430,6 +463,8 @@ class Decorator:
         self.working_since: dict[str, float] = {}
         self.tokens: dict[str, list[str]] = {}
         self.links: dict[str, dict[str, str]] = {}
+        self.keys: dict[str, str | None] = {}
+        self.repo_names: dict[str, str | None] = {}
         self.stamp: tuple[float, ...] = ()
         self.names: set[str] = set()
         self.polled: float = 0.0
@@ -532,10 +567,18 @@ class Decorator:
             if worker.pid in babysat:
                 tokens.append(BABYSIT_ICON)
             self.tokens[worker.block_id] = tokens
+            self.keys[worker.block_id] = key
+            self.repo_names[worker.block_id] = worker.repo_name
             self.links[worker.block_id] = links
 
     def label(self, worker: Worker) -> None:
-        label = " ".join([worker.title, *self.tokens.get(worker.block_id, [])])
+        label = tab_label(
+            worker.title,
+            self.tokens.get(worker.block_id, []),
+            self.keys.get(worker.block_id),
+            self.repo_names.get(worker.block_id),
+            worker.block.get("session_label"),
+        )
         if self.labels.get(worker.block_id) == label:
             return
         if (

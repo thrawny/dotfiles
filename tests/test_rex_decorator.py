@@ -1,0 +1,78 @@
+"""rex-decorator drops a Jira key the tab's session already shows."""
+
+import importlib.util
+import subprocess
+import sys
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+from types import ModuleType
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[1] / "bin/rex-decorator"
+
+
+@pytest.fixture(scope="module")
+def decorator() -> ModuleType:
+    loader = SourceFileLoader("rex_decorator", str(SCRIPT))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    assert spec is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[loader.name] = module
+    loader.exec_module(module)
+    return module
+
+
+def test_session_with_the_key_swaps_it_for_the_repo(decorator: ModuleType):
+    label = decorator.tab_label(
+        "medium kind", ["#30"], "ABC-123", "widgets", "ABC-123 platform music"
+    )
+    assert label == "widgets · medium kind #30"
+
+
+def test_session_with_the_key_and_no_pr_shows_no_key(decorator: ModuleType):
+    label = decorator.tab_label(
+        "medium kind", ["ABC-123"], "ABC-123", "widgets", "ABC-123 platform music"
+    )
+    assert label == "widgets · medium kind"
+
+
+def test_other_sessions_keep_the_label(decorator: ModuleType):
+    assert (
+        decorator.tab_label("medium kind", ["ABC-123"], "ABC-123", "widgets", "widgets")
+        == "medium kind ABC-123"
+    )
+    assert (
+        decorator.tab_label("medium kind", ["#30"], "ABC-123", "widgets", None)
+        == "medium kind #30"
+    )
+
+
+def test_unknown_repo_keeps_the_label(decorator: ModuleType):
+    label = decorator.tab_label("medium kind", [], "ABC-123", None, "ABC-123 group")
+    assert label == "medium kind"
+
+
+def test_repo_name_is_the_main_checkouts_also_from_a_worktree(
+    decorator: ModuleType, tmp_path: Path
+):
+    main = tmp_path / "widgets"
+    main.mkdir()
+    for args in (
+        ["init", "-q", "-b", "main"],
+        [
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "x",
+        ],
+        ["worktree", "add", "-q", str(tmp_path / "wt-branch"), "-b", "feature"],
+    ):
+        subprocess.run(["git", "-C", str(main), *args], check=True)
+    assert decorator.main_checkout_name(str(main)) == "widgets"
+    assert decorator.main_checkout_name(str(tmp_path / "wt-branch")) == "widgets"
