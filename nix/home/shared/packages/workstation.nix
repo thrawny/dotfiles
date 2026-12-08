@@ -4,6 +4,9 @@
   thrawny-pkgs,
   ...
 }:
+let
+  hyprlandLuaStubs = pkgs.callPackage ../../../packages/hyprland-lua-stubs.nix { };
+in
 {
   home.packages =
     with pkgs;
@@ -52,4 +55,8 @@
       # Linux's shared preview host supplies its broker-wrapped system package.
       thrawny-pkgs.packages.${pkgs.stdenv.hostPlatform.system}.portless
     ];
+
+  # Hyprland's LuaLS types, where config/hypr/.luarc.json looks for them. Every
+  # host gets them so the Hyprland config type-checks on the Macs too.
+  xdg.dataFile."lua-stubs/hyprland".source = hyprlandLuaStubs;
 }

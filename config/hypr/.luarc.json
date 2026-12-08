@@ -1,7 +1,8 @@
 {
+  "runtime": {
+    "version": "Lua 5.5"
+  },
   "workspace": {
-    "library": [
-      "/run/current-system/sw/share/hypr/stubs"
-    ]
+    "library": ["~/.local/share/lua-stubs/hyprland"]
   }
 }

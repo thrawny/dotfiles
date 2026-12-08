@@ -97,5 +97,8 @@ in
     ".config/hypr/hyprland.lua".source =
       config.lib.file.mkOutOfStoreSymlink "${dotfiles}/config/hypr/hyprland.lua";
     ".config/hypr/lua".source = config.lib.file.mkOutOfStoreSymlink "${dotfiles}/config/hypr/lua";
+    # lua_ls settings and types, also when the file is opened from ~/.config.
+    ".config/hypr/.luarc.json".source =
+      config.lib.file.mkOutOfStoreSymlink "${dotfiles}/config/hypr/.luarc.json";
   };
 }

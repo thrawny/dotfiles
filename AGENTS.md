@@ -48,7 +48,7 @@ When a change breaks an existing test, update it if it meets these rules and del
 
 Two symlink styles, and the difference matters:
 
-- **Mutable** (`mkOutOfStoreSymlink`, edit takes effect immediately): `config/claude/` → `~/.claude/`, `config/codex/` → `~/.codex/`, `config/pi/` → `~/.pi/agent/`, `config/hypr/` → `~/.config/hypr/{hyprland.lua,lua/}` (Hyprland Lua config; `hyprlock.conf` stays Nix-generated).
+- **Mutable** (`mkOutOfStoreSymlink`, edit takes effect immediately): `config/claude/` → `~/.claude/`, `config/codex/` → `~/.codex/`, `config/pi/` → `~/.pi/agent/`, `config/hypr/` → `~/.config/hypr/{hyprland.lua,lua/,.luarc.json}` (Hyprland Lua config; `hyprlock.conf` stays Nix-generated).
 - **Immutable** (store-backed, needs `just switch` to take effect): `config/nvim/lua` is copied into the nix-built Neovim package (`nix/lib/nvim-package.nix`); each folder in `skills/` → `~/.claude/skills/<skill>`, `~/.pi/agent/skills/<skill>`, `~/.codex/skills/<skill>` per the selection in `nix/lib/agent-skills.nix`; `config/codex/commands/` → `~/.codex/skills/` only.
 
 `moto job` schedules work: job files live in `$MOTO_HOME/jobs/`, not here, and
@@ -60,6 +60,10 @@ Before changing moto's code, skills or briefs, read [moto/MODEL.md](moto/MODEL.m
 `moto/skills/` is outside Home Manager: `moto link` symlinks each skill into `~/.claude/skills/`, and a skill of the same name in `$MOTO_HOME/skills/` replaces it. Run `moto link` after adding or renaming one.
 
 Zsh, ghostty, direnv, starship etc. are generated entirely by Nix — no files in `config/`; edit the module in `nix/`.
+
+## Hyprland and Rex Lua configs
+
+After editing `config/hypr/` or `config/rex/`, run `just check-lua-configs`. It type-checks both with lua_ls and the `.luarc.json` Neovim reads, then loads `init.lua` with `rex config check`. The Hyprland types are the stubs Hyprland generates, built by `nix/packages/hyprland-lua-stubs.nix` and linked to `~/.local/share/lua-stubs/hyprland`. Rex ships none, so `config/rex/types/rex.meta.lua` is written from the [Lua API reference](https://www.superlogical.com/rex/docs/reference/lua). Add to it when the config calls an API it lacks. `Hyprland --verify-config` crashes on this config outside a session; on a running one, use `hyprctl reload` and `hyprctl configerrors`.
 
 ## Theme
 

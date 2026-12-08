@@ -87,7 +87,7 @@ bind("SUPER + L", function()
 	hl.workspace_rule({ workspace = tostring(workspace.id), layout = layout })
 	hl.notification.create({
 		text = "Workspace layout: " .. layout,
-		duration = 2000,
+		timeout = 2000,
 		icon = "info",
 	})
 end)
