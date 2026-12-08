@@ -305,12 +305,26 @@ def driver_block(
     return found[0] if found else None
 
 
+def first_move(sessions: list[dict], session: str) -> dict[str, str] | None:
+    """The session.move arguments that put session at the top of the sidebar,
+    right after `background` when that session is first. None when it is there."""
+    ids = [s["session_id"] for s in sessions]
+    behind_background = (
+        bool(sessions)
+        and sessions[0].get("label") == "background"
+        and sessions[0]["session_id"] != session
+    )
+    slot = 1 if behind_background else 0
+    if slot >= len(ids) or ids[slot] == session:
+        return None
+    return {"session_id": session, "before_session_id": ids[slot]}
+
+
 def put_first(session: str) -> None:
-    """Make this session the top of the sidebar, so its agent is number 1."""
+    """Make this session the top of the sidebar, below `background` when that
+    session exists, so its agent is number 1 after the background's."""
     listing = json.loads(rex("api", "call", "session.list"))["sessions"]
-    ids = [s["session_id"] for s in listing]
-    if ids and ids[0] != session:
-        request = {"session_id": session, "before_session_id": ids[0]}
+    if request := first_move(listing, session):
         rex("api", "call", "session.move", json.dumps(request))
 
 

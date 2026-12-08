@@ -17,6 +17,10 @@ record's message in place of the label, with a dot, until the user views the
 tab. Once the worker works again, the record goes back to idle. The driver's
 tab shows the number of questions in questions.md the same way.
 
+The session labelled `background` stays first in the sidebar: each tick asks
+Rex for the session list and moves it up when another session sits above it.
+Rex sends no event when a session moves, so the decorator polls.
+
 Labels do not expire. A stopped decorator leaves them as they were, and the
 next start rewrites them.
 
@@ -42,6 +46,7 @@ from typing import Any
 POLL_SECONDS = int(os.environ.get("REX_DECORATOR_POLL", "120"))
 TICK_SECONDS = 5
 RECORD_ID = "moto"
+BACKGROUND_LABEL = "background"
 AGENTS_SCRIPT = Path(__file__).resolve().parent.parent / "moto/src/moto/rex_agents.lua"
 JIRA_KEY = re.compile(r"(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9]+-\d+)")
 # Titles are prose, so only an uppercase key counts there: "utf-8" is not one.
@@ -125,6 +130,29 @@ def rex_blocks() -> dict[str, dict[str, Any]] | None:
         if isinstance(listing, list)
         else {}
     )
+
+
+def background_move(sessions: list[dict[str, Any]]) -> dict[str, str] | None:
+    """The session.move arguments that put `background` first, or None when it
+    is first or missing."""
+    ids = [s.get("session_id") for s in sessions]
+    for index, session in enumerate(sessions):
+        if session.get("label") == BACKGROUND_LABEL:
+            if index == 0:
+                return None
+            return {"session_id": ids[index], "before_session_id": ids[0]}
+    return None
+
+
+def keep_background_first() -> None:
+    out = rex("api", "call", "session.list")
+    try:
+        sessions = json.loads(out or "")["sessions"]
+    except (ValueError, KeyError, TypeError):
+        return
+    if move := background_move(sessions):
+        if rex("api", "call", "session.move", json.dumps(move)) is not None:
+            log("moved background to the top of the sidebar")
 
 
 def root_state(block: dict[str, Any]) -> str | None:
@@ -477,6 +505,7 @@ class Decorator:
             time.sleep(TICK_SECONDS)
 
     def tick(self) -> None:
+        keep_background_first()
         moto = state_base() / "moto"
         stamp = tuple(
             mtime(moto / name) for name in ("tasks.json", "driver.json", "questions.md")

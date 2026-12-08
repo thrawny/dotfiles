@@ -76,3 +76,18 @@ def test_repo_name_is_the_main_checkouts_also_from_a_worktree(
         subprocess.run(["git", "-C", str(main), *args], check=True)
     assert decorator.main_checkout_name(str(main)) == "widgets"
     assert decorator.main_checkout_name(str(tmp_path / "wt-branch")) == "widgets"
+
+
+def sessions(*labels: str) -> list[dict[str, str]]:
+    return [{"session_id": f"s:{label}", "label": label} for label in labels]
+
+
+def test_background_moves_above_the_first_session(decorator: ModuleType):
+    move = decorator.background_move(sessions("moto", "widgets", "background"))
+    assert move == {"session_id": "s:background", "before_session_id": "s:moto"}
+
+
+def test_background_already_first_or_missing_moves_nothing(decorator: ModuleType):
+    assert decorator.background_move(sessions("background", "moto")) is None
+    assert decorator.background_move(sessions("moto", "widgets")) is None
+    assert decorator.background_move([]) is None
