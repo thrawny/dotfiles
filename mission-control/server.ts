@@ -631,7 +631,29 @@ function themeCSS(): string {
 	}
 	return "";
 }
-const theme = themeCSS();
+// GitHub's styles colour code by the system's light or dark setting. These
+// rules colour it by the page's theme, which can differ from the system's.
+function codeColorsCSS(): string {
+	const css = readFileSync(
+		join(
+			import.meta.dir,
+			"node_modules/github-markdown-css/github-markdown.css",
+		),
+		"utf8",
+	);
+	const colors = (mode: "light" | "dark") => {
+		const start = css.indexOf(`@media (prefers-color-scheme: ${mode})`);
+		const block = css.slice(start, css.indexOf("\n}", start));
+		return (block.match(/--color-prettylights-[\w-]+:[^;]+;/g) ?? []).join("");
+	};
+	return ["light", "dark"]
+		.map(
+			(mode) =>
+				`:root[data-theme="${mode}"] .markdown-body{${colors(mode as "light" | "dark")}}`,
+		)
+		.join("\n");
+}
+const theme = `${themeCSS()}\n${codeColorsCSS()}`;
 
 const server = Bun.serve({
 	port: Number(Bun.env.PORT) || 4380,
