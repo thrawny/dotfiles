@@ -115,7 +115,7 @@ rex.action{
   name = "agent_goto",
   title = "Agents: Go to Number",
   args = { index = "integer" },
-  run = function(ctx, args)
+  run = function(_, args)
     focus(agents()[args.index])
   end,
 }
@@ -368,7 +368,7 @@ rex.action{
   title = "Projects: Open",
   description = "Open a tab in a project's session, or a session for it.",
   args = { dir = "string?" },
-  run = function(ctx, args)
+  run = function(_, args)
     local dir = args.dir
     if not dir then
       local listed = rex.exec({ "project-picker", "--list" }, { env = USER_ENV, timeout = 20 })
@@ -386,7 +386,11 @@ rex.action{
       if picked == nil then
         return
       end
-      dir = type(picked) == "table" and picked.text or picked
+      if type(picked) == "table" then
+        dir = picked.text
+      else
+        dir = picked
+      end
     end
     if dir == "~" or dir:sub(1, 2) == "~/" then
       dir = HOME .. dir:sub(2)
@@ -404,7 +408,7 @@ rex.action{
   name = "moto_focus",
   title = "Moto: Go to Driver",
   description = "Show the moto driver, starting it when none runs.",
-  run = function(ctx)
+  run = function()
     local ran = rex.exec({ "moto", "focus", "--rex" }, { env = USER_ENV, timeout = 90 })
     if not (ran and ran.ok) then
       rex.log("warn", "moto focus: " .. ((ran and ran.stderr) or "did not run"))

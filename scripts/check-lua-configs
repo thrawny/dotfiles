@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Type-check the Hyprland and Rex Lua configs with lua_ls and the same
+# .luarc.json the editor reads, then load the Rex config with `rex config check`.
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+# config/hypr/.luarc.json reads the stubs where Home Manager links them. Point
+# it at a fresh build instead, so the check needs no switch.
+stubs=$(nix build --no-link --print-out-paths "$root/nix#hyprland-lua-stubs")
+jq --arg stubs "$stubs" \
+  '.workspace.library |= map(if . == "~/.local/share/lua-stubs/hyprland" then $stubs else . end)' \
+  "$root/config/hypr/.luarc.json" >"$tmp/hypr.luarc.json"
+
+failed=0
+check() {
+  local dir=$1 luarc=$2
+  if ! lua-language-server --check="$root/config/$dir" --configpath="$luarc" \
+    --check_format=json --check_out_path="$tmp/$dir.json" --logpath="$tmp/log" >/dev/null; then
+    jq -r 'to_entries[] | .key as $file | .value[]
+      | "\($file | sub("^file://"; "")):\(.range.start.line + 1): \(.code): \(.message | split("\n")[0])"' \
+      "$tmp/$dir.json" | sed "s|^$root/||"
+    failed=1
+  fi
+}
+check hypr "$tmp/hypr.luarc.json"
+check rex "$root/config/rex/.luarc.json"
+
+# Rex runs the file the way a server loads it. Hosts without Rex skip this.
+if command -v rex >/dev/null; then
+  if ! rex config check "$root/config/rex/init.lua" >"$tmp/rex.txt" 2>&1; then
+    grep -E '^(error|warning) |^Error' "$tmp/rex.txt" || cat "$tmp/rex.txt"
+    failed=1
+  fi
+fi
+
+exit "$failed"

@@ -176,6 +176,10 @@ check-herdr-app:
         herdr-app check "$mod"
     done
 
+# Type-check the Hyprland and Rex Lua configs, and load the Rex config
+check-lua-configs:
+    scripts/check-lua-configs
+
 # === Theme ===
 
 # Validate the central theme and reject color-literal drift in consumers
@@ -232,7 +236,7 @@ check:
     nix develop ./nix --command just fmt check-parallel
 
 [parallel]
-check-parallel: lint typecheck pi check-blueprint check-mission-control test check-theme check-moto-docs shell::check nix::eval
+check-parallel: lint typecheck pi check-blueprint check-mission-control test check-theme check-lua-configs check-moto-docs shell::check nix::eval
 
 # Format, lint, and evaluate all hosts
 check-all: fmt lint nix::eval-all

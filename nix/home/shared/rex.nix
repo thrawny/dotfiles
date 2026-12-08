@@ -75,6 +75,10 @@ in
       # Replace a hand-made copy instead of failing activation.
       force = true;
     };
+    # lua_ls settings and the Rex API types, also when init.lua is opened from
+    # ~/.config.
+    xdg.configFile."rex/.luarc.json".source = configSource "rex/.luarc.json";
+    xdg.configFile."rex/types".source = configSource "rex/types";
 
     # The app owns its settings, so this rewrites only the look on each
     # switch. A running app shows it after a restart.

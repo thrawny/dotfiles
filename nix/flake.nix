@@ -381,6 +381,7 @@
                 nvd
                 stylua
                 selene
+                lua-language-server
                 cachix
               ];
             };
@@ -428,6 +429,7 @@
               quotabar = quotabar.packages.${system}.default;
               direnvrc = direnvAssets.rcFor pkgs;
               shell-clipboard-image = pkgs.callPackage ./packages/shell-clipboard-image.nix { };
+              hyprland-lua-stubs = pkgs.callPackage ./packages/hyprland-lua-stubs.nix { };
               nvim = import ./lib/nvim-package.nix {
                 inherit
                   lazy-nvim-nix

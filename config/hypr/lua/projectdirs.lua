@@ -53,7 +53,7 @@ local function load_state()
 end
 
 -- Globals on purpose: reachable from hyprctl eval/repl.
-function set_project_dir(ws, dir)
+function _G.set_project_dir(ws, dir)
 	local key = ws_key(ws)
 	if not key then
 		return
@@ -66,7 +66,7 @@ function set_project_dir(ws, dir)
 	save()
 end
 
-function project_dir(ws)
+function _G.project_dir(ws)
 	local key = ws_key(ws or hl.get_active_workspace())
 	return key and PROJECT_DIRS[key]
 end
