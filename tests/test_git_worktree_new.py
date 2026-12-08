@@ -32,11 +32,13 @@ def test_rerun_seeds_missing_files_and_keeps_existing_ones(tmp_path: Path) -> No
     (repo / "sub").mkdir()
     (repo / ".env").write_text("root\n")
     (repo / "sub/.envrc").write_text("root\n")
+    (repo / "sub/CLAUDE.local.md").write_text("root\n")
     (repo / ".claude/settings.local.json").write_text('{"source": "root"}\n')
 
     run(str(SCRIPT), "topic")
     worktree = tmp_path / "worktrees/repo/topic"
     assert (worktree / "sub/.envrc").read_text() == "root\n"
+    assert (worktree / "sub/CLAUDE.local.md").read_text() == "root\n"
 
     (worktree / ".env").write_text("edited in worktree\n")
     (worktree / ".claude/settings.local.json").write_text('{"source": "worktree"}\n')
