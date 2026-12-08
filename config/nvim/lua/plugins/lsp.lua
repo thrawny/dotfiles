@@ -152,10 +152,20 @@ return {
     "folke/lazydev.nvim",
     opts = {
       -- lazydev treats every Lua workspace as Neovim Lua. It adds LuaJIT, the
-      -- Neovim runtime and ignoreDir "/lua". A workspace with its own
-      -- .luarc.json, such as config/hypr and config/rex, sets its own types.
+      -- Neovim runtime and ignoreDir "/lua". A workspace whose .luarc.json
+      -- names its own libraries, such as config/hypr and config/rex, is not
+      -- Neovim Lua.
       enabled = function(root_dir)
-        return vim.uv.fs_stat(root_dir .. "/.luarc.json") == nil
+        if vim.g.lazydev_enabled == false then
+          return false
+        end
+        local ok, luarc = pcall(function()
+          return vim.json.decode(table.concat(vim.fn.readfile(root_dir .. "/.luarc.json"), "\n"))
+        end)
+        local library = ok
+          and type(luarc) == "table"
+          and (luarc["workspace.library"] or (luarc.workspace or {}).library)
+        return not library
       end,
     },
   },

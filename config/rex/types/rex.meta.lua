@@ -297,7 +297,7 @@ function UiApi.input(opts) end
 -- Returns the chosen id, a list of ids with `multiple`, or `{ text = ... }`
 -- for typed text with `allow_other`.
 ---@param opts Rex.UiPickOptions
----@return string|{ text: string }|nil, string?, string?
+---@return string|string[]|{ text: string }|nil, string?, string?
 function UiApi.pick(opts) end
 
 ---@param method string
