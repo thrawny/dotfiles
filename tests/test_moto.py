@@ -3102,7 +3102,41 @@ def rex_block(block_id: str, folder: Path, label: str | None = None) -> dict[str
         "child": process,
         "foreground": process,
         "records": [{"app": "claude-code", "state": "idle"}],
+        "window_id": f"window:{block_id}",
     }
+
+
+def test_rex_focus_driver_returns_the_drivers_own_tab(moto: ModuleType, moto_home: Path):
+    block = rex_block("block:driver", moto_home)
+    with (
+        patch.object(moto.rex_backend, "blocks", return_value=[block]),
+        patch.object(moto.rex_backend, "rex"),
+    ):
+        found = moto.rex_backend.focus_driver(moto_home, ["claude"], None, set())
+    assert found == {
+        "session_id": "s",
+        "block_id": "block:driver",
+        "window_id": "window:block:driver",
+    }
+
+
+def test_rex_focus_driver_returns_the_tab_of_a_driver_it_starts(
+    moto: ModuleType, moto_home: Path
+):
+    started = json.dumps(
+        {
+            "session_id": "s9",
+            "initial_windows": [{"window_id": "w9", "block_ids": ["block:new"]}],
+        }
+    )
+    with (
+        patch.object(moto.rex_backend, "blocks", return_value=[]),
+        patch.object(moto.rex_backend, "rex", return_value=started),
+        patch.object(moto.rex_backend, "rename"),
+        patch.object(moto.rex_backend, "put_first"),
+    ):
+        found = moto.rex_backend.focus_driver(moto_home, ["claude"], None, set())
+    assert found["window_id"] == "w9"
 
 
 def test_rex_driver_block_skips_a_worker_in_moto_home(

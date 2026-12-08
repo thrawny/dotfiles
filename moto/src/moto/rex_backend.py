@@ -333,12 +333,16 @@ def focus_driver(
 ) -> dict[str, str]:
     """Find the driver, starting command in a session named moto in home when
     none runs. A running driver keeps its place in the sidebar; a session
-    this starts goes first. Returns the session and block, for the caller to
-    show: a key in init.lua shows them in the app that pressed it, and show
-    tries every app."""
+    this starts goes first. Returns the session, block and tab, for the caller
+    to show: a key in init.lua shows them in the app that pressed it, and show
+    tries every app. The tab matters because the session may hold others."""
     block = driver_block(home, driver_pane, owned)
     if block:
-        found = {"session_id": block["session_id"], "block_id": block["block_id"]}
+        found = {
+            "session_id": block["session_id"],
+            "block_id": block["block_id"],
+            "window_id": block["window_id"],
+        }
     else:
         started = json.loads(
             rex(
@@ -358,6 +362,7 @@ def focus_driver(
         found = {
             "session_id": started["session_id"],
             "block_id": started["initial_windows"][0]["block_ids"][0],
+            "window_id": started["initial_windows"][0]["window_id"],
         }
         rename(found["block_id"], "driver")
         put_first(found["session_id"])

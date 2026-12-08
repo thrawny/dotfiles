@@ -47,10 +47,10 @@ def cmd_focus(args: argparse.Namespace) -> int:
         home, env, ["--plugin-dir", str(WATCH_MOD)], "", interactive=True
     )
     found = rex_backend.focus_driver(home, command, driver_pane, task_panes())
-    # A key in init.lua reads this line and shows the session in its app.
+    # A key in init.lua reads this line and shows the session and tab in its app.
     print(json.dumps(found))
     if not args.rex:
-        rex_backend.show(found["session_id"])
+        rex_backend.show(found["session_id"], found["window_id"])
     return 0
 
 

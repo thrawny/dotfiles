@@ -417,7 +417,7 @@ rex.action{
     local found = rex.json.decode(ran.stdout:match("[^\n]+%s*$") or "")
     if found then
       rex.session.focus_block{ session_id = found.session_id, block_id = found.block_id }
-      show(found.session_id)
+      show(found.session_id, found.window_id)
     end
   end,
 }
