@@ -9,7 +9,7 @@ to find the one beside the agent. Nothing has to be configured in Neovim.
 
 The multiplexer only decides which Neovim counts as near and how to start one
 when there is none. Near means the caller's own tab, because a file opened in
-another tab is out of sight. Herdr is the only one so far; another fits by implementing
+another tab is out of sight. Herdr and Rex are supported; another fits by implementing
 the Multiplexer protocol and joining detect_multiplexer.
 """
 
@@ -139,7 +139,84 @@ class Herdr:
         return f"new pane {pane_id}"
 
 
+@final
+class Rex:
+    env_keys: tuple[str, ...] = ("REX_BLOCK",)
+
+    def __init__(self, env: Mapping[str, str]) -> None:
+        self.block_id = env["REX_BLOCK"]
+        blocks = self._call("block", "ls", "--json").get("blocks") or []
+        self.blocks: dict[str, dict[str, Any]] = {
+            block["block_id"]: block for block in blocks
+        }
+        # Read the caller's window from the live list: a tab is a Rex window,
+        # and the caller's pane keeps its id when the tab moves to another session.
+        me = self.blocks.get(self.block_id, {})
+        self.window_id = me.get("window_id")
+
+    def _call(self, *args: str) -> dict[str, Any]:
+        result = subprocess.run(
+            ["rex", *args],
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            check=False,
+        )
+        if result.returncode != 0:
+            raise SystemExit(
+                f"nvim-here: rex {' '.join(args)} failed: {result.stderr.strip()}"
+            )
+        return json.loads(result.stdout or "{}")
+
+    def _block(self, nvim: Neovim) -> dict[str, Any] | None:
+        return self.blocks.get(nvim.env.get("REX_BLOCK", ""))
+
+    def near(self, nvim: Neovim) -> bool:
+        block = self._block(nvim)
+        return (
+            block is not None
+            and self.window_id is not None
+            and block.get("window_id") == self.window_id
+        )
+
+    def describe(self, nvim: Neovim) -> str:
+        block = self._block(nvim)
+        if block is None:
+            return nvim.socket
+        return f"block {block['block_id']} (same tab)"
+
+    def focus(self, nvim: Neovim) -> None:
+        block = self._block(nvim)
+        if block is None:
+            return
+        subprocess.run(
+            ["rex", "focus", block["block_id"]],
+            capture_output=True,
+            stdin=subprocess.DEVNULL,
+            check=False,
+        )
+
+    def spawn(self, command: Sequence[str], cwd: Path, focus: bool) -> str:
+        made = self._call(
+            "split",
+            "-b",
+            self.block_id,
+            "--split=right",
+            "-c",
+            str(cwd),
+            f"--focus={'true' if focus else 'false'}",
+            "--json",
+            "--",
+            *command,
+        )
+        block_ids = made.get("block_ids") or []
+        return f"new block {block_ids[0]}" if block_ids else "a new block"
+
+
 def detect_multiplexer(env: Mapping[str, str]) -> Multiplexer | None:
+    # A Rex terminal counts as Rex even while a Herdr server runs beside it.
+    if env.get("REX_BLOCK"):
+        return Rex(env)
     if env.get("HERDR_PANE_ID"):
         return Herdr(env)
     return None
@@ -354,7 +431,7 @@ def cmd_open(args: argparse.Namespace, env: Mapping[str, str]) -> int:
 
     mux = detect_multiplexer(env)
     if mux is None:
-        raise SystemExit("nvim-here: run inside Herdr or a Neovim terminal")
+        raise SystemExit("nvim-here: run inside Herdr, Rex or a Neovim terminal")
 
     nvim = nearest(discover(socket_paths(env), mux.env_keys), mux, target.path)
     if nvim is None:
@@ -390,7 +467,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     open_parser.add_argument(
         "--focus",
         action="store_true",
-        help="switch Herdr to this tab, which is otherwise left in the background",
+        help="switch to this tab, which is otherwise left in the background",
     )
     open_parser.add_argument(
         "--no-spawn",
