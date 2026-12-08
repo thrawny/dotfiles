@@ -39,7 +39,7 @@ copy_local_file() {
 
 while IFS= read -r -d '' src; do
   copy_local_file "${src#"${root}/"}"
-done < <(fd -H -I -0 -t f -E .git '^\.(env|env\..*|envrc|envrc\..*|secrets.*)$' "$root")
+done < <(fd -H -I -0 -t f -E .git '^(\.(env|env\..*|envrc|envrc\..*|secrets.*)|CLAUDE\.local\.md)$' "$root")
 
 if [[ -f "${root}/.claude/settings.local.json" ]]; then
   copy_local_file .claude/settings.local.json

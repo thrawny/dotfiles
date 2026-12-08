@@ -34,7 +34,7 @@ from moto.common import MotoError
 
 CODE_DIR = Path.home() / "code"
 # Local files a fresh worktree needs but git does not carry, as in git-worktree-new.
-LOCAL_FILES = r"^\.(env|env\..*|envrc|envrc\..*|secrets.*)$"
+LOCAL_FILES = r"^(\.(env|env\..*|envrc|envrc\..*|secrets.*)|CLAUDE\.local\.md)$"
 NAME_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 # One to three lowercase words; a ticket key such as ABC-123 keeps its case.
 TITLE_WORD = r"(?:[A-Z][A-Z0-9]*-[0-9]+|[a-z0-9][a-z0-9-]*)"
