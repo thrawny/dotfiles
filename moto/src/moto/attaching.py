@@ -9,7 +9,7 @@ from typing import Any
 from moto import backend
 from moto.adopting import attach
 from moto.backend import live_agents
-from moto.common import MotoError
+from moto.common import DRIVER_ROLE, MotoError
 from moto.driverstate import driver_session, read_driver, write_driver
 from moto.store import find_task, forked, pane_owner, read_tasks, tasks_for_update
 
@@ -46,12 +46,19 @@ def cmd_attach(args: argparse.Namespace) -> int:
 def driver_elsewhere(pane_id: str) -> bool:
     """Whether the recorded driver pane is another pane, still running Claude.
 
+    A pane recorded by another backend, such as a Herdr id after the move to
+    Rex, never counts: its session cannot be this one's driver.
+
     A session in MOTO_HOME whose tab lacks MOTO_WORKER passes for the driver
     until spawn records its task, so it must not take a live driver's pane. If
     Herdr cannot answer, the new session takes the pane, as before.
     """
     recorded = read_driver().get("pane_id")
-    if not recorded or recorded == pane_id:
+    if (
+        not recorded
+        or recorded == pane_id
+        or backend.kind(recorded) != backend.kind(pane_id)
+    ):
         return False
     try:
         agent = live_agents().get(recorded)
@@ -83,6 +90,12 @@ def attach_hook(payload: dict[str, Any]) -> None:
         # A pane no task owns that driver_session accepts is the driver. A
         # scheduled job needs this to know where to send what it finds.
         write_driver(pane_id=pane_id, session=session)
+        if backend.kind(pane_id) == backend.REX:
+            # moto focus finds the Rex driver by this label when its pane is unknown.
+            try:
+                backend.rename(pane_id, DRIVER_ROLE)
+            except (MotoError, subprocess.TimeoutExpired):
+                pass
     if owner:
         if tasks[owner].get("session") != session:
             with tasks_for_update() as tasks:

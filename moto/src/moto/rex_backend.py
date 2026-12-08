@@ -286,11 +286,16 @@ def show(session: str, window: str | None = None) -> None:
             pass  # Remote Control is off, or the app went away
 
 
-def driver_block(home: Path, driver_pane: str | None) -> dict[str, Any] | None:
-    """The block the driver runs in: an agent started in home, preferring
-    the pane the driver last recorded, then one labelled driver."""
+def driver_block(
+    home: Path, driver_pane: str | None, owned: set[str]
+) -> dict[str, Any] | None:
+    """The block the driver runs in: an agent started in home that no task
+    owns, preferring the pane the driver last recorded, then one labelled
+    driver. A worker spawned in home is never the driver."""
     found = []
     for block in blocks():
+        if block["block_id"] in owned:
+            continue
         live = agent(block) or {}
         # A terminal the app opened runs login, which reports no cwd.
         folder = live.get("cwd") or live.get("foreground_cwd")
@@ -310,14 +315,14 @@ def put_first(session: str) -> None:
 
 
 def focus_driver(
-    home: Path, command: list[str], driver_pane: str | None
+    home: Path, command: list[str], driver_pane: str | None, owned: set[str]
 ) -> dict[str, str]:
     """Find the driver, starting command in a session named moto in home when
     none runs. A running driver keeps its place in the sidebar; a session
     this starts goes first. Returns the session and block, for the caller to
     show: a key in init.lua shows them in the app that pressed it, and show
     tries every app."""
-    block = driver_block(home, driver_pane)
+    block = driver_block(home, driver_pane, owned)
     if block:
         found = {"session_id": block["session_id"], "block_id": block["block_id"]}
     else:
@@ -346,8 +351,8 @@ def focus_driver(
     return found
 
 
-def pin(home: Path) -> None:
-    if block := driver_block(home, None):
+def pin(home: Path, owned: set[str]) -> None:
+    if block := driver_block(home, None, owned):
         put_first(block["session_id"])
 
 

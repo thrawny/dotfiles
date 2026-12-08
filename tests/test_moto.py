@@ -3163,6 +3163,51 @@ def test_session_start_hook_takes_only_the_driver_role_for_the_driver(
     assert moto.read_driver() == {"pane_id": "w1:p4", "session": "s4"}
 
 
+def rex_block(block_id: str, folder: Path, label: str | None = None) -> dict[str, Any]:
+    process = {"cwd": str(folder)}
+    return {
+        "block_id": block_id,
+        "session_id": "s",
+        "label": label,
+        "child": process,
+        "foreground": process,
+        "records": [{"app": "claude-code", "state": "idle"}],
+    }
+
+
+def test_rex_driver_block_skips_a_worker_in_moto_home(
+    moto: ModuleType, moto_home: Path
+):
+    found = [
+        rex_block("block:worker", moto_home, "driver"),
+        rex_block("block:driver", moto_home),
+    ]
+    with patch.object(moto.rex_backend, "blocks", return_value=found):
+        # A stale Herdr pane id, and a worker that carries the label.
+        block = moto.rex_backend.driver_block(
+            moto_home, "wKX:p1", owned={"block:worker"}
+        )
+    assert block and block["block_id"] == "block:driver"
+
+
+def test_session_start_hook_records_a_rex_driver_over_a_stale_herdr_pane(
+    moto: ModuleType, moto_home: Path
+):
+    moto.write_driver(pane_id="wKX:p1", session="old")
+    stdin = json.dumps({"session_id": "s1", "source": "startup", "cwd": str(moto_home)})
+    # Herdr still lists the old pane: it belongs to another backend.
+    herdr = {"wKX:p1": {"pane_id": "wKX:p1", "agent": "claude"}}
+    with (
+        patch.dict("os.environ", {"REX_BLOCK": "block:driver", "MOTO_ROLE": "driver"}),
+        patch("sys.stdin.read", return_value=stdin),
+        patch.object(moto, "live_agents", return_value=herdr),
+        patch.object(moto.rex_backend, "rename") as rename,
+    ):
+        moto.cmd_attach(argparse.Namespace(agent=None, pane=None, hook=True))
+    assert moto.read_driver()["pane_id"] == "block:driver"
+    rename.assert_called_once_with("block:driver", "driver")
+
+
 def test_watch_absorbs_the_handoff_turn_and_takeoff_turn(moto: ModuleType):
     tasks = {"abc-1": task(told=50.0, handoff={"at": 0.0, "old": "s1"})}
     turn_in(moto, "t1", "/handoff ship it")

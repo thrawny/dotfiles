@@ -9,6 +9,11 @@ from moto.common import DRIVER_ROLE, MOTO_HOME, WATCH_MOD, MotoError
 from moto.driverstate import read_driver
 from moto.roles import roles_dir
 from moto.spawn_session import login_command
+from moto.store import read_tasks
+
+
+def task_panes() -> set[str]:
+    return {task["pane_id"] for task in read_tasks().values()}
 
 
 def under_rex(args: argparse.Namespace) -> bool:
@@ -20,7 +25,7 @@ def under_rex(args: argparse.Namespace) -> bool:
 def cmd_pin(args: argparse.Namespace) -> int:
     """Move the driver's workspace to the top of the sidebar, if it is open."""
     if under_rex(args):
-        rex_backend.pin(MOTO_HOME.resolve())
+        rex_backend.pin(MOTO_HOME.resolve(), task_panes())
     else:
         herdr_backend.pin(MOTO_HOME.resolve())
     return 0
@@ -41,7 +46,7 @@ def cmd_focus(args: argparse.Namespace) -> int:
     command = login_command(
         home, env, ["--plugin-dir", str(WATCH_MOD)], "", interactive=True
     )
-    found = rex_backend.focus_driver(home, command, driver_pane)
+    found = rex_backend.focus_driver(home, command, driver_pane, task_panes())
     # A key in init.lua reads this line and shows the session in its app.
     print(json.dumps(found))
     if not args.rex:
