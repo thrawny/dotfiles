@@ -15,7 +15,15 @@ script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 root=$("$script_dir/git-worktree-go" --main)
 wt_dir=$("$script_dir/git-worktree-go" "$branch")
 
-if [[ ! -d "$wt_dir" ]]; then
+if [[ -d "$wt_dir" ]]; then
+  # Branch names that share a slug, such as feat/x and feat-x, share a path.
+  # Reuse the folder only when it is this branch's worktree.
+  current=$(git -C "$wt_dir" symbolic-ref --quiet --short HEAD 2>/dev/null || true)
+  if [[ "$current" != "$branch" ]]; then
+    echo "git-worktree-new: $wt_dir exists but has ${current:-no branch} checked out, not $branch" >&2
+    exit 1
+  fi
+else
   if git show-ref --verify --quiet "refs/heads/$branch"; then
     git worktree add "$wt_dir" "$branch" "$@"
   else
