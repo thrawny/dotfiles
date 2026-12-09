@@ -1015,6 +1015,7 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 
 const LIST_KEYS: [string, string][] = [
 	["n", "The next pull request to review"],
+	["r", "Refresh the list"],
 	["?", "This list"],
 ];
 

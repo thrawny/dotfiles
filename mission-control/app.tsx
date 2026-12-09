@@ -286,15 +286,17 @@ function App() {
 	}, [visible, members.join(",")]);
 
 	// n opens the pull request the review page's Next would: the first one
-	// in the queue left to review.
+	// in the queue left to review. r refreshes, as the Refresh button does.
 	const next = leftToReview(useQueue(), data?.viewer)[0];
 	useEffect(() => {
-		if (!active || !next) return;
+		if (!active) return;
 		const onKey = (event: KeyboardEvent) => {
 			if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event))
 				return;
-			if (event.key !== "n") return;
-			show(`/pr/${next.repo}/${next.number}`);
+			if (event.key === "n" && next) show(`/pr/${next.repo}/${next.number}`);
+			else if (event.key === "r") {
+				if (!loading) load(true);
+			} else return;
 			event.preventDefault();
 			event.stopPropagation();
 		};
