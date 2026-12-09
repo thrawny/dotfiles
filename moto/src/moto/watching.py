@@ -11,23 +11,17 @@ from moto.backend import live_agents
 from moto.common import (
     ADOPT_KINDS,
     BACKGROUND_WORK,
-    BRIEF_FOOTER,
-    BUSY,
     CHILD_KINDS,
     COMPACT_GROWTH,
-    DRIVER_TAG,
     HANDOFF_MARKER_LIFE,
     MOTO_HOME,
     PANE_GONE_GRACE,
     REPORT_SETTLE_SECONDS,
-    SELF,
     TURN_OVER,
     TURN_SETTLE_SECONDS,
     Delivery,
     MotoError,
     Step,
-    flow_line,
-    state_dir,
 )
 from moto.driverstate import read_driver, take_notes, write_driver
 from moto.sessions import context_tokens, last_turn, session_path, settings
@@ -67,11 +61,8 @@ def check(
     that worker through outbox, which the caller sends after the update;
     to_parent decides when. Without an outbox they wait.
 
-    A phase report stays between the worker and moto. cmd_report told the
-    worker to carry on in its turn, or to end it for a handoff. Only a handoff
-    waits for the turn to end, and then phase_step adds it to steps. A turn end
-    without a report may earn /compact, which compact_step decides. Both add to
-    steps, which the caller runs after the update. Without steps, handoffs wait.
+    A turn end without a report may earn /compact, which compact_step decides
+    and adds to steps, which the caller runs after the update.
     """
     lines: list[str] = []
     for name, task in sorted(tasks.items()):
@@ -85,7 +76,7 @@ def check(
             continue
         if closed := pane_closed(name, task, status == "gone", now):
             lines.append(closed)
-        was_owned = task.get("owner") == "user" or "with_user" in task
+        was_owned = task.get("owner") == "user"
         if user_owns(task, agent):
             if not was_owned:
                 lines += taken(name, task)
@@ -97,9 +88,6 @@ def check(
             lines += to_parent(name, task, parent, tasks, live, now, outbox)
             continue
         unseen = unseen_reports(task)
-        if unseen and unseen[-1].get("action") == "handoff":
-            if steps is None or status in BUSY:
-                unseen = unseen[:-1]  # the handoff needs the turn to end
         fresh = bool(unseen)
         if status == "working":
             changed = False
@@ -117,17 +105,8 @@ def check(
             seen["report_at"] = unseen[-1]["at"]
             closed = " (pane closed)" if task.get("closed_at") else ""
             *earlier, last = unseen
-            lines += [
-                f"{name} {r['kind']}: {r['text']}{closed}"
-                for r in earlier
-                if r["kind"] != "phase"
-            ]
-            if last["kind"] == "phase":
-                if status != "gone":
-                    phase_step(name, task, last, now, steps)
-                seen.pop("pending", None)
-            else:
-                line = f"{name} {last['kind']}: {last['text']}{closed}"
+            lines += [f"{name} {r['kind']}: {r['text']}{closed}" for r in earlier]
+            line = f"{name} {last['kind']}: {last['text']}{closed}"
         elif changed and status == "blocked":
             line = f"{name}: stalled at an approval or question prompt"
         elif status in ("done", "idle") and (changed or "pending" in seen):
@@ -150,7 +129,7 @@ def taken(name: str, task: dict[str, Any]) -> list[str]:
     before = [r for r in unseen_reports(task) if r["at"] < at]
     if before:
         task["seen"]["report_at"] = before[-1]["at"]
-    return [f"{name} {r['kind']}: {r['text']}" for r in before if r["kind"] != "phase"]
+    return [f"{name} {r['kind']}: {r['text']}" for r in before]
 
 
 def settle_answered(name: str, task: dict[str, Any], now: float) -> None:
@@ -244,16 +223,19 @@ def to_parent(
 
 
 def passed_on(name: str, task: dict[str, Any]) -> list[str]:
-    """The lines for new --to-driver reports of a task the user owns, once each.
+    """The lines for new wrap, snooze and --to-driver reports of a task the
+    user owns, once each.
 
-    The user asked the worker to send them. Its other reports are the user's,
-    so they pass unseen.
+    The user ended the task or asked the worker to send them. Its other reports
+    are the user's, so they pass unseen.
     """
-    return [
-        f"{name} {r['kind']} (passed on): {r['text']}"
-        for r in new_reports(task)
-        if r.get("to_driver")
-    ]
+    lines: list[str] = []
+    for r in new_reports(task):
+        if r["kind"] in ADOPT_KINDS:
+            lines.append(f"{name} {r['kind']}: {r['text']}")
+        elif r.get("to_driver"):
+            lines.append(f"{name} {r['kind']} (passed on): {r['text']}")
+    return lines
 
 
 def pane_closed(name: str, task: dict[str, Any], gone: bool, now: float) -> str | None:
@@ -284,9 +266,7 @@ def turn_end(
     """The stall line for a turn that ended without a report, or None to stay quiet.
 
     Quiet, and logged as an absorb event, when moto handoff is moving the worker
-    to a new session, when the task's flow is grill (the worker ends each turn
-    with a question in its pane, and the worker's done report ends the grill, see
-    end_grill), when the worker reported since the driver last wrote to it, or
+    to a new session, when the worker reported since the driver last wrote to it, or
     when Herdr announces a turn the watch already handled. A turn end stays pending while
     the worker's background work runs, however long, and is rechecked every
     poll. With no transcript to read, every turn end is news.
@@ -299,8 +279,6 @@ def turn_end(
     told = task.get("told")
     if handoff := handoff_turn(task, now):
         reason = handoff
-    elif task.get("flow") == "grill":
-        reason = "grill turn ends with a question in the pane"
     elif turn is not None and turn == seen.get("turn"):
         if now - pending["since"] < TURN_SETTLE_SECONDS:
             return None  # the transcript may not hold the new turn yet
@@ -323,29 +301,6 @@ def turn_end(
         record("absorb", name, reason=reason, turn=turn)
         return None
     return f"{name}: stalled, its turn ended without a report"
-
-
-def phase_step(
-    name: str,
-    task: dict[str, Any],
-    report: dict[str, Any],
-    now: float,
-    steps: list[Step] | None,
-) -> None:
-    """Start the handoff for a phase report decided to hand off, once the
-    worker's turn has ended.
-
-    cmd_report decided the report's action from the worker's context size. A
-    worker that carries on already did, in its own turn, so the watch does
-    nothing. One over the limit was told to end its turn, and now it has. The
-    driver hears of a phase only when its handoff fails.
-    """
-    if report.get("action") != "handoff" or steps is None:
-        return
-    # Absorbs the /handoff turn until moto handoff sets its own marker.
-    task["handoff"] = {"at": now, "old": task.get("session")}
-    steps.append(Step(name, "handoff", report["text"]))
-    record("phase_handoff", name, phase=report["text"], tokens=report.get("tokens"))
 
 
 def compact_step(
@@ -506,7 +461,7 @@ def watch(session: str | None = None) -> dict[str, Any]:
             )
     for step in steps:
         try:
-            run_step(step, tasks[step.agent]["pane_id"], tasks[step.agent].get("flow"))
+            run_step(step, tasks[step.agent]["pane_id"])
         except (MotoError, OSError, subprocess.TimeoutExpired) as error:
             lines.append(f"{step.agent}: could not {step.action} ({error})")
     return {
@@ -517,37 +472,10 @@ def watch(session: str | None = None) -> dict[str, Any]:
     }
 
 
-def run_step(step: Step, terminal: str, flow: str | None = None) -> None:
-    """Run what phase_step or compact_line decided for a worker.
-
-    A handoff waits minutes for the new session, longer than a watch pass may
-    take, so it runs as its own moto handoff in the background. That process
-    tells the driver if it fails.
-    """
-    if step.action == "tell":
-        backend.prompt(step.agent, terminal, f"{DRIVER_TAG} {step.text}")
-    elif step.action == "compact":
+def run_step(step: Step, terminal: str) -> None:
+    """Type what compact_step decided into a worker's pane."""
+    if step.action == "compact":
         backend.prompt(step.agent, terminal, step.text)
-    elif step.action == "handoff":
-        state_dir().mkdir(parents=True, exist_ok=True)
-        brief = (
-            flow_line(flow)
-            + f"Start the next phase: {step.text}. The handoff above holds what it"
-            + f" needs.\n\n{BRIEF_FOOTER}"
-        )
-        command = list(SELF)
-        with open(state_dir() / f"handoff-{step.agent}.log", "a") as log:
-            process = subprocess.Popen(
-                command + ["handoff", "--from-watch", step.agent, step.text],
-                stdin=subprocess.PIPE,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                start_new_session=True,
-                text=True,
-            )
-        if process.stdin:
-            process.stdin.write(brief)
-            process.stdin.close()
 
 
 def cmd_watch(args: argparse.Namespace) -> int:

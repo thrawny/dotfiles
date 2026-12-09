@@ -12,7 +12,6 @@ from typing import Any
 from moto import backend
 from moto.common import (
     DRIVER_TAG,
-    ENDED_BY_USER,
     EVENTS_VERSION,
     MotoError,
     pending_events,
@@ -178,67 +177,27 @@ def settle_report(task: dict[str, Any], text: str, at: float) -> None:
     task.setdefault("seen", {})["report_at"] = at
 
 
-def handed_back_at(task: dict[str, Any]) -> float:
-    """When the user last gave the task back: a wrap or snooze report, a
-    hand-back, or a wake. The user's prompts before it no longer take it."""
-    reports: list[dict[str, Any]] = task.get("reports") or []
-    ended = [r["at"] for r in reports if r["kind"] in ENDED_BY_USER]
-    back = task.get("handed_back", task.get("user_reset")) or 0
-    return max([*ended, back])
-
-
 def user_owns(task: dict[str, Any], agent: dict[str, Any] | None) -> bool:
     """Whether the user owns the task, taking it for the user on a new prompt.
 
-    The user takes a task by typing in its pane, and keeps it until they give
-    it back on purpose: a wrap or snooze report, or moto handback. There is no
-    time limit. A prompt the user typed before the last hand-back does not
-    count. An unreadable transcript changes nothing. A snoozed task has no
-    pane, so nothing takes it. While a task's flow is grill, the user's prompts
-    are answers to the worker's questions, so they never take it. The worker's
-    done report from the grill ends that: see end_grill.
+    The user's first prompt in the task's pane after it started makes the task
+    the user's for good. An unreadable transcript changes nothing. A snoozed
+    task has no pane, and the turns of a running handoff are moto's, so
+    nothing takes either.
     """
-    if "with_user" in task:  # a task saved under the old user window
-        task["owner"], task["owned_since"] = "user", task.pop("with_user")
-    elif "owner" not in task and "handed_back" not in task:
-        # Saved before ownership: earlier typing does not take it now.
-        task["handed_back"] = max(task.get("user_reset") or 0, time.time())
     if task.get("owner") == "user":
-        if any(r["kind"] in ENDED_BY_USER for r in unseen_reports(task)):
-            release(task)
-            return False
         return True
     if task.get("snoozed") or task.get("handoff"):
-        return False
-    if task.get("flow") == "grill":
         return False
     try:
         at = user_prompt_at(task, agent)
     except (MotoError, OSError):
         return False
-    if at is None or at <= handed_back_at(task):
+    if at is None or at <= task.get("started", 0):
         return False
     task["owner"], task["owned_since"] = "user", at
     record("taken", task["agent"], at=at)
     return True
-
-
-def end_grill(task: dict[str, Any], at: float) -> None:
-    """The worker reported done from its grill: the flow no longer shields the
-    task, and the answers typed so far do not take it."""
-    if task.get("flow") == "grill":
-        task["flow"] = None
-        task["handed_back"] = max(handed_back_at(task), at)
-
-
-def release(task: dict[str, Any], at: float | None = None) -> None:
-    """Give a user-owned task back to its default owner: the driver, or the
-    worker that started it."""
-    task.pop("owner", None)
-    task.pop("owned_since", None)
-    task.pop("with_user", None)
-    if at is not None:
-        task["handed_back"] = at
 
 
 def mark_seen(task: dict[str, Any], live: dict[str, dict[str, Any]]) -> None:

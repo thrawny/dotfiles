@@ -124,7 +124,11 @@ def user_typed(moto: ModuleType, at: float | None) -> None:
 def state_home(tmp_path: Path):
     with patch.dict(
         "os.environ",
-        {"PATH": os.environ["PATH"], "XDG_STATE_HOME": str(tmp_path / "state")},
+        {
+            "PATH": os.environ["PATH"],
+            "XDG_STATE_HOME": str(tmp_path / "state"),
+            "WORK_CONFIG": str(tmp_path / "no-work-config.toml"),
+        },
         clear=True,
     ):
         yield tmp_path / "state"
@@ -142,7 +146,7 @@ def task(pane_id: str = "w1:p1", **fields: Any) -> dict[str, Any]:
         "report": None,
         "pr": None,
         "seen": {"status": "working"},
-        "handed_back": 0,
+        "started": 0,
         **fields,
     }
 
@@ -298,7 +302,7 @@ def test_child_done_question_and_blocked_reach_the_parent_once_its_turn_ends(
     with moto.tasks_for_update() as tasks:
         tasks["abc-1"] = task(owner="user", owned_since=typed)
         tasks["abc-2"] = task(
-            pane_id="w2:p1", agent="abc-2", parent="abc-1", handed_back=typed
+            pane_id="w2:p1", agent="abc-2", parent="abc-1", started=typed
         )
     args = argparse.Namespace(kind=kind, text=["x"], agent=None, to_driver=False)
     with patch.dict("os.environ", {"HERDR_PANE_ID": "w2:p1"}):
@@ -360,7 +364,7 @@ def test_report_finds_its_task_by_pane_and_keeps_the_pr(moto: ModuleType):
 
 
 @pytest.mark.parametrize("kind", ["wrap", "snooze"])
-def test_wrap_and_snooze_give_the_task_back_and_wake_the_driver(
+def test_wrap_and_snooze_wake_the_driver_and_the_user_keeps_the_task(
     moto: ModuleType, kind: str
 ):
     now = moto.time.time()
@@ -376,7 +380,7 @@ def test_wrap_and_snooze_give_the_task_back_and_wake_the_driver(
         assert moto.cmd_report(args) == 0
     tasks = moto.read_tasks()
     assert moto.check(tasks, live("done", 5), now + 1) == [f"abc-1 {kind}: Ship it"]
-    assert "owner" not in tasks["abc-1"]
+    assert tasks["abc-1"]["owner"] == "user"
     assert moto.check(tasks, live("done", 5), now + 2) == []
 
 
@@ -520,7 +524,7 @@ def close(
 ) -> tuple[MagicMock, MagicMock]:
     """Run moto close on a main-checkout task, which skips the unsaved-work check."""
     with moto.tasks_for_update() as tasks:
-        tasks["abc-1"] = task(branch=None, started=500.0, **fields)
+        tasks["abc-1"] = task(**({"branch": None, "started": 500.0} | fields))
     with (
         patch.object(moto, "live_agents", return_value=live(status, 1)),
         patch.object(moto.time, "time", return_value=1015.0),
@@ -944,10 +948,7 @@ def test_wake_resumes_the_session_at_the_same_worktree_path(
     ]
     assert run.call_args.kwargs["stdin"] == "[driver] Infra is done.\n"
     saved = moto.read_tasks()["abc-1"]
-    assert "snoozed" not in saved and "owner" not in saved
-    # The user's typing before the snooze no longer takes the task.
-    user_typed(moto, saved["handed_back"] - 1)
-    assert not moto.user_owns(saved, None)
+    assert "snoozed" not in saved
     assert (saved["pane_id"], saved["seen"]["status"]) == ("w5:p1", "working")
 
 
@@ -1677,20 +1678,6 @@ def test_herdr_announcing_a_handled_turn_again_is_absorbed(moto: ModuleType):
     ]
 
 
-def test_grill_turn_end_is_absorbed_and_turn_end_after_its_done_stalls(
-    moto: ModuleType,
-):
-    tasks = {"abc-1": task(flow="grill")}
-    turn_in(moto, "t1", "[driver] grill me")
-    assert moto.check(tasks, live("done", 2), 0) == []
-    assert absorbed(moto) == ["grill turn ends with a question in the pane"]
-    moto.end_grill(tasks["abc-1"], 50.0)
-    turn_in(moto, "t2", "[driver] now implement")
-    assert moto.check(tasks, live("done", 3), 100) == [
-        "abc-1: stalled, its turn ended without a report"
-    ]
-
-
 def test_turn_end_after_a_report_to_the_driver_is_absorbed(moto: ModuleType):
     report = {"kind": "question", "text": "Which base?", "at": 100.0}
     tasks = {"abc-1": task(report=report, told=50.0)}
@@ -1813,6 +1800,45 @@ def test_task_a_worker_started_is_left_to_that_worker(moto: ModuleType):
     assert moto.check({"abc-2": tasks["abc-2"]}, {}, 0) == []
 
 
+@pytest.mark.parametrize(
+    ("config", "flow", "user"),
+    [
+        (None, "grill", False),
+        (None, None, True),
+        ('[moto]\ndriver_flows = ["ship"]\n', "ship", False),
+        ('[moto]\ndriver_flows = ["ship"]\n', "grill", True),
+    ],
+)
+def test_the_driver_owns_a_task_it_launches_only_with_a_listed_flow(
+    moto: ModuleType, tmp_path: Path, config: str | None, flow: str | None, user: bool
+):
+    if config:
+        (tmp_path / "no-work-config.toml").write_text(config)
+    details = {
+        "agent": "abc-2",
+        "repo": "/code/widgets",
+        "cwd": "/code/widgets",
+        "pane_id": "w2:p1",
+        "tab_id": "w2:t1",
+        "workspace_id": "w2",
+    }
+    args = argparse.Namespace(
+        repo="widgets",
+        worktree=None,
+        base=None,
+        name=None,
+        title="t",
+        resume=None,
+        flow=flow,
+    )
+    with (
+        patch("sys.stdin.read", return_value="Build it."),
+        patch.object(moto, "run", return_value=json.dumps(details)),
+    ):
+        assert moto.cmd_spawn(args) == 0
+    assert (moto.read_tasks()["abc-2"].get("owner") == "user") is user
+
+
 def test_a_worker_hands_a_task_to_the_driver(moto: ModuleType):
     details = {
         "agent": "abc-2",
@@ -1832,6 +1858,7 @@ def test_a_worker_hands_a_task_to_the_driver(moto: ModuleType):
         title="t",
         resume=None,
         to_driver=True,
+        flow="ship",
     )
     with (
         patch.dict("os.environ", {"HERDR_PANE_ID": "w1:p1"}),
@@ -1839,7 +1866,7 @@ def test_a_worker_hands_a_task_to_the_driver(moto: ModuleType):
         patch.object(moto, "run", return_value=json.dumps(details)) as run,
     ):
         assert moto.cmd_spawn(args) == 0
-    assert run.call_args.kwargs["stdin"].startswith("[driver] Build it.")
+    assert run.call_args.kwargs["stdin"].startswith("[driver] Flow: ship.")
     tasks = moto.read_tasks()
     assert "parent" not in tasks["abc-2"]
     assert tasks["abc-2"]["requested_by"] == "abc-1"
@@ -2038,37 +2065,14 @@ def test_user_prompt_counts_a_message_queued_mid_turn_unless_withdrawn(
     assert real.user_prompt_at(child, None) == 220
 
 
-def handback(moto: ModuleType, at: float, flow: str = "ship") -> None:
-    """Run moto handback from the worker's pane at this time."""
-    with (
-        patch.dict("os.environ", {"HERDR_PANE_ID": "w1:p1"}),
-        patch.object(moto, "live_agents", return_value=live("working", 3)),
-        patch.object(moto.time, "time", return_value=at),
-    ):
-        assert moto.cmd_handback(argparse.Namespace(text=[flow], agent=None)) == 0
-
-
-def test_the_user_keeps_a_task_until_handing_it_back(moto: ModuleType):
-    with moto.tasks_for_update() as tasks:
-        tasks["abc-1"] = task(told=0.0)
-    tasks = moto.read_tasks()
+def test_the_user_keeps_a_task_for_good(moto: ModuleType):
+    tasks = {"abc-1": task(told=0.0)}
     user_typed(moto, 100.0)
     assert moto.check(tasks, live("working", 1), 101) == []
     assert tasks["abc-1"]["owner"] == "user"
     # No time limit: turn ends and reports stay the user's.
     assert moto.check(tasks, live("done", 2), 200) == []
     assert moto.check(tasks, live("done", 2), 10 * 24 * 3600) == []
-    with moto.tasks_for_update() as saved:
-        saved.update(tasks)
-    handback(moto, 300.0)
-    tasks = moto.read_tasks()
-    assert "owner" not in tasks["abc-1"]
-    # The prompt that named the flow does not take it again; the next turn
-    # end without a report is the driver's.
-    assert moto.check(tasks, live("working", 3), 301) == []
-    assert moto.check(tasks, live("done", 4), 400) == [
-        "abc-1: stalled, its turn ended without a report"
-    ]
 
 
 @pytest.mark.parametrize("kind", ["question", "blocked"])
@@ -2091,7 +2095,7 @@ def test_the_first_user_prompt_settles_an_open_question_or_blocked_report(
 
 
 def test_the_first_user_prompt_leaves_other_reports_alone(moto: ModuleType):
-    for report in (None, {"kind": "phase", "text": "Ship it", "at": 10.0}):
+    for report in (None, {"kind": "done", "text": "Ship it", "at": 10.0}):
         tasks = {
             "abc-1": task(report=report, seen={"status": "working", "report_at": 10.0})
         }
@@ -2111,25 +2115,14 @@ def test_user_typing_hands_the_driver_the_report_it_had_not_seen(
     assert moto.check(tasks, live("done", 2), 51) == []
 
 
-def test_a_wrap_after_the_user_typed_gives_the_task_back(moto: ModuleType):
-    report = {"kind": "wrap", "text": "wrapped", "at": 30.0}
-    tasks = {"abc-1": task(report=report, reports=[report], owner="user")}
-    user_typed(moto, 20.0)
-    assert moto.check(tasks, live("done", 2), 50) == ["abc-1 wrap: wrapped"]
-    assert "owner" not in tasks["abc-1"]
-    assert moto.check(tasks, live("done", 2), 51) == []
-
-
 def test_old_typing_handoffs_and_unreadable_transcripts_never_take_a_task(
     moto: ModuleType,
 ):
     user_typed(moto, 100.0)
-    old = {"abc-1": task(handed_back=100.0)}
+    old = {"abc-1": task(started=100.0)}
     assert moto.check(old, live("working", 1), 101) == []
     handoff = {"abc-1": task(handoff={"at": 100.0})}
     assert moto.check(handoff, live("working", 1), 101) == []
-    wrap = {"kind": "wrap", "text": "x", "at": 150.0}
-    assert not moto.user_owns(task(reports=[wrap]), None)
     assert not moto.user_owns(task(snoozed=SNOOZE), None)
 
     def unreadable(_task: Any, _agent: Any) -> float | None:
@@ -2139,34 +2132,6 @@ def test_old_typing_handoffs_and_unreadable_transcripts_never_take_a_task(
     fresh = {"abc-1": task()}
     assert moto.check(fresh, live("working", 1), 101) == []
     assert "owner" not in fresh["abc-1"]
-
-
-def test_a_grill_answer_never_takes_the_task_until_the_grill_reports_done(
-    moto: ModuleType,
-):
-    user_typed(moto, 100.0)
-    plain = task(handed_back=50.0)
-    assert moto.user_owns(plain, None) and plain["owner"] == "user"
-    grilling = task(handed_back=50.0, flow="grill")
-    assert not moto.user_owns(grilling, None) and "owner" not in grilling
-    moto.end_grill(grilling, 150.0)
-    # The answers typed during the grill stay answers; later typing takes it.
-    assert not moto.user_owns(grilling, None)
-    user_typed(moto, 200.0)
-    assert moto.user_owns(grilling, None) and grilling["owned_since"] == 200.0
-    shipping = task(handed_back=50.0, flow="ship")
-    moto.end_grill(shipping, 150.0)
-    assert shipping["flow"] == "ship" and shipping["handed_back"] == 50.0
-
-
-def test_a_task_saved_before_ownership_ignores_earlier_typing(moto: ModuleType):
-    user_typed(moto, 100.0)
-    saved = task()
-    del saved["handed_back"]
-    assert not moto.user_owns(saved, None)
-    talking = task(with_user=100.0)
-    del talking["handed_back"]
-    assert moto.user_owns(talking, None) and talking["owned_since"] == 100.0
 
 
 def test_drop_held_clears_old_marks_and_flags_once(moto: ModuleType):
@@ -3249,10 +3214,8 @@ def test_watch_absorbs_the_handoff_turn_and_takeoff_turn(moto: ModuleType):
     assert "handoff" not in tasks["abc-1"]
 
 
-def handoff(
-    moto: ModuleType, brief: str = "", goal: str = "ship it", from_watch: bool = False
-) -> int:
-    args = argparse.Namespace(agent="abc-1", goal=goal.split(), from_watch=from_watch)
+def handoff(moto: ModuleType, brief: str = "", goal: str = "ship it") -> int:
+    args = argparse.Namespace(agent="abc-1", goal=goal.split())
     with patch("sys.stdin", io.StringIO(brief)):
         return moto.cmd_handoff(args)
 
@@ -3349,25 +3312,14 @@ def test_handoff_refuses_a_busy_worker_and_times_out_without_a_new_session(
         handoff(moto)
     assert run.call_args.args[2:] == ("abc-1", "/handoff ship it")
     assert "handoff" not in moto.read_tasks()["abc-1"]
-    # A phase handoff the watch started tells the driver it failed, and ends
-    # the marker the watch set.
-    with moto.tasks_for_update() as tasks:
-        tasks["abc-1"]["handoff"] = {"at": 0.0, "old": "s1"}
-    with (
-        patch.object(moto, "live_agents", return_value=live("working", 3)),
-        pytest.raises(moto.MotoError),
-    ):
-        handoff(moto, from_watch=True)
-    assert "handoff" not in moto.read_tasks()["abc-1"]
-    assert "abc-1's phase handoff failed" in (moto.take_notes() or "")
 
 
-# Phase handoffs: a worker's phase report, and /compact for a long phase.
+# /compact for a worker whose context grew long.
 
 
 @pytest.fixture
-def phase_home(moto: ModuleType, tmp_path: Path) -> Path:
-    home = tmp_path / "phase-home"
+def compact_home(moto: ModuleType, tmp_path: Path) -> Path:
+    home = tmp_path / "compact-home"
     home.mkdir()
     setattr(moto, "MOTO_HOME", home)
     return home
@@ -3380,135 +3332,8 @@ def context_holds(moto: ModuleType, tokens: int | None) -> None:
     setattr(moto, "context_tokens", context_tokens)
 
 
-def phase_task(action: str = "handoff", **fields: Any) -> dict[str, Any]:
-    """A task whose phase report cmd_report decided on at 150k tokens."""
-    report = {
-        "kind": "phase",
-        "text": "implementation",
-        "at": 100.0,
-        "action": action,
-        "tokens": 150_000,
-    }
-    return task(session="s1", told=50.0, report=report, **fields)
-
-
-def test_phase_report_over_the_limit_hands_off_once_the_turn_ends(
-    moto: ModuleType, phase_home: Path
-):
-    tasks = {"abc-1": phase_task()}
-    turn_in(moto, "t1", "[driver] grill CON-1")
-    steps: list[Any] = []
-    settled = 100 + moto.REPORT_SETTLE_SECONDS
-    assert moto.check(tasks, live("working", 1), settled, [], steps) == []
-    assert steps == []
-    # Phase handoffs stay between the worker and moto.
-    assert moto.check(tasks, live("idle", 2), settled + 1, [], steps) == []
-    assert [(s.agent, s.action, s.text) for s in steps] == [
-        ("abc-1", "handoff", "implementation")
-    ]
-    # The /handoff turn that follows is the handoff's, not news.
-    assert "handoff" in tasks["abc-1"]
-    assert moto.check(tasks, live("idle", 2), settled + 2, [], steps) == []
-    assert len(steps) == 1
-
-
-@pytest.mark.parametrize("action", ["carry on", "stay"])
-def test_phase_report_that_carries_on_is_quiet_and_types_nothing(
-    moto: ModuleType, phase_home: Path, action: str
-):
-    tasks = {"abc-1": phase_task(action)}
-    turn_in(moto, "t1", "[driver] grill CON-1")
-    steps: list[Any] = []
-    settled = 100 + moto.REPORT_SETTLE_SECONDS
-    assert moto.check(tasks, live("working", 1), settled, [], steps) == []
-    # The turn end after the phase report is not news, and nothing is typed.
-    assert moto.check(tasks, live("done", 2), settled + 1, [], steps) == []
-    assert steps == []
-    assert tasks["abc-1"]["told"] == 50.0
-    assert "handoff" not in tasks["abc-1"]
-
-
-def phase_report(
-    moto: ModuleType, tokens: int | None, talking: bool, **fields: Any
-) -> tuple[str, dict[str, Any]]:
-    """What moto tells a worker that reports a phase, and the stored report."""
-    user_typed(moto, moto.time.time() if talking else None)
-    context_holds(moto, tokens)
-    with moto.tasks_for_update() as tasks:
-        tasks["abc-1"] = task(session="s1", **fields)
-    args = argparse.Namespace(
-        kind="phase", text=["review"], agent=None, to_driver=False
-    )
-    out = io.StringIO()
-    with (
-        patch.dict("os.environ", {"HERDR_PANE_ID": "w1:p1"}),
-        patch.object(sys, "stdout", out),
-    ):
-        moto.cmd_report(args)
-    return out.getvalue(), moto.read_tasks()["abc-1"]["report"]
-
-
-@pytest.mark.parametrize(
-    ("tokens", "talking", "action"),
-    [
-        (40_000, False, "carry on"),
-        (100_000, False, "carry on"),
-        (None, False, "carry on"),
-        (None, True, "stay"),
-        (40_000, True, "stay"),
-        (150_000, False, "handoff"),
-        (150_000, True, "stay"),
-    ],
-)
-def test_phase_report_is_decided_from_the_context_size_when_it_is_made(
-    moto: ModuleType,
-    phase_home: Path,
-    tokens: int | None,
-    talking: bool,
-    action: str,
-):
-    out, report = phase_report(moto, tokens, talking)
-    assert report["action"] == action
-    assert report["tokens"] == tokens
-    # Only a worker that must end its turn is told to; none is told to say go.
-    assert ("End your turn now" in out) == (action == "handoff")
-    assert ("Carry on with review" in out) == (action != "handoff")
-    assert "say go" not in out.lower()
-    # With the user in the pane the reply is plain: no tokens, no /handoff.
-    if action == "stay":
-        assert out.strip() == "Phase recorded. Carry on with review in this turn."
-
-
-def test_phase_report_limit_comes_from_the_settings(moto: ModuleType, phase_home: Path):
-    (phase_home / "settings.toml").write_text("handoff_tokens = 30000\n")
-    _, report = phase_report(moto, 40_000, False)
-    assert report["action"] == "handoff"
-    (phase_home / "settings.toml").write_text("handoff = 30000\n")
-    with pytest.raises(moto.MotoError, match="handoff"):
-        moto.settings()
-
-
-def test_a_child_s_phase_report_is_left_for_its_parent(
-    moto: ModuleType, phase_home: Path
-):
-    _, report = phase_report(moto, 150_000, False, parent="abc-0")
-    assert "action" not in report
-
-
-def test_phase_report_of_a_worker_the_user_owns_is_never_handed_off(
-    moto: ModuleType, phase_home: Path
-):
-    tasks = {"abc-1": phase_task(owner="user", owned_since=90.0)}
-    user_typed(moto, 90.0)
-    steps: list[Any] = []
-    assert moto.check(tasks, live("done", 2), 101, [], steps) == []
-    assert moto.check(tasks, live("done", 2), 10_000, [], steps) == []
-    assert steps == []
-    assert "handoff" not in tasks["abc-1"]
-
-
-def test_long_phase_gets_compact_once_per_growth_step(
-    moto: ModuleType, phase_home: Path
+def test_long_turn_gets_compact_once_per_growth_step(
+    moto: ModuleType, compact_home: Path
 ):
     tasks = {"abc-1": task(told=0.0)}
     steps: list[Any] = []
@@ -3534,7 +3359,7 @@ def test_long_phase_gets_compact_once_per_growth_step(
     assert compacted == [520_000, 730_000, 510_000]
 
 
-def test_worker_the_user_owns_never_gets_compact(moto: ModuleType, phase_home: Path):
+def test_worker_the_user_owns_never_gets_compact(moto: ModuleType, compact_home: Path):
     tasks = {"abc-1": task(told=0.0)}
     user_typed(moto, 1.0)
     turn_in(moto, "t1", "babysit the PR")
@@ -3571,23 +3396,6 @@ def test_context_size_is_the_last_reply_s_usage_and_zero_after_a_compact(
         transcript.write(json.dumps({"type": "system", "subtype": "compact_boundary"}))
     assert real.context_tokens(task(session="s1"), None) == 0
     assert real.context_tokens(task(session="none", title="x"), None) is None
-
-
-def test_watch_runs_the_phase_handoff_outside_the_lock(
-    moto: ModuleType, phase_home: Path
-):
-    with moto.tasks_for_update() as tasks:
-        tasks["abc-1"] = phase_task()
-    turn_in(moto, "t1", "[driver] grill CON-1")
-    with (
-        patch.object(moto, "live_agents", return_value=live("idle", 2)),
-        patch.object(moto, "herdr") as prompt,
-        patch.object(moto.subprocess, "Popen") as start,
-    ):
-        assert moto.watch()["lines"] == []
-    prompt.assert_not_called()
-    command = start.call_args.args[0]
-    assert command[-4:] == ["handoff", "--from-watch", "abc-1", "implementation"]
 
 
 def test_checkout_workspace_skips_background_and_prefers_the_folder_name(
@@ -3639,8 +3447,8 @@ def test_close_refuses_a_worker_the_user_owns(
     wrap = {**DONE, "kind": "wrap"}
     close(moto, "idle", [], report=wrap, reports=[wrap])
     assert "abc-1" not in moto.read_tasks()
-    # Typing from before the last hand-back does not take it.
-    close(moto, "idle", [], report=DONE, handed_back=900.0)
+    # Typing from before the task started does not take it.
+    close(moto, "idle", [], report=DONE, started=900.0)
     assert "abc-1" not in moto.read_tasks()
 
 

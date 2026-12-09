@@ -17,6 +17,7 @@ from moto.common import (
     USER_FOOTER,
     WORKER_ENV,
     MotoError,
+    driver_flows,
     flow_line,
     run,
 )
@@ -79,8 +80,6 @@ def start_worker(
             "report": None,
             "pr": None,
             "seen": {"status": "working"},
-            # The user's earlier typing never takes a new task.
-            "handed_back": now,
         } | ({"parent": parent} if parent else {})
         if user:
             tasks[info["agent"]] |= {"owner": "user", "owned_since": now}
@@ -122,7 +121,11 @@ def cmd_spawn(args: argparse.Namespace) -> int:
     worker = caller(read_tasks())
     requested_by = worker if getattr(args, "to_driver", False) else None
     parent = None if requested_by else worker
-    user = bool(getattr(args, "user", False))
+    # The driver owns only the tasks it launches with a flow it is configured
+    # to own. A worker owns the helpers it starts, whatever their flow.
+    user = bool(getattr(args, "user", False)) or (
+        parent is None and getattr(args, "flow", None) not in driver_flows()
+    )
     if user:
         footer = USER_FOOTER
     elif parent:

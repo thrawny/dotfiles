@@ -57,7 +57,8 @@ def still_working(
     into the pane since. A wrap or snooze report means the user ended the
     worker, so a busy pane is that turn finishing, but prompts after it still
     count, unless the user closed the pane after the last of them, which ends
-    the worker too. A task the user owns ends only by the user.
+    the worker too. A task the user owns ends only by the user: a wrap, a
+    snooze or a closed pane.
     """
     report: dict[str, Any] = task.get("report") or {}
     problems: list[str] = []
@@ -76,10 +77,12 @@ def still_working(
             f"the user typed in {name}'s pane {len(turns)} {times} since {mark},"
             + f" last {last} ago"
         )
-    elif not closed and user_owns(task, agent):
-        problems.append(
-            f"the user owns {name} until they wrap it, close its pane or hand it back"
-        )
+    elif (
+        not closed
+        and report.get("kind") not in ENDED_BY_USER
+        and user_owns(task, agent)
+    ):
+        problems.append(f"the user owns {name} until they wrap it or close its pane")
     return "; ".join(problems) or None
 
 

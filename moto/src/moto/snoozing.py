@@ -29,7 +29,6 @@ from moto.store import (
     message_sender,
     read_tasks,
     record,
-    release,
     tag,
     tasks_for_update,
 )
@@ -358,8 +357,6 @@ def wake_task(name: str, text: str, sender: str | None) -> str:
         task.pop("closed_at", None)
         del task["snoozed"]
         mark_seen(task, live)
-        # The task is the driver's again, whatever the user typed before.
-        release(task, time.time())
         if text:
             task["told"] = time.time()
         record(

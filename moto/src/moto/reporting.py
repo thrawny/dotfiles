@@ -16,7 +16,6 @@ from moto.common import (
     ADOPT_KINDS,
     BUSY,
     CHILD_KINDS,
-    ENDED_BY_USER,
     HANDOFF_POLL_SECONDS,
     HANDOFF_SESSION_WAIT,
     HANDOFF_STAY,
@@ -29,16 +28,13 @@ from moto.common import (
     MotoError,
     age,
 )
-from moto.driverstate import questions_path, wake_driver
-from moto.sessions import context_tokens, last_turn, settings
+from moto.driverstate import questions_path
+from moto.sessions import last_turn
 from moto.store import (
-    end_grill,
     find_task,
     message_sender,
-    new_reports,
     read_tasks,
     record,
-    release,
     settle_report,
     tag,
     tasks_for_update,
@@ -70,20 +66,11 @@ def cmd_report(args: argparse.Namespace) -> int:
             # new worker's session id arrives with its first report.
             if session := os.environ.get("CLAUDE_CODE_SESSION_ID"):
                 task["session"] = session
-        # A wrap or snooze gives the task back, so it never counts as the user's.
-        owned = args.kind not in ENDED_BY_USER and user_owns(task, None)
+        owned = user_owns(task, None)
         passes_on = args.to_driver
         task["report"] = {"kind": args.kind, "text": text, "at": time.time()}
-        if args.kind == "done":
-            end_grill(task, task["report"]["at"])
         if passes_on:
             task["report"]["to_driver"] = True
-        # A child's phase report is its parent's to answer, so only the rest
-        # get a decision here.
-        phase = None
-        if args.kind == "phase" and not task.get("parent"):
-            phase = decide_phase(task, owned)
-            task["report"].update(phase)
         # report keeps the last one for moto list. The watch reads reports, so
         # several reports between two watches all reach the driver.
         task["reports"] = [*task.get("reports", []), task["report"]][-REPORTS_KEPT:]
@@ -104,10 +91,7 @@ def cmd_report(args: argparse.Namespace) -> int:
         name = task["agent"]
     if host:
         send_to_parent(name, host, task["report"])
-    if phase:
-        print(phase_reply(text, phase))
-    else:
-        print(report_reply(args.kind, parent, host is not None, owned, passes_on))
+    print(report_reply(args.kind, parent, host is not None, owned, passes_on))
     return 0
 
 
@@ -136,93 +120,6 @@ def report_reply(
             + f" {parent}'s pane once its turn ends. {PASS_ON_RULE}"
         )
     return f"Reported {kind} to the driver."
-
-
-def cmd_handback(args: argparse.Namespace) -> int:
-    """Give a user-owned task back to its default owner, quietly.
-
-    The worker runs it when the user names a flow or says "back to the
-    driver". The reports and turns from the user's time count as seen, so the
-    driver hears only what happens after.
-    """
-    text = " ".join(args.text).strip()
-    live = live_agents()
-    with tasks_for_update() as tasks:
-        if args.agent:
-            task = find_task(tasks, args.agent)
-        else:
-            pane_id = backend.here()
-            task = next((t for t in tasks.values() if t["pane_id"] == pane_id), None)
-            if task is None:
-                print(UNTRACKED)
-                return 0
-        name = task["agent"]
-        agent = live.get(task["pane_id"])
-        if not user_owns(task, agent):
-            print(f"{name} is not the user's, so there is nothing to give back.")
-            return 0
-        now = time.time()
-        release(task, now)
-        new_reports(task)
-        seen = task.setdefault("seen", {})
-        seen.pop("pending", None)
-        seen["turn"], _ = last_turn(task, agent)
-        if agent:
-            seen["status"] = agent.get("agent_status")
-            seen["seq"] = agent.get("state_change_seq")
-        record("handback", name, text=text or None)
-        owner = task.get("parent") or "The driver"
-    print(
-        f"{owner} owns {name} again."
-        + (f" Run the {text} flow now." if text else "")
-        + " Report when that flow reaches its stop."
-    )
-    return 0
-
-
-def decide_phase(task: dict[str, Any], owned: bool) -> dict[str, Any]:
-    """What a phase report does, from who owns the task and the context size.
-
-    While the user owns the worker, moto never types into its pane, so
-    the worker always carries on in its own turn, whatever the context size. The
-    user starts a fresh session with /handoff when they want one. Otherwise the
-    worker carries on when the context is under the handoff limit or its size is
-    unknown, and ends its turn over it so the watch hands it off. The decision
-    rides on the report, so the watch acts on what the worker was told.
-    """
-    tokens = context_tokens(task, None)
-    limit = settings()["handoff_tokens"]
-    if owned:
-        action = "stay"
-    elif tokens is None or tokens <= limit:
-        action = "carry on"
-    else:
-        action = "handoff"
-    record("phase", task["agent"], action=action, tokens=tokens, limit=limit)
-    return {"action": action, "tokens": tokens, "limit": limit}
-
-
-def phase_reply(phase: str, decision: dict[str, Any]) -> str:
-    """What moto tells the worker after a phase report."""
-    tokens, limit = decision["tokens"], decision["limit"]
-    head = "Phase recorded."
-    if decision["action"] == "stay":
-        return f"{head} Carry on with {phase} in this turn."
-    if tokens is None:
-        return (
-            f"{head} Moto cannot read your context size, so it does not hand you"
-            + f" off. Carry on with {phase} in this turn."
-        )
-    held = f"{head} Your context holds {tokens:,} tokens"
-    if decision["action"] == "carry on":
-        return (
-            f"{held}, under the {limit:,} that start a fresh session. Carry on"
-            + f" with {phase} in this turn."
-        )
-    return (
-        f"{held}, over {limit:,}. End your turn now: the watch hands you off"
-        + f" to a fresh session for {phase}."
-    )
 
 
 def direct_host(
@@ -304,29 +201,6 @@ def tell_task(name: str, text: str, sender: str | None) -> str:
 
 
 def cmd_handoff(args: argparse.Namespace) -> int:
-    """Hand a worker off, and from the watch, tell the driver when that fails.
-
-    The watch starts a phase handoff in the background, so nobody else would
-    see its error. It also set the handoff marker, which a failure must end.
-    """
-    if not args.from_watch:
-        return hand_off(args)
-    try:
-        return hand_off(args)
-    except MotoError as error:
-        with tasks_for_update() as tasks:
-            if args.agent in tasks:
-                tasks[args.agent].pop("handoff", None)
-                record("handoff_failed", args.agent, error=str(error))
-        wake_driver(
-            f"phase-{args.agent}",
-            f"{args.agent}'s phase handoff failed: {error}",
-            label="[watch]",
-        )
-        raise
-
-
-def hand_off(args: argparse.Namespace) -> int:
     """Hand a worker off to a fresh session in its pane, with an optional brief.
 
     The worker's /handoff command writes the handoff file, then clears the

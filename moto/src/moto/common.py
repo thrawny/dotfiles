@@ -26,7 +26,7 @@ BACKGROUND_WORKSPACE = "background"
 BACKGROUND_WORK = re.compile(
     r"· (\d+ (?:shells?|monitors?|local agents?))(?= ·|$)", re.M
 )
-REPORT_KINDS = ("done", "question", "blocked", "wrap", "snooze", "phase")
+REPORT_KINDS = ("done", "question", "blocked", "wrap", "snooze")
 # Reports that make a session the user started, which no task owns, a task:
 # the user handing it to the driver to finish or park. A --to-driver report
 # adopts it too, but the user keeps it.
@@ -38,6 +38,34 @@ FINISHED = ("done", "wrap")
 ENDED_BY_USER = ("wrap", "snooze")
 FLOWS = ("ship", "verify", "grill", "answer")
 FLOW_PREFIX = "Flow:"
+# The work config key that lists the flows whose tasks the driver owns.
+DRIVER_FLOWS_KEY = "moto.driver_flows"
+
+
+def driver_flows() -> tuple[str, ...]:
+    """The flows of the tasks the driver owns when it launches them.
+
+    work-config exits 1 when the key or the file is missing, which means every
+    flow. A config it cannot read is an error, so a typo never hands the
+    driver every task.
+    """
+    try:
+        result = subprocess.run(
+            ["work-config", DRIVER_FLOWS_KEY],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return FLOWS
+    if result.returncode == 1:
+        return FLOWS
+    if result.returncode:
+        raise MotoError(
+            result.stderr.strip() or f"work-config {DRIVER_FLOWS_KEY} failed"
+        )
+    return tuple(line.strip() for line in result.stdout.splitlines() if line.strip())
 
 
 def flow_line(flow: str | None, brief: str = "") -> str:
@@ -66,15 +94,11 @@ HANDOFF_STAY = "--stay"
 BUSY = ("working", "blocked")
 # The defaults for MOTO_HOME/settings.toml.
 SETTINGS = {
-    # A phase report above this, from a worker the user does not own, ends the
-    # worker's turn so the watch hands it off to a fresh session. Below it, the
-    # worker carries on in the same turn.
-    "handoff_tokens": 100_000,
     # A turn that ends above this, without a report, gets /compact.
     "compact_tokens": 500_000,
 }
 # Settings moto no longer reads, which settings.toml may still hold.
-RETIRED_SETTINGS = ("user_window_minutes",)
+RETIRED_SETTINGS = ("user_window_minutes", "handoff_tokens")
 # Character limits for the docs moto's rules live in, tentative. A [doc_limits]
 # table in MOTO_HOME/settings.toml adds files under MOTO_HOME, as in
 # "roles/driver.md" = 15000.
@@ -115,7 +139,7 @@ DRIVER_TAG = "[driver]"
 HC_NOTE = "<hc "
 # Reports the watch carries from a child to its parent, and the tag each starts
 # with there, as in "[abc-2 done] PR ready".
-CHILD_KINDS = ("done", "question", "blocked", "phase")
+CHILD_KINDS = ("done", "question", "blocked")
 CHILD_REPORT = re.compile(rf"\[\S+ (?:{'|'.join(CHILD_KINDS)})\] ")
 # Slash commands moto itself submits to a worker's pane as typed, so they are not the user's.
 MOTO_COMMANDS = ("/handoff", "/takeoff", "/compact")
@@ -233,8 +257,7 @@ class MotoError(Exception):
 
 
 class Step(NamedTuple):
-    """What the watch does to a worker after its update: tell it to carry on,
-    hand it off to a fresh session, or compact its context."""
+    """What the watch does to a worker after its update."""
 
     agent: str
     action: str
