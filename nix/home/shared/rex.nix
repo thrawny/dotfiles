@@ -34,6 +34,7 @@ let
         # Rex's default puts the tabs above the panes, with no sidebar.
         "Workspace.tabStyle".string = "vertical";
         "Workspace.sidebarPosition".string = "left";
+        "Workspace.playsProgramActivitySounds".bool = false;
         # Unfocused panes keep full opacity; the border in the theme's red marks the active one.
         "Workspace.inactivePaneContentOpacity".float = 1;
         "Workspace.inactivePaneSurfaceOpacity".float = 1;
