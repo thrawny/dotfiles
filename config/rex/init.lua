@@ -121,14 +121,93 @@ rex.action{
 }
 
 -- Block id to the updated_at of the finished state it was visited in. Rex
--- does not expose its own viewed flag to Lua, and the server keeps this table
--- until the config reloads. A new turn changes updated_at, so the agent counts
--- again once it finishes that turn.
-local visited = {}
+-- does not expose its own viewed flag to Lua. The table lives in a state file
+-- so a config reload keeps it. A new turn changes updated_at, so the agent
+-- counts again once it finishes that turn.
+local STATE_DIR = (os.getenv("XDG_STATE_HOME") or (HOME .. "/.local/state")) .. "/rex"
+local VISITS = STATE_DIR .. "/visits.json"
+rex.exec({ "mkdir", "-p", STATE_DIR })
+
+local function load_visits()
+  local file = io.open(VISITS)
+  if not file then
+    return {}
+  end
+  local text = file:read("*a")
+  file:close()
+  local data = rex.json.decode(text)
+  return type(data) == "table" and data or {}
+end
+
+local visited = load_visits()
+
+local function save_visits()
+  local tmp = VISITS .. ".tmp"
+  local file = io.open(tmp, "w")
+  if not file then
+    return
+  end
+  file:write(rex.json.encode(visited) or "{}")
+  file:close()
+  os.rename(tmp, VISITS)
+end
 
 local function mark_visited(agent)
-  if agent and agent.state ~= "blocked" then
+  if agent and TIER[agent.state] == 2 and visited[agent.block_id] ~= agent.updated_at then
     visited[agent.block_id] = agent.updated_at
+    save_visits()
+  end
+end
+
+-- Init.lua gets no events, so a `rex do` script reports each tab that
+-- becomes its session's active window, whether by mouse, key or script.
+rex.action{
+  name = "agent_visit_window",
+  title = "Agents: Count a Window's Focus as a Visit",
+  args = { session_id = "string", window_id = "string" },
+  run = function(_, args)
+    local view = rex.session.view{ session_id = args.session_id } or {}
+    for _, window in ipairs(view.windows or {}) do
+      if window.window_id == args.window_id and window.focused_block_id then
+        local status = rex.block.call(TERMINAL, "program_status", {
+          session_id = args.session_id,
+          block_id = window.focused_block_id,
+        }) or {}
+        local record = deciding_record(status.records)
+        if record then
+          mark_visited({
+            block_id = window.focused_block_id,
+            state = record.state,
+            updated_at = record.updated_at or "",
+          })
+        end
+      end
+    end
+  end,
+}
+
+-- One watcher per server. It outlives config reloads, and a server restart
+-- loads this file again, which starts a new one.
+local WATCHER = (os.getenv("XDG_CONFIG_HOME") or (HOME .. "/.config")) .. "/rex/visits.lua"
+local WATCHER_PID = STATE_DIR .. "/visits-watcher.pid"
+
+local function watcher_running()
+  local file = io.open(WATCHER_PID)
+  if not file then
+    return false
+  end
+  local pid = file:read("*l")
+  file:close()
+  local ps = pid and rex.exec({ "ps", "-p", pid, "-o", "command=" })
+  return ps ~= nil and ps.ok and ps.stdout:find("visits.lua", 1, true) ~= nil
+end
+
+if not watcher_running() then
+  local handle = rex.exec.start({ "rex", "do", "--all", WATCHER }, { env = USER_ENV, detach = true })
+  local file = handle and io.open(WATCHER_PID, "w")
+  if handle and file then
+    file:write(handle.pid .. "\n")
+    file:close()
   end
 end
 
@@ -145,7 +224,22 @@ rex.action{
   args = { peek = "boolean?" },
   run = function(ctx, args)
     local ranked = {}
-    for _, agent in ipairs(agents()) do
+    local current = agents()
+    local open = {}
+    for _, agent in ipairs(current) do
+      open[agent.block_id] = true
+    end
+    local pruned = false
+    for block_id in pairs(visited) do
+      if not open[block_id] then
+        visited[block_id] = nil
+        pruned = true
+      end
+    end
+    if pruned then
+      save_visits()
+    end
+    for _, agent in ipairs(current) do
       if agent.block_id == ctx.block_id then
         mark_visited(agent)
       end

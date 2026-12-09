@@ -76,6 +76,8 @@ in
       # Replace a hand-made copy instead of failing activation.
       force = true;
     };
+    # The focus watcher that init.lua starts with `rex do`.
+    xdg.configFile."rex/visits.lua".source = configSource "rex/visits.lua";
     # lua_ls settings and the Rex API types, also when init.lua is opened from
     # ~/.config.
     xdg.configFile."rex/.luarc.json".source = configSource "rex/.luarc.json";
