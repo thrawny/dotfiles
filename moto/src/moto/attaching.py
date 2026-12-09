@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from typing import Any
@@ -82,10 +83,14 @@ def attach_hook(payload: dict[str, Any]) -> None:
         return
     tasks = read_tasks()
     owner = pane_owner(tasks, pane_id)
+    # A session moto focus started as the driver takes the record over, even
+    # from a driver still running: moto watch hands lines to the recorded
+    # session alone, so a new driver left unrecorded would get none.
+    started_as_driver = os.environ.get("MOTO_ROLE") == DRIVER_ROLE
     if (
         not owner
         and driver_session(payload.get("cwd"))
-        and not driver_elsewhere(pane_id)
+        and (started_as_driver or not driver_elsewhere(pane_id))
     ):
         # A pane no task owns that driver_session accepts is the driver. A
         # scheduled job needs this to know where to send what it finds.

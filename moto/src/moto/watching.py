@@ -17,6 +17,7 @@ from moto.common import (
     COMPACT_GROWTH,
     DRIVER_TAG,
     HANDOFF_MARKER_LIFE,
+    MOTO_HOME,
     PANE_GONE_GRACE,
     REPORT_SETTLE_SECONDS,
     SELF,
@@ -28,8 +29,8 @@ from moto.common import (
     flow_line,
     state_dir,
 )
-from moto.driverstate import read_driver, take_notes
-from moto.sessions import context_tokens, last_turn, settings
+from moto.driverstate import read_driver, take_notes, write_driver
+from moto.sessions import context_tokens, last_turn, session_path, settings
 from moto.store import (
     drop_held,
     new_reports,
@@ -423,12 +424,47 @@ def other_driver(session: str | None) -> str | None:
     A pass marks what it hands over as seen, so only the driver may run one.
     Another Claude process can still load the mod: a terminal whose session
     moved to the background keeps its own copy running. Its passes would take
-    the driver's lines into a session nobody reads.
+    the driver's lines into a session nobody reads. A session the recorded one
+    continued in, which continuations finds, is the driver and takes the record.
     """
     driver = read_driver().get("session")
-    if session and driver and session != driver:
-        return str(driver)
-    return None
+    if not session or not driver or session == driver:
+        return None
+    if session in continuations(str(driver)):
+        write_driver(session=session)
+        return None
+    return str(driver)
+
+
+def continuations(session: str, hops: int = 5) -> list[str]:
+    """The sessions this one continued in, oldest first.
+
+    A session moved to the background goes on under a new id, with no
+    SessionStart to record it. Claude ends the old transcript with a
+    continued-in entry naming the new one.
+    """
+    found: list[str] = []
+    for _ in range(hops):
+        path = session_path(str(MOTO_HOME), session)
+        if path is None:
+            break
+        with open(path, "rb") as transcript:
+            transcript.seek(max(0, path.stat().st_size - 65536))
+            tail = transcript.read().decode(errors="replace").splitlines()
+        moved = None
+        for line in reversed(tail):
+            if '"continued-in"' not in line:
+                continue
+            try:
+                moved = json.loads(line).get("continuedInSessionId")
+            except ValueError:
+                continue
+            break
+        if not moved or moved in found:
+            break
+        found.append(moved)
+        session = moved
+    return found
 
 
 def watch(session: str | None = None) -> dict[str, Any]:

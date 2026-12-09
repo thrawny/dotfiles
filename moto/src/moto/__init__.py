@@ -171,7 +171,9 @@ A session that works inside MOTO_HOME takes a role, because MOTO_HOME's
 CLAUDE.md cannot tell the driver from a worker there. A role is a Markdown file
 in MOTO_HOME/roles. moto spawn --role starts a worker in MOTO_HOME, or a folder
 in it, with MOTO_ROLE set in its tab, and the task keeps the role through snooze
-and wake. moto focus starts the driver with MOTO_ROLE=driver. Claude's
+and wake. moto focus starts the driver with MOTO_ROLE=driver, and a session
+started so records itself in driver.json at each start, even over a driver
+still running, because moto watch hands lines to that session alone. Claude's
 SessionStart hook runs moto role --hook, which hands the session its role file
 as context on every start, resume, clear and compact.
 

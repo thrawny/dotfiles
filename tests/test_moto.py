@@ -2571,7 +2571,10 @@ def test_watch_reports_news_once(moto: ModuleType):
         }
 
 
-def test_watch_leaves_news_for_the_driver_session(moto: ModuleType):
+def test_watch_leaves_news_for_the_driver_session(
+    moto: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(moto, "CLAUDE_HOME", tmp_path / "claude")
     moto.write_driver(pane_id="w1:p1", session="s1")
     with moto.tasks_for_update() as tasks:
         tasks["abc-1"] = task(report={"kind": "question", "text": "which?", "at": 1})
@@ -2584,6 +2587,16 @@ def test_watch_leaves_news_for_the_driver_session(moto: ModuleType):
             "tasks": [],
         }
         assert moto.watch("s1")["lines"] == ["abc-1 question: which?"]
+        # The driver moved to the background under a new session id.
+        transcript = moto.session_dir(str(moto.MOTO_HOME)) / "s1.jsonl"
+        transcript.parent.mkdir(parents=True)
+        moved = {"type": "continued-in", "continuedInSessionId": "s2"}
+        transcript.write_text(json.dumps(moved) + "\n")
+        with moto.tasks_for_update() as tasks:
+            tasks["abc-1"]["report"] = {"kind": "done", "text": "ok", "at": 2}
+        assert moto.watch("s2")["lines"] == ["abc-1 done: ok"]
+        assert moto.read_driver()["session"] == "s2"
+        assert moto.watch("s1")["other_driver"] == "s2"
 
 
 def test_watch_hands_a_job_note_over_once(moto: ModuleType, jobs_home: Path):
@@ -3106,6 +3119,10 @@ def test_session_start_hook_takes_only_the_driver_role_for_the_driver(
     assert moto.read_driver() == {"pane_id": "w1:p2", "session": "s3"}
     hook({}, pane_id="w1:p4", session="s4")
     assert moto.read_driver() == {"pane_id": "w1:p4", "session": "s4"}
+    # A driver moto focus started takes the record from one still running.
+    live = {"w1:p4": {"pane_id": "w1:p4", "agent": "claude"}}
+    hook({"MOTO_ROLE": "driver"}, pane_id="w1:p5", session="s5", live=live)
+    assert moto.read_driver() == {"pane_id": "w1:p5", "session": "s5"}
 
 
 def rex_block(block_id: str, folder: Path, label: str | None = None) -> dict[str, Any]:
