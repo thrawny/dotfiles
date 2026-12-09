@@ -166,20 +166,13 @@ pane after your turn, as in `[helper done]`, and `moto tell` answers it."""
 PASS_ON_RULE = """\
 When the user asks you to pass something to the driver, run \
 `moto report --to-driver done|question|blocked "<one line>"`."""
-# Taught in every brief, next to the rule that an untagged message is the user's.
+# Taught in every brief the user does not own from the start.
 TAKEOVER_RULE = f"""\
-A message without a tag is from the user, typing in this pane, and gives the \
-task to the user until the user gives it back. While the user owns it, answer \
-and ask in this pane only, and report only wrap, snooze or with --to-driver. \
-If a flow your brief names still runs, it pauses: add one line to your first \
-reply, Flow paused. Name the flow to resume. Answering a question you asked \
-in this pane, such as a grill question, does not take the task, pause the flow \
-or need that line. When the user names a flow or \
-says "back to the driver", run `moto handback "<flow>"`, then run that flow \
-from where the work stands. If no flow runs, never mention a flow or a \
-pause. {PASS_ON_RULE}"""
+A message without a tag is from the user, typing in this pane, and makes the \
+task the user's for good. From then on, ask and answer in this pane, and \
+report only with --to-driver. {PASS_ON_RULE}"""
 BRIEF_FOOTER = f"""\
-A driver session started you and tracks this task for the user. {REPORT_RULES}
+A driver session started you and owns this task for the user. {REPORT_RULES}
 
 Messages from the driver start with {DRIVER_TAG}, as this one does. \
 {TAKEOVER_RULE}
@@ -196,10 +189,10 @@ messages from the driver with {DRIVER_TAG}. {TAKEOVER_RULE}
 # For a task the user owns from the start, such as a review session.
 USER_FOOTER = f"""\
 The user owns this task from the start, and a driver session tracks it. \
-Answer and ask the user in this pane. The driver hears only a wrap, a snooze, \
-a report with --to-driver and a closed pane. When the user says the work is \
-over, run the moto-wrap skill. The rules behind this are in {MODEL_FILE}. \
-{PASS_ON_RULE}
+Answer and ask the user in this pane. A done stays on the task for moto list, \
+and the driver hears only a report sent with --to-driver. When the user says \
+the work is over, run the moto-wrap skill. The rules behind this are in \
+{MODEL_FILE}. {PASS_ON_RULE}
 
 {SPAWN_RULES}"""
 
