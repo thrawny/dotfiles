@@ -181,6 +181,21 @@ def parser() -> argparse.ArgumentParser:
         + " user owns, or one another worker started, reaches it. For a ticket"
         + " request, or what the user asks to pass on",
     )
+    report.add_argument(
+        "--until-pr",
+        metavar="PR",
+        help="With snooze: moto snoozes the task with this PR check, as moto"
+        + " snooze --until-pr does",
+    )
+    report.add_argument(
+        "--until-check",
+        metavar="COMMAND",
+        help="With snooze: moto snoozes the task with this check, as moto"
+        + " snooze --until-check does",
+    )
+    report.add_argument(
+        "--automerge", action="store_true", help="With snooze and --until-pr"
+    )
     report.set_defaults(handler=cmd_report)
 
     settle = commands.add_parser(

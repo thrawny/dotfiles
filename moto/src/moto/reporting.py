@@ -45,6 +45,7 @@ from moto.store import (
 def cmd_report(args: argparse.Namespace) -> int:
     pane_id = backend.here()
     text = " ".join(args.text).strip()
+    until = wake_check(args)
     with tasks_for_update() as tasks:
         if args.agent:
             task = find_task(tasks, args.agent)
@@ -69,6 +70,7 @@ def cmd_report(args: argparse.Namespace) -> int:
         owned = user_owns(task, None)
         passes_on = args.to_driver
         task["report"] = {"kind": args.kind, "text": text, "at": time.time()}
+        task["report"] |= until
         if passes_on:
             task["report"]["to_driver"] = True
         # report keeps the last one for moto list. The watch reads reports, so
@@ -93,6 +95,22 @@ def cmd_report(args: argparse.Namespace) -> int:
         send_to_parent(name, host, task["report"])
     print(report_reply(args.kind, parent, host is not None, owned, passes_on))
     return 0
+
+
+def wake_check(args: argparse.Namespace) -> dict[str, Any]:
+    """The check a snooze report asks moto to snooze the task with, if any."""
+    until = {
+        key: value
+        for key in ("until_pr", "until_check", "automerge")
+        if (value := getattr(args, key, None))
+    }
+    if until and args.kind != "snooze":
+        raise MotoError("--until-pr, --until-check and --automerge go with snooze")
+    if "until_pr" in until and "until_check" in until:
+        raise MotoError("Pass --until-check or --until-pr, not both")
+    if "automerge" in until and "until_pr" not in until:
+        raise MotoError("--automerge goes with --until-pr")
+    return until
 
 
 def report_reply(

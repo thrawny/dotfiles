@@ -286,8 +286,10 @@ def test_end_snoozes_a_wrap_with_an_open_pr_and_tells_the_driver_of_a_refusal(
     pr = "https://github.com/o/r/pull/7"
     with moto.tasks_for_update() as tasks:
         tasks["abc-1"] = task(pr=pr)
-    done: list[tuple[str, Any]] = []
-    setattr(moto, "cmd_snooze", lambda a: done.append(("snooze", a.reason)) or 0)
+    done: list[tuple[Any, ...]] = []
+    setattr(
+        moto, "cmd_snooze", lambda a: done.append(("snooze", a.reason, a.until_pr)) or 0
+    )
     setattr(moto, "cmd_close", lambda a: done.append(("close", a.agent)) or 0)
 
     def end(kind: str, state: str, *text: str) -> int:
@@ -300,11 +302,17 @@ def test_end_snoozes_a_wrap_with_an_open_pr_and_tells_the_driver_of_a_refusal(
     end("wrap", "MERGED")
     end("snooze", "OPEN", "CI", "is", "red")
     end("pane", "OPEN")
+    # A snooze report's check goes to moto snooze.
+    with moto.tasks_for_update() as tasks:
+        report = {"kind": "snooze", "text": "review", "at": 1.0, "until_pr": pr}
+        tasks["abc-1"]["reports"] = [report]
+    end("snooze", "OPEN", "review")
     assert done == [
-        ("snooze", ["PR #7 in review"]),
+        ("snooze", ["PR #7 in review"], None),
         ("close", "abc-1"),
-        ("snooze", ["CI is red"]),
+        ("snooze", ["CI is red"], None),
         ("close", "abc-1"),
+        ("snooze", ["review"], pr),
     ]
 
     def refuse(_args: Any) -> int:
