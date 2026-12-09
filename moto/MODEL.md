@@ -4,17 +4,17 @@ moto runs tasks for one user. A driver session hands each task to a worker sessi
 
 ## 1. Who decides
 
-- The user decides new tasks, new tickets, merges, and when a task ends.
-- The driver picks each task's flow and model when it starts the task. The user can overrule it. The driver asks only when it is unsure.
+- The user decides new tasks, their flows, new tickets, merges, and when a task ends. The driver recommends a flow in one line.
 - Otherwise the driver acts without asking only on bookkeeping that follows from clear evidence and can be undone. Examples: a ticket status, a label, closing a task whose PR merged, snoozing.
 - A worker owns only the work in its brief.
 
 ## 2. Owners
 
-Every task has exactly one owner at a time: the user, the driver, or the worker that started it. The same rules apply at every level.
+Every task has exactly one owner at a time: the user, the driver, or the worker that started it.
 
-- The user takes a task by typing in its pane, also while the worker is mid-turn and the message waits in the queue. An answer to the worker's question counts too.
-- The user gives the task back only on purpose: they name a flow, wrap it, snooze it, or say "back to the driver". There is no time limit.
+- The driver owns a task only when it launched it with a flow from a configured list: `moto.driver_flows` in the work config, read with `work-config`. The default is every flow. A task a scheduled job starts is the driver's too. Every other task the driver launches is the user's from the start.
+- A worker owns the tasks it starts.
+- The user's first prompt in a task's pane makes the task the user's for good, also while the worker is mid-turn and the message waits in the queue.
 - Messages from the driver, from a parent worker, and the commands moto types itself never take a task.
 
 ## 3. Reports
@@ -31,29 +31,25 @@ A report means "this task changed state, and its owner must act". The kinds are:
 
 A revision in conversation with the user is not a report.
 
-From a task it owns, the driver hears only these: done, question, blocked, wrap, snooze, a closed pane, and one stall signal. The stall signal is a turn that ended with no report and no background work (not in a grill, where every turn ends with a question in the pane), or a worker waiting at an approval prompt. Phase handoffs stay between the worker and moto.
+From a task it owns, the driver hears done, question, blocked, and one stall signal. The stall signal is a turn that ended with no report and no background work, or a worker waiting at an approval prompt.
 
-While the user owns a task, the driver hears only a report sent with `--to-driver`, a wrap, a snooze and a closed pane.
+From any other task, the driver hears only a report sent with `--to-driver`: a ticket request, or something the user asked to pass on. A task the user owns asks in its pane only. Its other reports stay on the task for `moto list`.
 
-## 4. Questions
+moto handles a wrap, a snooze and a closed pane itself, with no driver turn. A wrap closes the task, or snoozes it while its PR is open. A snooze report snoozes it, and a closed pane closes it.
 
-While the user owns a task, the worker asks in its pane only. It sends no `question` report.
+## 4. Flows
 
-## 5. Flows
+Every task the driver launches has a flow. A flow sets what the worker may do without asking, and where it stops. The flow definitions live outside this repository. Research uses an "answer" flow, whose stop is the first answer. When the user names a flow, the worker runs it from where the work stands.
 
-Every task has a flow. A flow sets what the worker may do without asking, and where it stops. The flow definitions live outside this repository. Research uses an "answer" flow, whose stop is the first answer.
-
-When the user takes a task, its flow pauses. Answering a question the worker asked in its pane, such as a grill question, does not take the task. moto knows this only when `moto spawn --flow grill` saved the flow. The worker's `done` from the grill ends that, and normal takeover applies again. When the user names a flow, the worker gives the task back and runs that flow from where the work stands.
-
-## 6. What ends a task
+## 5. What ends a task
 
 A task ends when its PR merged, the user wrapped it, or the user closed its pane. A `done` never ends a task.
 
-## 7. Decisions made ahead of time
+## 6. Decisions made ahead of time
 
 A scheduled job may start only what it names. Anything else it finds becomes a proposal for the user.
 
-## 8. Changing moto
+## 7. Changing moto
 
 When something looks wrong, name the case first:
 
