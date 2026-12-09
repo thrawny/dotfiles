@@ -447,7 +447,26 @@ rex.bind("shift+cmd+m", "client.navigate.back")
 -- tab. Rex's own zoom keys only change the current tab, so they move to Shift.
 rex.bind("cmd+=", "client.setting.terminal.typography.size", { increase = 1 })
 rex.bind("cmd+-", "client.setting.terminal.typography.size", { decrease = 1 })
-rex.bind("cmd+0", "client.setting.terminal.typography.size", { reset = true })
+-- Reset goes to Ghostty's size, which the Mac defaults also use. The setting's
+-- own reset goes to Rex's built-in default, which is smaller.
+local function ghostty_font_size()
+  local file = io.open(HOME .. "/.config/ghostty/config")
+  if not file then
+    return nil
+  end
+  local size
+  for line in file:lines() do
+    size = line:match("^%s*font%-size%s*=%s*([%d.]+)") or size
+  end
+  file:close()
+  return tonumber(size)
+end
+local default_size = ghostty_font_size()
+if default_size then
+  rex.bind("cmd+0", "client.setting.terminal.typography.size", { value = default_size })
+else
+  rex.bind("cmd+0", "client.setting.terminal.typography.size", { reset = true })
+end
 rex.bind("shift+cmd+=", "client.font.increase")
 rex.bind("shift+cmd+-", "client.font.decrease")
 rex.bind("shift+cmd+0", "client.font.reset")

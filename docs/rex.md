@@ -43,7 +43,7 @@ Rex for iOS connects the same way. With the Tailscale app connected, add `ssh://
 | Cmd+Enter / Cmd+Shift+Enter | Split right / new tab |
 | Cmd+W / Cmd+Shift+W | Close pane / close tab |
 | Cmd+F | Zoom pane |
-| Cmd+= / Cmd+- / Cmd+0 | Text bigger / smaller / default, in every tab and session |
+| Cmd+= / Cmd+- / Cmd+0 | Text bigger / smaller / Ghostty's size, in every tab and session |
 | Cmd+Shift+= / Cmd+Shift+- / Cmd+Shift+0 | The same for the current tab only |
 | Cmd+H/L, Ctrl+Shift+H/L | Previous / next tab |
 | Cmd+M / Cmd+Shift+M | Next pane in this tab / back to the previous pane |
