@@ -11,17 +11,20 @@ from moto.backend import live_agents
 from moto.common import (
     ADOPT_KINDS,
     BACKGROUND_WORK,
+    BUSY,
     CHILD_KINDS,
     COMPACT_GROWTH,
     HANDOFF_MARKER_LIFE,
     MOTO_HOME,
     PANE_GONE_GRACE,
     REPORT_SETTLE_SECONDS,
+    SELF,
     TURN_OVER,
     TURN_SETTLE_SECONDS,
     Delivery,
     MotoError,
     Step,
+    state_dir,
 )
 from moto.driverstate import read_driver, take_notes, write_driver
 from moto.sessions import context_tokens, last_turn, session_path, settings
@@ -48,21 +51,21 @@ def check(
     """One line per task that needs the driver, updating each task's seen marker.
 
     The driver hears only what MODEL.md lists for a task it owns: a done,
-    question, blocked, wrap or snooze report, a closed pane, and one stall
-    signal, a turn that ended with no report and no background work, or a
-    worker waiting at an approval prompt. turn_end decides the stall. Herdr's
-    state_change_seq catches a turn that ended while nothing was watching.
+    question or blocked report, and one stall signal, a turn that ended with
+    no report and no background work, or a worker waiting at an approval
+    prompt. turn_end decides the stall. Herdr's state_change_seq catches a
+    turn that ended while nothing was watching.
 
-    A task the user owns, which user_owns decides, is news only when its pane
-    closes and when it passes a report on with --to-driver. A wrap or snooze
-    gives it back, and the normal path delivers that report. A task another
-    worker started is news only when its pane closes, when the user ends it,
-    and when it passes a report on. Its done, question and blocked reports go to
-    that worker through outbox, which the caller sends after the update;
-    to_parent decides when. Without an outbox they wait.
+    A task the user owns, which user_owns decides, is news only when it passes
+    a report on with --to-driver. A task another worker started is news only
+    then too. Its done, question and blocked reports go to that worker through
+    outbox, which the caller sends after the update; to_parent decides when.
+    Without an outbox they wait.
 
-    A turn end without a report may earn /compact, which compact_step decides
-    and adds to steps, which the caller runs after the update.
+    The user ends any task with a wrap, a snooze report or a closed pane, and
+    the watch adds a moto end step for it, once the worker's turn is over. A
+    turn end without a report may earn /compact, which compact_step decides.
+    The caller runs steps after the update. Without steps, both wait.
     """
     lines: list[str] = []
     for name, task in sorted(tasks.items()):
@@ -74,12 +77,24 @@ def check(
         seq = agent.get("state_change_seq") if agent else None
         if status == "unknown":
             continue
-        if closed := pane_closed(name, task, status == "gone", now):
-            lines.append(closed)
+        closed = pane_closed(name, task, status == "gone", now)
+        if closed and steps is not None:
+            steps.append(Step(name, "pane", ""))
         was_owned = task.get("owner") == "user"
-        if user_owns(task, agent):
-            if not was_owned:
-                lines += taken(name, task)
+        owned = user_owns(task, agent)
+        if owned and not was_owned:
+            lines += taken(name, task)
+        if ended := ended_by_user(task):
+            if steps is not None and (closed or status not in BUSY):
+                # The turn that sent the report is over and needs no one.
+                new_reports(task)
+                seen.pop("pending", None)
+                seen["status"], seen["seq"] = status, seq
+                seen["turn"], _ = last_turn(task, agent)
+                if not closed:
+                    steps.append(Step(name, ended["kind"], ended["text"]))
+            continue
+        if owned:
             lines += passed_on(name, task)
             settle_answered(name, task, now)
             continue
@@ -122,6 +137,16 @@ def check(
     return lines
 
 
+def ended_by_user(task: dict[str, Any]) -> dict[str, Any] | None:
+    """The task's newest unseen wrap or snooze report, or None.
+
+    The watch ends the task on it once the worker's turn is over, whoever owns
+    the task, so the report never reaches the driver.
+    """
+    ended = [r for r in unseen_reports(task) if r["kind"] in ADOPT_KINDS]
+    return ended[-1] if ended else None
+
+
 def taken(name: str, task: dict[str, Any]) -> list[str]:
     """The lines for reports the driver had not seen when the user took the
     task. They came while the driver owned it, so they are still its news."""
@@ -153,17 +178,16 @@ def settle_answered(name: str, task: dict[str, Any], now: float) -> None:
 
 
 def child_report(name: str, task: dict[str, Any], parent: str) -> list[str]:
-    """The lines for a child task's new wrap, snooze and passed-on reports, once
-    each.
+    """The lines for a child task's new passed-on reports, once each.
 
-    The user runs or asks for those in the child's pane, so they are the
-    driver's news. The child's done, question and blocked reports are for its
-    parent, so they queue in seen.for_parent for to_parent.
+    The user asks for those in the child's pane, so they are the driver's
+    news. The child's done, question and blocked reports are for its parent, so
+    they queue in seen.for_parent for to_parent.
     """
     lines: list[str] = []
     closed = " (pane closed)" if task.get("closed_at") else ""
     for report in new_reports(task):
-        if not (report["kind"] in ADOPT_KINDS or report.get("to_driver")):
+        if not report.get("to_driver"):
             # A report sent straight to its parent under hc is delivered.
             if report["kind"] in CHILD_KINDS and not report.get("direct"):
                 task["seen"].setdefault("for_parent", []).append(report)
@@ -223,41 +247,36 @@ def to_parent(
 
 
 def passed_on(name: str, task: dict[str, Any]) -> list[str]:
-    """The lines for new wrap, snooze and --to-driver reports of a task the
-    user owns, once each.
+    """The lines for new --to-driver reports of a task the user owns, once each.
 
-    The user ended the task or asked the worker to send them. Its other reports
-    are the user's, so they pass unseen.
+    The user asked the worker to send them. Its other reports are the user's,
+    so they pass unseen.
     """
-    lines: list[str] = []
-    for r in new_reports(task):
-        if r["kind"] in ADOPT_KINDS:
-            lines.append(f"{name} {r['kind']}: {r['text']}")
-        elif r.get("to_driver"):
-            lines.append(f"{name} {r['kind']} (passed on): {r['text']}")
-    return lines
+    return [
+        f"{name} {r['kind']} (passed on): {r['text']}"
+        for r in new_reports(task)
+        if r.get("to_driver")
+    ]
 
 
-def pane_closed(name: str, task: dict[str, Any], gone: bool, now: float) -> str | None:
-    """The line for a pane the user closed, once, or None.
+def pane_closed(name: str, task: dict[str, Any], gone: bool, now: float) -> bool:
+    """Whether the user closed the task's pane, true once.
 
     A pane counts as closed once it has stayed gone for PANE_GONE_GRACE, so a
-    session resumed in a new pane, which attach moves the task to, is never
-    news. closed_at marks the task until a live pane clears it.
+    session resumed in a new pane, which attach moves the task to, never
+    counts. closed_at marks the task until a live pane clears it.
     """
     seen = task["seen"]
     if not gone:
         seen.pop("gone_since", None)
         task.pop("closed_at", None)
-        return None
+        return False
     since = seen.setdefault("gone_since", now)
     if task.get("closed_at") or now - since < PANE_GONE_GRACE:
-        return None
+        return False
     task["closed_at"] = since
     record("pane_closed", name, pane_id=task["pane_id"], at=since)
-    if parent := task.get("parent"):
-        return f"{name} (child of {parent}): pane closed"
-    return f"{name}: pane closed"
+    return True
 
 
 def turn_end(
@@ -473,9 +492,24 @@ def watch(session: str | None = None) -> dict[str, Any]:
 
 
 def run_step(step: Step, terminal: str) -> None:
-    """Type what compact_step decided into a worker's pane."""
+    """Run what the watch decided for a worker: /compact, or moto end.
+
+    Closing or snoozing a task can take longer than a watch pass may, so moto
+    end runs in the background and tells the driver itself if it fails.
+    """
     if step.action == "compact":
         backend.prompt(step.agent, terminal, step.text)
+        return
+    state_dir().mkdir(parents=True, exist_ok=True)
+    text = [step.text] if step.text else []
+    with open(state_dir() / f"end-{step.agent}.log", "a") as log:
+        subprocess.Popen(
+            [*SELF, "end", step.agent, step.action, *text],
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
 
 
 def cmd_watch(args: argparse.Namespace) -> int:

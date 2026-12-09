@@ -20,6 +20,7 @@ from moto.common import (
     MotoError,
 )
 from moto.docsizes import cmd_doc_sizes
+from moto.ending import END_KINDS, cmd_end
 from moto.eventlog import cmd_log
 from moto.focusing import cmd_focus, cmd_pin
 from moto.listing import cmd_list
@@ -283,6 +284,18 @@ def parser() -> argparse.ArgumentParser:
     )
     add_when_timing(snooze)
     snooze.set_defaults(handler=cmd_snooze)
+
+    end = commands.add_parser(
+        "end",
+        help=argparse.SUPPRESS,
+        description="Run by the watch: close or snooze a task the user ended with"
+        + " a wrap, a snooze report or a closed pane, and tell the driver if that"
+        + " is refused.",
+    )
+    end.add_argument("agent")
+    end.add_argument("kind", choices=END_KINDS)
+    end.add_argument("text", nargs="*", help="The report's text")
+    end.set_defaults(handler=cmd_end)
 
     pr_check = commands.add_parser(
         "pr-check",

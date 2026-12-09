@@ -104,7 +104,14 @@ def report_reply(
 ) -> str:
     """What moto tells the worker about where its report went."""
     owner = parent or "the driver"
-    if kind in ADOPT_KINDS or passes_on:
+    if kind == "wrap":
+        return (
+            "Recorded. Once your turn ends, moto closes this task, or snoozes it"
+            + " while its PR is open."
+        )
+    if kind == "snooze":
+        return "Recorded. Once your turn ends, moto snoozes this task."
+    if passes_on:
         return f"Reported {kind} to the driver."
     if owned:
         return (

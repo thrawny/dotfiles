@@ -201,19 +201,31 @@ def test_report_from_a_turn_that_runs_on_wakes_after_settling(moto: ModuleType):
     assert moto.check(tasks, live("working", 1), settled) == ["abc-1 blocked: no creds"]
 
 
-def test_prompt_and_closed_pane_wake(moto: ModuleType):
+def ends(
+    moto: ModuleType,
+    tasks: dict[str, Any],
+    panes: dict[str, dict[str, Any]],
+    now: float,
+) -> tuple[list[str], list[tuple[str, str, str]]]:
+    """One check with steps: the driver's lines, and the steps the watch runs."""
+    steps: list[Any] = []
+    lines = moto.check(tasks, panes, now, [], steps)
+    return lines, [tuple(step) for step in steps]
+
+
+def test_prompt_wakes_and_a_closed_pane_ends_the_task(moto: ModuleType):
     tasks = {"abc-1": task()}
     assert moto.check(tasks, live("blocked", 2), 0) == [
         "abc-1: stalled at an approval or question prompt"
     ]
     grace = moto.PANE_GONE_GRACE
-    assert moto.check(tasks, {}, 10) == []
-    assert moto.check(tasks, {}, 10 + grace) == ["abc-1: pane closed"]
-    assert moto.check(tasks, {}, 20 + grace) == []
+    assert ends(moto, tasks, {}, 10) == ([], [])
+    assert ends(moto, tasks, {}, 10 + grace) == ([], [("abc-1", "pane", "")])
+    assert ends(moto, tasks, {}, 20 + grace) == ([], [])
     assert tasks["abc-1"]["closed_at"] == 10
 
 
-def test_closed_pane_of_a_task_the_user_owns_wakes_once_and_nothing_else(
+def test_closed_pane_of_a_task_the_user_owns_ends_it_once_and_nothing_else(
     moto: ModuleType,
 ):
     report = {"kind": "question", "text": "Which base?", "at": 100.0}
@@ -222,9 +234,9 @@ def test_closed_pane_of_a_task_the_user_owns_wakes_once_and_nothing_else(
     with moto.tasks_for_update() as tasks:
         tasks["abc-1"] = task(report=report, owner="user", owned_since=150.0)
         assert moto.check(tasks, live("done", 2), 200) == []
-        assert moto.check(tasks, {}, 300) == []
-        assert moto.check(tasks, {}, 300 + grace) == ["abc-1: pane closed"]
-        assert moto.check(tasks, {}, 400 + grace) == []
+        assert ends(moto, tasks, {}, 300) == ([], [])
+        assert ends(moto, tasks, {}, 300 + grace) == ([], [("abc-1", "pane", "")])
+        assert ends(moto, tasks, {}, 400 + grace) == ([], [])
     assert moto.read_tasks()["abc-1"]["closed_at"] == 300
     assert events(moto)[-1] | {"ts": 0} == {
         "v": 1,
@@ -253,12 +265,13 @@ def test_pane_back_within_the_grace_period_is_not_news(moto: ModuleType):
 def test_closed_mark_clears_when_the_pane_comes_back(moto: ModuleType):
     tasks = {"abc-1": task()}
     grace = moto.PANE_GONE_GRACE
+    closed = ([], [("abc-1", "pane", "")])
     moto.check(tasks, {}, 0)
-    assert moto.check(tasks, {}, grace) == ["abc-1: pane closed"]
+    assert ends(moto, tasks, {}, grace) == closed
     assert moto.check(tasks, live("idle", 2), grace + 1) == []
     assert "closed_at" not in tasks["abc-1"]
     moto.check(tasks, {}, grace + 2)
-    assert moto.check(tasks, {}, 2 * grace + 2) == ["abc-1: pane closed"]
+    assert ends(moto, tasks, {}, 2 * grace + 2) == closed
 
 
 def test_closed_pane_of_a_snooze_is_not_news(moto: ModuleType):
@@ -267,19 +280,63 @@ def test_closed_pane_of_a_snooze_is_not_news(moto: ModuleType):
     assert moto.check(tasks, {}, moto.PANE_GONE_GRACE) == []
 
 
-def test_closed_pane_of_a_child_task_is_news_once(moto: ModuleType):
+def test_end_snoozes_a_wrap_with_an_open_pr_and_tells_the_driver_of_a_refusal(
+    moto: ModuleType,
+):
+    pr = "https://github.com/o/r/pull/7"
+    with moto.tasks_for_update() as tasks:
+        tasks["abc-1"] = task(pr=pr)
+    done: list[tuple[str, Any]] = []
+    setattr(moto, "cmd_snooze", lambda a: done.append(("snooze", a.reason)) or 0)
+    setattr(moto, "cmd_close", lambda a: done.append(("close", a.agent)) or 0)
+
+    def end(kind: str, state: str, *text: str) -> int:
+        gh = json.dumps({"state": state, "number": 7})
+        with patch.object(moto, "run", return_value=gh):
+            args = argparse.Namespace(agent="abc-1", kind=kind, text=list(text))
+            return moto.cmd_end(args)
+
+    end("wrap", "OPEN", "All", "set")
+    end("wrap", "MERGED")
+    end("snooze", "OPEN", "CI", "is", "red")
+    end("pane", "OPEN")
+    assert done == [
+        ("snooze", ["PR #7 in review"]),
+        ("close", "abc-1"),
+        ("snooze", ["CI is red"]),
+        ("close", "abc-1"),
+    ]
+
+    def refuse(_args: Any) -> int:
+        raise moto.MotoError("abc-1 is working")
+
+    setattr(moto, "cmd_close", refuse)
+    with pytest.raises(moto.MotoError):
+        end("pane", "MERGED")
+    assert "abc-1: could not close it after its closed pane" in (
+        moto.take_notes() or ""
+    )
+
+
+def test_closed_pane_of_a_child_task_ends_it_once(moto: ModuleType):
     tasks = {"abc-1": task(parent="abc-9")}
     grace = moto.PANE_GONE_GRACE
-    assert moto.check(tasks, {}, 100) == []
-    closed = ["abc-1 (child of abc-9): pane closed"]
-    assert moto.check(tasks, {}, 100 + grace) == closed
-    assert moto.check(tasks, {}, 200 + grace) == []
+    assert ends(moto, tasks, {}, 100) == ([], [])
+    assert ends(moto, tasks, {}, 100 + grace) == ([], [("abc-1", "pane", "")])
+    assert ends(moto, tasks, {}, 200 + grace) == ([], [])
 
 
 @pytest.mark.parametrize("kind", ["wrap", "snooze"])
-def test_child_wrap_and_snooze_reach_the_driver_once(moto: ModuleType, kind: str):
+@pytest.mark.parametrize(
+    "fields",
+    [{}, {"owner": "user", "owned_since": 1.0}, {"parent": "abc-1"}],
+    ids=["driver", "user", "child"],
+)
+def test_wrap_and_snooze_end_the_task_once_its_turn_is_over(
+    moto: ModuleType, kind: str, fields: dict[str, Any]
+):
     with moto.tasks_for_update() as tasks:
-        tasks["abc-2"] = task(pane_id="w2:p1", agent="abc-2", parent="abc-1")
+        tasks["abc-2"] = task(pane_id="w2:p1", agent="abc-2", **fields)
     args = argparse.Namespace(
         kind=kind, text=["All", "set"], agent=None, to_driver=False
     )
@@ -287,9 +344,10 @@ def test_child_wrap_and_snooze_reach_the_driver_once(moto: ModuleType, kind: str
         assert moto.cmd_report(args) == 0
     tasks = moto.read_tasks()
     now = moto.time.time()
-    news = [f"abc-2 {kind} (child of abc-1): All set"]
-    assert moto.check(tasks, live("working", 2, "w2:p1"), now) == news
-    assert moto.check(tasks, live("done", 3, "w2:p1"), now) == []
+    assert ends(moto, tasks, live("working", 2, "w2:p1"), now) == ([], [])
+    ended = ([], [("abc-2", kind, "All set")])
+    assert ends(moto, tasks, live("done", 3, "w2:p1"), now) == ended
+    assert ends(moto, tasks, live("done", 3, "w2:p1"), now) == ([], [])
 
 
 @pytest.mark.parametrize("kind", ["done", "question", "blocked"])
@@ -361,27 +419,6 @@ def test_report_finds_its_task_by_pane_and_keeps_the_pr(moto: ModuleType):
     saved = moto.read_tasks()["abc-1"]
     assert saved["report"]["kind"] == "done"
     assert saved["pr"] == "https://github.com/o/r/pull/7"
-
-
-@pytest.mark.parametrize("kind", ["wrap", "snooze"])
-def test_wrap_and_snooze_wake_the_driver_and_the_user_keeps_the_task(
-    moto: ModuleType, kind: str
-):
-    now = moto.time.time()
-    user_typed(moto, now - 60)
-    old = {"kind": "question", "text": "Which base?", "at": now - 30}
-    seen = {"status": "working", "seq": 1, "report_at": now - 30}
-    with moto.tasks_for_update() as tasks:
-        tasks["abc-1"] = task(report=old, seen=seen, owner="user", owned_since=now - 60)
-    args = argparse.Namespace(
-        kind=kind, text=["Ship", "it"], agent=None, to_driver=False
-    )
-    with patch.dict("os.environ", {"HERDR_PANE_ID": "w1:p1"}):
-        assert moto.cmd_report(args) == 0
-    tasks = moto.read_tasks()
-    assert moto.check(tasks, live("done", 5), now + 1) == [f"abc-1 {kind}: Ship it"]
-    assert tasks["abc-1"]["owner"] == "user"
-    assert moto.check(tasks, live("done", 5), now + 2) == []
 
 
 def test_reports_while_the_user_owns_the_task_reach_the_driver_only_when_passed_on(
@@ -695,11 +732,10 @@ def test_wrap_from_a_session_the_user_started_adopts_it(
         True,
     )
     assert [e["event"] for e in events(moto)] == ["adopt", "report"]
-    # The driver hears of the wrap like any worker's.
+    # The watch ends it like any worker's.
     now = moto.time.time()
-    assert moto.check(moto.read_tasks(), live("done", 10, "w4:p2"), now) == [
-        "abc-7 wrap: All done."
-    ]
+    ended = ([], [("abc-7", "wrap", "All done.")])
+    assert ends(moto, moto.read_tasks(), live("done", 10, "w4:p2"), now) == ended
 
 
 @pytest.mark.usefixtures("claude_home")
@@ -2492,13 +2528,13 @@ def test_watch_skips_snoozed_tasks(moto: ModuleType):
 
 
 def test_watch_checks_a_child_task_without_counting_it(moto: ModuleType):
-    report = {"kind": "wrap", "text": "merged", "at": 1.0}
+    report = {"kind": "question", "text": "which?", "at": 1.0}
     with moto.tasks_for_update() as tasks:
-        tasks["abc-1"] = task(parent="abc-9", report=report)
+        tasks["abc-1"] = task(parent="abc-9", report=report, reports=[report])
     with patch.object(moto, "live_agents", return_value=live("done", 2)):
         assert moto.watch() == {
             "watching": 0,
-            "lines": ["abc-1 wrap (child of abc-9): merged"],
+            "lines": ["abc-1 question (child of abc-9, which is gone): which?"],
             "notes": None,
             "tasks": ["abc-1"],
         }
@@ -2513,14 +2549,19 @@ def test_watch_checks_the_pane_of_a_task_the_user_owns_without_counting_it(
     seen = {"status": "done", "gone_since": 0.0}
     with moto.tasks_for_update() as tasks:
         tasks["abc-1"] = task(owner="user", owned_since=now, seen=seen)
-    with patch.object(moto, "live_agents", return_value={}):
+    with (
+        patch.object(moto, "live_agents", return_value={}),
+        patch.object(moto.subprocess, "Popen") as popen,
+    ):
         assert moto.watch() == {
             "watching": 0,
-            "lines": ["abc-1: pane closed"],
+            "lines": [],
             "notes": None,
             "tasks": ["abc-1"],
         }
     assert moto.read_tasks()["abc-1"]["closed_at"] == 0.0
+    # Closing can outlast a watch pass, so moto end runs on its own.
+    assert popen.call_args.args[0][-3:] == ["end", "abc-1", "pane"]
 
 
 def test_watch_reports_news_once(moto: ModuleType):
