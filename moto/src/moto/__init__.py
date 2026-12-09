@@ -29,41 +29,43 @@ new one after /clear, and does that move by itself.
 Who decides, who owns a task, what a report means and what the driver hears
 are in moto/MODEL.md in dotfiles. This help covers the mechanism only.
 
-Ownership: the watch and moto report give a task to the user when the user's
-last prompt in its pane came after the task was last given back. A message the
-user typed while the worker was mid-turn counts from when it was queued, unless
-they pulled it back into the input box before sending it. Prompts from
-the driver, from the worker's parent, its children's reports and the /handoff,
-/takeoff and /compact commands moto submits are not the user's. The user gives
-a task back with a wrap or snooze report, or by naming a flow, after which the
-worker runs moto handback. A wake gives it back too. moto spawn --flow saves
-the task's flow and opens the worker's brief with a Flow: line, unless the
-brief has one. While it is grill, the user's prompts never take the task, and
-the worker's done report ends that. moto spawn --user starts a task the user owns. tasks.json marks a task the user owns with owner = "user".
+moto spawn records the owner MODEL.md gives a task, reading the flows the
+driver owns with work-config moto.driver_flows. The watch and moto report mark
+a task the user's, owner = "user" in tasks.json, at the user's first prompt in
+its pane. A message queued mid-turn counts unless the user pulled it back
+into the input box. Prompts from the driver, from the worker's parent, its
+children's reports and the /handoff, /takeoff and /compact commands moto
+submits are not the user's.
 
 Each moto watch is one pass, printed as JSON. The moto-watch Claude Code mod,
 which moto focus loads into the driver, runs a pass every few seconds and
 prompts the driver with the lines. Notes that scheduled jobs left ride along.
 A pass marks what it hands over as seen, so the mod passes its session id and
 only the session driver.json names gets lines. The watch stays quiet about everything else and logs it as an absorb event:
-a turn the worker already reported, a turn its background work outlives, the
-turns of a running handoff, and the turns of a grill. A closed pane is news
-once it has stayed gone for PANE_GONE_GRACE, so a session resumed in a new pane, which attach moves the
-task to, is never news. The task keeps a closed_at mark until a live pane
-clears it.
+a turn the worker already reported, a turn its background work outlives, and
+the turns of a running handoff. A pane counts as closed once it has stayed
+gone for PANE_GONE_GRACE, so a session resumed in a new pane, which attach
+moves the task to, never counts. The task keeps a closed_at mark until a live
+pane clears it.
 
 The user ends a worker's work by running the moto-wrap skill in its pane, which
 reports wrap, a done that also lists what still runs. The moto-snooze skill
 parks a worker that waits on something: it reports snooze with what the task
-waits on, and the driver runs moto snooze, since a worker that snoozes itself
-closes its own pane mid-turn.
+waits on, and --until-pr, --automerge or --until-check for the wake check. A
+worker that snoozes itself would close its own pane mid-turn. So once the
+worker's turn is over, the watch starts moto end in the background, with no
+driver turn. On a wrap it closes the task, or snoozes it as "PR #N in review"
+while its PR is open. On a snooze report it snoozes the task with the report's
+check, and on a closed pane it closes the task. When close or snooze refuses,
+moto end leaves the driver a note. Its output goes to end-<task>.log in the
+state folder.
 
 The user also runs those skills in Claude sessions they started by hand, which
 no task owns. A wrap or snooze from one adopts the session first: it
 becomes a task built from its terminal pane, its git checkout and its Claude
 session id, logged as an adopt event, and the report lands as usual. A report
-sent with --to-driver adopts it too, as a task the user owns, so the driver
-then hears only what it hears from any task the user owns. moto made
+sent with --to-driver adopts it too. Either way the task is the user's, so the
+driver hears only its --to-driver reports. moto made
 none of that session's surroundings, so close and snooze close only its tab,
 and remove its checkout only when it is a linked worktree that no other tab
 works in.
@@ -96,16 +98,9 @@ session ids and the goal, and then sends the brief from stdin, tagged as moto
 tell tags it. While a handoff runs, a marker on the task makes the watch absorb
 the handoff turn and the takeoff turn, since neither needs the driver.
 
-A worker that reaches a phase boundary, such as from grilling to implementing,
-runs moto report phase with the next phase. moto decides then, from the context
-size in the reporting session's transcript, and the reply says what to do.
-Under handoff_tokens, or with the size unknown, or when the user owns the task,
-the worker carries on in the same turn. Over it, the worker ends its turn and
-the watch starts moto handoff in the background. The driver hears only of a
-handoff that fails. A worker that ends a turn without a report over
+A worker the driver owns that ends a turn without a report over
 compact_tokens gets /compact, at most once per COMPACT_GROWTH tokens of growth.
-Both limits live in MOTO_HOME/settings.toml. A phase report from a worker
-another worker started goes to that worker.
+The limit lives in MOTO_HOME/settings.toml.
 
 moto doc-sizes warns when MODEL.md or the moto skill passes its character
 limit, and checks the files a [doc_limits] table in MOTO_HOME/settings.toml
@@ -145,8 +140,8 @@ so one that errors or already passes leaves the old one running. moto when
 --wake only adds a check.
 
 A worker can start workers of its own, which the driver's watch leaves to it,
-apart from what the user does in one: a wrap or snooze, or closing its
-pane, which reach the driver as for any task. The watch carries a child's done,
+apart from a --to-driver report, and the wrap, snooze or closed pane that moto
+end handles for any task. The watch carries a child's done,
 question and blocked reports to its parent instead: it prompts the parent's
 pane with each one, tagged as in [child done], once the parent is not mid-turn,
 even while the user owns the parent. While the user owns the child, its
