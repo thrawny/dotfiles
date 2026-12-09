@@ -40,6 +40,8 @@ def test_rerun_seeds_missing_files_and_keeps_existing_ones(tmp_path: Path) -> No
     (repo / "sub/CLAUDE.local.md").write_text("root\n")
     (repo / ".claude/settings.local.json").write_text('{"source": "root"}\n')
 
+    # A tag named like the branch must not stop the branch re-entering its worktree.
+    run("git", "tag", "topic")
     run(str(SCRIPT), "topic")
     worktree = tmp_path / "worktrees/repo/topic"
     assert (worktree / "sub/.envrc").read_text() == "root\n"

@@ -18,8 +18,10 @@ wt_dir=$("$script_dir/git-worktree-go" "$branch")
 if [[ -d "$wt_dir" ]]; then
   # Branch names that share a slug, such as feat/x and feat-x, share a path.
   # Reuse the folder only when it is this branch's worktree.
-  current=$(git -C "$wt_dir" symbolic-ref --quiet --short HEAD 2>/dev/null || true)
-  if [[ "$current" != "$branch" ]]; then
+  # Compare full refs: --short prints heads/<branch> when a tag has its name.
+  current=$(git -C "$wt_dir" symbolic-ref --quiet HEAD 2>/dev/null || true)
+  if [[ "$current" != "refs/heads/$branch" ]]; then
+    current=${current#refs/heads/}
     echo "git-worktree-new: $wt_dir exists but has ${current:-no branch} checked out, not $branch" >&2
     exit 1
   fi
