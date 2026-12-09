@@ -3188,6 +3188,31 @@ def test_rex_driver_block_skips_a_worker_in_moto_home(
     assert block and block["block_id"] == "block:driver"
 
 
+def test_rex_repo_session_uses_the_kept_session_named_after_the_repo(
+    moto: ModuleType, tmp_path: Path
+):
+    def block(session: str, label: str, cwd: Path) -> dict[str, Any]:
+        return {
+            "session_id": session,
+            "session_label": label,
+            "foreground": {"cwd": str(cwd)},
+        }
+
+    elsewhere = tmp_path / "elsewhere"
+    found = [
+        block("s-moto", "moto", elsewhere),
+        block("s-background", "background", elsewhere),
+    ]
+    with patch.object(moto.rex_backend, "checkout_folders", return_value=set()):
+        # A repo named like a kept session joins it, though no terminal is in the repo.
+        assert moto.rex_backend.repo_session(tmp_path / "moto", found) == "s-moto"
+        # Any other repo never lands in a kept session, even with terminals there.
+        with patch.object(
+            moto.rex_backend, "checkout_folders", return_value={str(elsewhere)}
+        ):
+            assert moto.rex_backend.repo_session(tmp_path / "other", found) is None
+
+
 def test_session_start_hook_records_a_rex_driver_over_a_stale_herdr_pane(
     moto: ModuleType, moto_home: Path
 ):

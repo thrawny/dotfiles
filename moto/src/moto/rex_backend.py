@@ -108,7 +108,8 @@ def repo_session(repo: Path, found: list[dict[str, Any]]) -> str | None:
     """The session that works on repo, found as init.lua's project_session
     does for Cmd+P, so the two agree: one labelled with the repo's name that
     has a terminal in the repo's checkouts, else one with most of its
-    terminals there. The moto and background sessions never count."""
+    terminals there. The moto and background sessions count only for the repo
+    that bears their name, which they hold whatever their terminals show."""
     folders = checkout_folders(repo)
     sessions: dict[str, list[int]] = {}
     labels: dict[str, str | None] = {}
@@ -123,6 +124,8 @@ def repo_session(repo: Path, found: list[dict[str, Any]]) -> str | None:
     best, best_matched = None, 0
     for session, (total, matched) in sessions.items():
         if labels[session] in KEPT_SESSIONS:
+            if labels[session] == repo.name:
+                return session
             continue
         if labels[session] == repo.name and matched > 0:
             return session
