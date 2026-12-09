@@ -135,7 +135,7 @@ def rex_blocks() -> dict[str, dict[str, Any]] | None:
 def background_move(sessions: list[dict[str, Any]]) -> dict[str, str] | None:
     """The session.move arguments that put `background` first, or None when it
     is first or missing."""
-    ids = [s.get("session_id") for s in sessions]
+    ids = [s["session_id"] for s in sessions]
     for index, session in enumerate(sessions):
         if session.get("label") == BACKGROUND_LABEL:
             if index == 0:
