@@ -5,6 +5,8 @@ export type Pass = {
   notes: string | null
   // Every task moto tracks.
   tasks: string[]
+  // Set, with nothing else found, when the calling session is not the driver: the driver's session id.
+  other_driver?: string
 }
 
 declare module 'claude-code' {

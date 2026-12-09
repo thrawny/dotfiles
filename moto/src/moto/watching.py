@@ -28,7 +28,7 @@ from moto.common import (
     flow_line,
     state_dir,
 )
-from moto.driverstate import take_notes
+from moto.driverstate import read_driver, take_notes
 from moto.sessions import context_tokens, last_turn, settings
 from moto.store import (
     drop_held,
@@ -417,14 +417,38 @@ def pane_watched(task: dict[str, Any]) -> bool:
     return not task.get("snoozed")
 
 
-def watch() -> dict[str, Any]:
+def other_driver(session: str | None) -> str | None:
+    """The driver's session id when it is not this session's, or None.
+
+    A pass marks what it hands over as seen, so only the driver may run one.
+    Another Claude process can still load the mod: a terminal whose session
+    moved to the background keeps its own copy running. Its passes would take
+    the driver's lines into a session nobody reads.
+    """
+    driver = read_driver().get("session")
+    if session and driver and session != driver:
+        return str(driver)
+    return None
+
+
+def watch(session: str | None = None) -> dict[str, Any]:
     """One pass for the moto-watch mod, which runs it every few seconds in the driver.
 
     watching counts the tasks the pass covers, lines has one line per worker that
     needs the driver, and notes holds what scheduled jobs left, removed as the
     pass hands them over, or None. tasks names every task moto tracks, so the mod
-    can drop held lines of a task closed since.
+    can drop held lines of a task closed since. A pass from a session other than
+    the driver's, which other_driver decides, reads nothing and names the
+    driver's session in other_driver.
     """
+    if driver := other_driver(session):
+        return {
+            "other_driver": driver,
+            "watching": 0,
+            "lines": [],
+            "notes": None,
+            "tasks": [],
+        }
     outbox: list[Delivery] = []
     steps: list[Step] = []
     with tasks_for_update() as tasks:
@@ -490,6 +514,6 @@ def run_step(step: Step, terminal: str, flow: str | None = None) -> None:
             process.stdin.close()
 
 
-def cmd_watch(_: argparse.Namespace) -> int:
-    print(json.dumps(watch()))
+def cmd_watch(args: argparse.Namespace) -> int:
+    print(json.dumps(watch(args.session)))
     return 0

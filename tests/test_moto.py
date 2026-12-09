@@ -2571,6 +2571,21 @@ def test_watch_reports_news_once(moto: ModuleType):
         }
 
 
+def test_watch_leaves_news_for_the_driver_session(moto: ModuleType):
+    moto.write_driver(pane_id="w1:p1", session="s1")
+    with moto.tasks_for_update() as tasks:
+        tasks["abc-1"] = task(report={"kind": "question", "text": "which?", "at": 1})
+    with patch.object(moto, "live_agents", return_value=live("done", 1)):
+        assert moto.watch("s0") == {
+            "other_driver": "s1",
+            "watching": 0,
+            "lines": [],
+            "notes": None,
+            "tasks": [],
+        }
+        assert moto.watch("s1")["lines"] == ["abc-1 question: which?"]
+
+
 def test_watch_hands_a_job_note_over_once(moto: ModuleType, jobs_home: Path):
     write_job(
         jobs_home,
@@ -3106,7 +3121,9 @@ def rex_block(block_id: str, folder: Path, label: str | None = None) -> dict[str
     }
 
 
-def test_rex_focus_driver_returns_the_drivers_own_tab(moto: ModuleType, moto_home: Path):
+def test_rex_focus_driver_returns_the_drivers_own_tab(
+    moto: ModuleType, moto_home: Path
+):
     block = rex_block("block:driver", moto_home)
     with (
         patch.object(moto.rex_backend, "blocks", return_value=[block]),

@@ -205,6 +205,11 @@ def parser() -> argparse.ArgumentParser:
     watch = commands.add_parser(
         "watch", help="One pass, as JSON, of what needs the driver"
     )
+    watch.add_argument(
+        "--session",
+        help="The calling Claude session's id: a pass from any session but the"
+        + " driver's reads nothing",
+    )
     watch.set_defaults(handler=cmd_watch)
 
     close = commands.add_parser(

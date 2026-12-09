@@ -3,13 +3,14 @@ import { expect, mock, test } from 'claude-code/testing'
 
 import type { Pass } from '../types'
 
-type World = { runs: number; prompts: string[]; status: (string | undefined)[] }
+type World = { runs: number; prompts: string[]; status: (string | undefined)[]; refusals: number }
 
 // Answers every event the mod raises beneath it: each moto pass hands out the next
-// of `passes`, then quiet ones.
-function world(on: On, passes: Pass[], env: Record<string, string> = {}, hangs = 0): World {
-  const seen: World = { runs: 0, prompts: [], status: [] }
+// of `passes`, then quiet ones. The first `refusals` prompts are dropped.
+function world(on: On, passes: Pass[], env: Record<string, string> = {}, hangs = 0, refusals = 0): World {
+  const seen: World = { runs: 0, prompts: [], status: [], refusals }
   mock.env(on, env)
+  on('session.info', () => ({ value: { transcriptPath: '/projects/moto/s1.jsonl' } }))
   on('session.start', ($, e) => ({ cwd: e.cwd }))
   on('session.end', ($, e) => ({ sessionId: e.sessionId }))
   on('turn.start', ($, e) => ({ turnId: e.turnId }))
@@ -30,6 +31,10 @@ function world(on: On, passes: Pass[], env: Record<string, string> = {}, hangs =
     }
   })
   on('prompt.submit', ($, e) => {
+    if (seen.refusals > 0) {
+      seen.refusals -= 1
+      return { drop: 'a Stop stands' }
+    }
     seen.prompts.push(e.text)
     return { text: e.text }
   })
@@ -139,4 +144,16 @@ test('a stopped timer comes back at the next turn', async ($, on) => {
   await $.turn.start({ text: 'hi', turnId: 't1' })
   await clock.advance(3000)
   expect(seen.runs).toBe(1)
+})
+
+test('news a refused prompt carried reaches the driver with the next pass', async ($, on) => {
+  const clock = mock.clock(on)
+  const seen = world(on, [NEWS, MORE], {}, 0, 1)
+  await $.session.start({ cwd: '/moto', surface: 'terminal', isInteractive: true })
+  await clock.advance(3000)
+  expect(seen.prompts).toEqual([])
+  await clock.advance(3000)
+  expect(seen.prompts).toEqual([
+    '[moto watch]\nabc-1 question: which?\nabc-2: pane closed\n\n[job] Review widgets#7.',
+  ])
 })

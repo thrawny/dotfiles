@@ -92,19 +92,36 @@ async function refreshQuestions($: EngineInterface) {
   await $.ui.open({ id: PANE, title: paneTitle(open) })
 }
 
+// The pass that found them already marked them seen, so a refused prompt puts
+// them back for the next pass to deliver. Not awaited: a submit from the
+// turn.complete hook waits for that turn to end.
 async function deliver($: EngineInterface) {
   if (turns.size > 0) {
     return
   }
-  const held = await read($, lines)
-  const left = await read($, notes)
+  let held: readonly string[] = []
+  let left: readonly string[] = []
+  await update($, lines, now => ((held = now), []))
+  await update($, notes, now => ((left = now), []))
   if (held.length === 0 && left.length === 0) {
     return
   }
-  await update($, lines, () => [])
-  await update($, notes, () => [])
   const parts = held.length > 0 ? [[TAG, ...held].join('\n'), ...left] : left
-  void $.prompt.submit({ text: parts.join('\n\n') })
+  const putBack = async (why: string) => {
+    $.ui.status(`moto watch: prompt refused (${why}), retrying`)
+    await update($, lines, now => [...held, ...now])
+    await update($, notes, now => [...left, ...now])
+  }
+  void $.prompt.submit({ text: parts.join('\n\n') }).then(
+    result => (result.drop === undefined ? undefined : putBack(result.drop)),
+    error => putBack(error instanceof Error ? error.message : String(error)),
+  )
+}
+
+// A transcript file is named after its session.
+async function sessionId($: EngineInterface) {
+  const { transcriptPath } = await $.session.info()
+  return transcriptPath.split('/').pop()?.replace(/\.jsonl$/, '') ?? ''
 }
 
 async function poll($: EngineInterface) {
@@ -119,12 +136,20 @@ async function poll($: EngineInterface) {
     await refreshQuestions($).catch(error => {
       $.ui.status(error instanceof Error ? error.message : String(error))
     })
-    const { exitCode, stdout, stderr } = await $.process.run(['moto', 'watch'], { timeoutMs: RUN_TIMEOUT_MS })
+    const session = await sessionId($)
+    const { exitCode, stdout, stderr } = await $.process.run(
+      ['moto', 'watch', ...(session ? ['--session', session] : [])],
+      { timeoutMs: RUN_TIMEOUT_MS },
+    )
     if (exitCode !== 0) {
       $.ui.status(stderr.trim().split('\n')[0] || `moto watch exited ${exitCode}`)
       return
     }
     const pass = JSON.parse(stdout) as Pass
+    if (pass.other_driver !== undefined) {
+      $.ui.status(`not the driver: session ${pass.other_driver} is`)
+      return
+    }
     $.ui.status(`watching ${pass.watching}`)
     // A line held for a task closed since is no longer news.
     const tracked = new Set(pass.tasks)
