@@ -22,29 +22,29 @@ A brief is self-contained: the goal, the repository, the context, the constraint
 
 ## Owners (MODEL.md §2)
 
-Jonas takes a task when a message he wrote appears in its thread after the task was last given back. An answer to the worker's question counts too. `t3_thread_read` shows his messages with `createdBy: user`. The driver's messages, other threads' messages and scheduled prompts show `createdBy: agent` and never take a task. While the task's flow is grill, his answers to the grill's questions don't take it either (MODEL.md §5).
+You own a task only when you launched it with a flow that `work-config moto.driver_flows` lists, or with any flow when that prints nothing. Jonas owns every other task you launch from the start: say so in its brief and the roster. Jonas takes a task you own when a message he wrote appears in its thread after you launched it, and it stays his for good. An answer to the worker's question counts too. `t3_thread_read` shows his messages with `createdBy: user`. The driver's messages, other threads' messages and scheduled prompts show `createdBy: agent` and never take a task.
 
-Check the owner whenever you read a worker thread: on its reports, on Jonas's messages and on each hourly check. Set the owner in the roster when it changes. While Jonas owns a task, don't direct it, and treat its reports as information, not permission. The worker gives the task back with a `handback` message when Jonas names a flow or says "back to the driver". A wrap or a snooze also gives it back.
+Check the owner whenever you read a worker thread: on its reports, on Jonas's messages and on each hourly check. Set the owner in the roster when it changes. While Jonas owns a task, don't direct it, and treat its reports as information, not permission.
 
-## What the driver hears (MODEL.md §3, §4)
+## What the driver hears (MODEL.md §3)
 
-A worker reports with a message whose first line is `report <kind>: <one line>`, where kind is done, question, blocked, wrap or snooze, or `report <kind> to-driver: <one line>` when it must reach you whoever owns the task. A delegated task's result arrives by itself.
+A worker reports with a message whose first line is `report <kind>: <one line>`, where kind is done, question, blocked, wrap or snooze, or `report <kind> to-driver: <one line>` when it must reach you whoever owns the task. A delegated task's result arrives by itself. From a task Jonas owns, act only on `to-driver` reports, wraps and snoozes. Wraps and snoozes are bookkeeping that T3 cannot do for you.
 
-T3 sends no notice when a top-level thread's turn ends without a report, so look for the stall signal when you read the thread. The run completed, no report came after the turn began, and `pendingBackgroundTasks` is empty. A pending request, which `pendingRequestCount` counts, is the other stall signal. A thread Jonas settled, archived or deleted is the closed pane. Don't start a polling loop.
+T3 sends no notice when a top-level thread's turn ends without a report, so look for the stall signal when you read a thread you own. The run completed, no report came after the turn began, and `pendingBackgroundTasks` is empty. A pending request, which `pendingRequestCount` counts, is the other stall signal. A thread Jonas settled, archived or deleted is the closed pane. Don't start a polling loop.
 
 Use `task_status` when you need a delegated task's result mid-turn. Answer worker questions from the brief and earlier decisions. Bring a decision only Jonas can make to this thread, with enough context to answer it. `t3_pending_request` answers an approval only within existing authority. Start an independent review round as a fresh delegation.
 
-## Flows (MODEL.md §5)
+## Flows (MODEL.md §4)
 
-Pick a flow for every task when you launch it, and name it in the brief and the roster. The workspace's `flows.md` defines them.
+Jonas picks the flow of every task. Recommend one in one line before you launch, and name his pick in the brief and the roster. The workspace's `flows.md` defines them.
 
-## Snooze and the end of a task (MODEL.md §6)
+## Snooze and the end of a task (MODEL.md §3, §5)
 
-A `report snooze` names what the task waits on. Snooze its thread with `t3_thread_organize` and `snoozedUntil` when the wait has a date. Otherwise record the wait and check it on the hourly check. The thread and its checkout stay.
+A `report wrap` ends the task. A `report snooze` names what the task waits on. Snooze its thread with `t3_thread_organize` and `snoozedUntil` when the wait has a date. Otherwise record the wait and check it on the hourly check. The thread and its checkout stay.
 
 A task ends when its PR merged, when Jonas wrapped it, or when Jonas settled, archived or deleted its thread himself. A `done` never ends a task. Close a merged task only once its worker's turn is over, because a ship worker deploys and verifies after the merge in the same turn. When a task ends, settle its thread with `t3_thread_organize`, unless it is gone, and read `settled: true` back. Then copy its roster entry into the history and delete it from the roster. Removing a worktree is separate, and follows the repository's cleanup rules.
 
-## Decisions made ahead of time (MODEL.md §7)
+## Decisions made ahead of time (MODEL.md §6)
 
 A scheduled prompt from `schedule_task`, or an away note, starts only what it names. Anything else it finds becomes a proposal for Jonas. When he goes away, keep his note word for word in the history. When he is back, summarize what happened, what finished and what waits on him.
 
