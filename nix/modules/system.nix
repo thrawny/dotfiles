@@ -97,6 +97,11 @@ in
       zsh = {
         enable = true;
         enableGlobalCompInit = false; # Home Manager handles compinit
+        # Matches home/shared/zsh.nix for the users Home Manager does not
+        # manage, such as the agent accounts: an unmatched glob reaches the
+        # command as typed. zsh reads /etc/zshenv even under -f, so the test
+        # leaves `zsh -f` with zsh's default, as on the Mac.
+        shellInit = "[[ -o rcs ]] && setopt NO_NOMATCH";
       };
       # Enable nix-ld for running non-Nix binaries
       nix-ld = {

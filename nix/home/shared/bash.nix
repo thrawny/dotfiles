@@ -4,6 +4,11 @@
     bash = {
       enable = true;
       enableCompletion = false;
+      # Home Manager's own guard below this ends a non-interactive shell with
+      # status 1, which `bash -lc exit` then reports.
+      bashrcExtra = ''
+        [[ $- == *i* ]] || return 0
+      '';
       historyControl = [
         "ignoredups"
         "ignorespace"

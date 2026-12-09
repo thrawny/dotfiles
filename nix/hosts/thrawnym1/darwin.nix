@@ -14,7 +14,13 @@ in
 
   # Determinate continues to own the Nix daemon and nix.conf.
   nix.enable = false;
-  programs.zsh.enable = true;
+  programs.zsh = {
+    enable = true;
+    # Home Manager runs compinit and Starship draws the prompt. Left on, these
+    # repeat both in /etc/zshrc for every interactive shell.
+    enableGlobalCompInit = false;
+    promptInit = "";
+  };
 
   services.tailscale.enable = true;
   launchd.daemons.tailscaled.serviceConfig.KeepAlive = true;

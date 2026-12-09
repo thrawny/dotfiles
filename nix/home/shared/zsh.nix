@@ -36,12 +36,51 @@ let
     ];
 in
 {
+  # compinit -C below never looks for new completion files, so drop the dump
+  # when Home Manager may have changed the installed packages.
+  home.activation.resetZcompdump = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+    run rm -f ${lib.escapeShellArg "${config.programs.zsh.dotDir}/.zcompdump"}
+  '';
+
   programs = {
     zsh = {
       enable = true;
       enableCompletion = true;
       autosuggestion.enable = true;
       syntaxHighlighting.enable = true;
+
+      # compinit's audit of every fpath directory costs about 60 ms a shell.
+      # -C skips it and trusts the dump. Once the dump is a day old, one shell
+      # runs the full compinit, which rewrites the dump when the number of
+      # completion files or the zsh version changed. Activation deletes the
+      # dump, so a Home Manager switch shows its new completions in the next
+      # shell. A completion installed any other way, as by `brew install`,
+      # can take a day to show, and `rm ~/.zcompdump` brings it at once.
+      completionInit = ''
+        autoload -U compinit
+        zcompdump=''${ZDOTDIR:-$HOME}/.zcompdump
+        zcompdump_fresh=($zcompdump(N.mh-24))
+        if (( $#zcompdump_fresh )); then
+          compinit -C
+        else
+          # -i skips a directory the audit calls insecure, such as a
+          # group-writable Homebrew share/zsh, where compinit would stop to ask.
+          compinit -i
+          # Restart the day. A read-only home, as in the sandbox, cannot, so
+          # once its dump is a day old every shell there runs the full compinit.
+          [[ -w $zcompdump ]] && touch $zcompdump
+        fi
+        unset zcompdump zcompdump_fresh
+      '';
+
+      # Every zsh reads .zshenv, also an agent's command shell, `zsh -lc` and
+      # a command run over ssh.
+      envExtra = ''
+        # An unquoted ? or * that matches no file reaches the command as typed,
+        # as in bash. zsh's default aborts the whole command line, as with
+        # `gh api repos/acme/widgets?per_page=1`.
+        setopt NO_NOMATCH
+      '';
 
       # macOS /etc/zprofile runs `path_helper`, which rebuilds PATH as
       # /etc/paths + /etc/paths.d/* + inherited-PATH-appended. Every nested
@@ -153,6 +192,13 @@ in
       ];
 
       initContent = lib.mkMerge [
+        (lib.mkOrder 100 ''
+          # Agents and scripts get a bare shell: no aliases, plugins or
+          # functions. Claude Code sources this file from a non-interactive
+          # zsh when a session starts and replays every alias, function and
+          # option it finds before each command.
+          [[ -o interactive ]] || return 0
+        '')
         (lib.mkBefore ''
           # ===== Exports =====
           # Replicate Oh My Zsh's WORDCHARS behavior
@@ -167,6 +213,18 @@ in
             ZVM_LINE_INIT_MODE=$ZVM_MODE_INSERT
           fi
 
+          # ===== macOS: Homebrew =====
+          # What `brew shellenv` prints, without starting brew in every shell.
+          # It sits before compinit so Homebrew's completions are indexed.
+          if [[ -x /opt/homebrew/bin/brew ]]; then
+            export HOMEBREW_PREFIX=/opt/homebrew
+            export HOMEBREW_CELLAR=/opt/homebrew/Cellar
+            export HOMEBREW_REPOSITORY=/opt/homebrew
+            export INFOPATH="/opt/homebrew/share/info:''${INFOPATH:-}"
+            fpath[1,0]=/opt/homebrew/share/zsh/site-functions
+            path[1,0]=(/opt/homebrew/bin /opt/homebrew/sbin)
+          fi
+
           # ===== Autosuggestion configuration (before plugin loads) =====
           ZSH_AUTOSUGGEST_PARTIAL_ACCEPT_WIDGETS+=(
             forward-word
@@ -175,15 +233,8 @@ in
           )
         '')
         ''
-          # ===== macOS: Homebrew =====
-          if [[ "$(uname)" == "Darwin" ]]; then
-            [[ -x /opt/homebrew/bin/brew ]] && eval "$(/opt/homebrew/bin/brew shellenv)"
+          if [[ $OSTYPE == darwin* ]]; then
             alias cct='security find-generic-password -s "Claude Code-credentials" -w | jq -c "{claudeAiOauth}"'
-          fi
-
-          # Homebrew completions (macOS)
-          if type brew &>/dev/null; then
-            FPATH=$(brew --prefix)/share/zsh/site-functions:$FPATH
           fi
 
           # ===== Completion Configuration =====
@@ -191,22 +242,21 @@ in
           zstyle ':completion:*' list-colors "''${(s.:.)LS_COLORS}"
           zstyle ':completion:*' menu select
 
-          # zmx: Homebrew installs don't ship _zmx into site-functions
-          if type brew &> /dev/null && command -v zmx &> /dev/null; then
-            source <(zmx completions zsh)
-          fi
+          # zmx's completion file defines _zmx without calling it, so loading
+          # it from fpath completes nothing on the first Tab. Sourcing it works
+          # at once and costs 2 ms.
+          (( $+commands[zmx] )) && source <(zmx completions zsh)
 
-          # ===== kubectl =====
-          if command -v kubectl &> /dev/null; then
-            source <(kubectl completion zsh)
-          fi
+          # kubectl's own _kubectl on fpath loads on first use. Generating it
+          # here cost every shell 24 ms, so do that only where no file exists.
+          (( $+_comps[kubectl] || ! $+commands[kubectl] )) || source <(kubectl completion zsh)
 
           # ===== Conditional aliases =====
-          if bat --version &>/dev/null && [[ -o interactive ]]; then
+          if (( $+commands[bat] )); then
             alias cat='bat --style=grid,snip --theme "Monokai Extended Origin"'
           fi
 
-          if command -v eza &>/dev/null && [[ -o interactive ]]; then
+          if (( $+commands[eza] )); then
             alias ls='eza --icons --group-directories-first'
             # Monokai spectrum palette: purple dirs, orange exec, pink perms, cyan user
             export EZA_COLORS="${ezaColors}"
@@ -285,8 +335,7 @@ in
           bindkey ^f forward-word
 
           # ===== Zoxide =====
-          # Only init for interactive shells (avoids broken Claude Code snapshot)
-          [[ -o interactive ]] && eval "$(zoxide init --cmd cd zsh)"
+          eval "$(zoxide init --cmd cd zsh)"
 
           # ===== Secrets & Local Overrides =====
           if [[ -z "$SANDBOX" ]] && [ -f ~/.secrets ]; then
@@ -338,7 +387,7 @@ in
 
     zoxide = {
       enable = true;
-      # Manual integration below - conditional based on CLAUDE env var
+      # Initialized in initContent above.
       enableZshIntegration = false;
     };
   };
