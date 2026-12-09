@@ -70,9 +70,13 @@ def rex(*args: str, timeout: int = 30, stdin: str | None = None) -> str:
 def blocks() -> list[dict[str, Any]]:
     """Every terminal block on the server, or none when no server runs."""
     command = [rex_binary(), "--autostart=false", "do", str(AGENTS_SCRIPT)]
+    # rex do targets REX_BLOCK, and a background session keeps the id of a
+    # block that may have closed since. With that block gone, rex refuses to
+    # pick a session. The script lists every block, so it needs no target.
+    env = {k: v for k, v in os.environ.items() if k != "REX_BLOCK"}
     try:
         result = subprocess.run(
-            command, capture_output=True, text=True, timeout=30, check=False
+            command, capture_output=True, text=True, timeout=30, check=False, env=env
         )
     except FileNotFoundError as error:
         raise MotoError(f"Required executable not found: {command[0]}") from error
