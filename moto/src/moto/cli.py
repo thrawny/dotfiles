@@ -114,8 +114,7 @@ def parser() -> argparse.ArgumentParser:
         "--user",
         action="store_true",
         help="Start a task the user owns from the start, such as a review session:"
-        + " the driver hears only its wrap, snooze, --to-driver reports and"
-        + " closed pane",
+        + " the driver hears only its --to-driver reports",
     )
     spawn.add_argument(
         "--flow",
@@ -178,8 +177,9 @@ def parser() -> argparse.ArgumentParser:
     report.add_argument(
         "--to-driver",
         action="store_true",
-        help="Reach the driver even while the user owns this task, or"
-        + " from one another worker started; for when the user asks",
+        help="Reach the driver whoever owns this task: the one way a task the"
+        + " user owns, or one another worker started, reaches it. For a ticket"
+        + " request, or what the user asks to pass on",
     )
     report.set_defaults(handler=cmd_report)
 

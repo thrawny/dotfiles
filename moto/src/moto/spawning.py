@@ -179,7 +179,10 @@ def cmd_spawn(args: argparse.Namespace) -> int:
     where = f"{Path(info['repo']).name} {info.get('branch') or '(main checkout)'}"
     print(f"Started {info['agent']} on {where}")
     if user:
-        print(f"The user owns {info['agent']}; the driver hears only its wrap.")
+        print(
+            f"The user owns {info['agent']}; the driver hears only its --to-driver"
+            + " reports."
+        )
     elif parent:
         print(
             f"{info['agent']}'s done, question and blocked reports arrive in this"
