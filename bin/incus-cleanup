@@ -9,7 +9,10 @@ main() {
   local user="thrawny"
   local archive_dir="$HOME/.local/share/incus-cleanup"
   local keep=false
+  local container_given=false
 
+  # A mistyped --keep must not fall through to the delete, so reject anything
+  # unrecognised before touching the container.
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --keep)
@@ -27,8 +30,18 @@ main() {
         usage
         return 0
         ;;
+      -*)
+        echo "incus-cleanup: unknown option: $1" >&2
+        usage >&2
+        return 2
+        ;;
       *)
+        if [[ "$container_given" == true ]]; then
+          echo "incus-cleanup: more than one container given: $container, $1" >&2
+          return 2
+        fi
         container="$1"
+        container_given=true
         ;;
     esac
     shift
