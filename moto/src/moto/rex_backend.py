@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from moto.common import MotoError, run
+from moto.driverstate import read_driver
 
 AGENTS_SCRIPT = Path(__file__).with_name("rex_agents.lua")
 # rex exits with this status when no server answers.
@@ -65,6 +66,10 @@ def rex_installed() -> bool:
 def rex(*args: str, timeout: int = 30, stdin: str | None = None) -> str:
     # Never start a server: moto only drives the one its workers run in.
     return run([rex_binary(), "--autostart=false", *args], timeout=timeout, stdin=stdin)
+
+
+# The label of the window that holds the driver, kept by hand and by moto focus.
+DRIVER_WINDOW = "driver"
 
 
 def blocks() -> list[dict[str, Any]]:
@@ -221,7 +226,8 @@ def rename(terminal: str, name: str | None) -> None:
 
 
 def name_tab(terminal: str, tab: str) -> None:
-    if tab:
+    # The driver's window stays `driver`, whatever pane a task is moved to.
+    if tab and terminal != read_driver().get("pane_id"):
         rex("window", "rename", "-s", terminal, tab, "claude")
 
 
@@ -358,7 +364,7 @@ def focus_driver(
                 "--cwd",
                 str(home),
                 "--window",
-                "claude",
+                DRIVER_WINDOW,
                 "--keep-open",
                 "--json",
                 "--",
@@ -373,6 +379,8 @@ def focus_driver(
         }
         rename(found["block_id"], "driver")
         put_first(found["session_id"])
+    # A driver started by hand or by an older moto may carry another label.
+    rex("window", "rename", "-s", found["block_id"], found["window_id"], DRIVER_WINDOW)
     rex("focus", "-s", found["block_id"], found["block_id"])
     return found
 

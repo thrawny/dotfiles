@@ -91,3 +91,22 @@ def test_background_already_first_or_missing_moves_nothing(decorator: ModuleType
     assert decorator.background_move(sessions("background", "moto")) is None
     assert decorator.background_move(sessions("moto", "widgets")) is None
     assert decorator.background_move([]) is None
+
+
+def test_driver_window_is_never_relabelled(decorator: ModuleType):
+    calls: list[tuple[str, ...]] = []
+    original = decorator.rex
+    decorator.rex = lambda *args, **kwargs: calls.append(args) or ""
+    try:
+        deco = decorator.Decorator()
+        deco.driver_block = "block:d"
+        worker = decorator.Worker(
+            name="driver", block_id="block:d", window_id="w1", task={}, block={}
+        )
+        deco.label(worker)
+        assert calls == []
+        deco.driver_block = "block:other"
+        deco.label(worker)
+        assert calls and calls[0][:2] == ("window", "rename")
+    finally:
+        decorator.rex = original

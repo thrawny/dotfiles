@@ -3168,6 +3168,31 @@ def test_rex_focus_driver_returns_the_drivers_own_tab(
     }
 
 
+def test_rex_focus_driver_labels_the_window_driver(moto: ModuleType, moto_home: Path):
+    block = rex_block("block:driver", moto_home)
+    with (
+        patch.object(moto.rex_backend, "blocks", return_value=[block]),
+        patch.object(moto.rex_backend, "rex") as rex,
+    ):
+        moto.rex_backend.focus_driver(moto_home, ["claude"], None, set())
+    rex.assert_any_call(
+        "window", "rename", "-s", "block:driver", "window:block:driver", "driver"
+    )
+
+
+def test_rex_name_tab_leaves_the_drivers_window_alone(moto: ModuleType):
+    with (
+        patch.object(
+            moto.rex_backend, "read_driver", return_value={"pane_id": "block:d"}
+        ),
+        patch.object(moto.rex_backend, "rex") as rex,
+    ):
+        moto.rex_backend.name_tab("block:d", "w1")
+        rex.assert_not_called()
+        moto.rex_backend.name_tab("block:w", "w2")
+        rex.assert_called_once_with("window", "rename", "-s", "block:w", "w2", "claude")
+
+
 def test_rex_focus_driver_returns_the_tab_of_a_driver_it_starts(
     moto: ModuleType, moto_home: Path
 ):

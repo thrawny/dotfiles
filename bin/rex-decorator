@@ -534,13 +534,13 @@ class Decorator:
             self.names = names
             self.polled = time.monotonic()
             self.decorate(workers)
+        self.driver(blocks)
         for worker in workers:
             self.label(worker)
             text = waiting_text(
                 worker.task, worker.block, self.working_since.get(worker.block_id)
             )
             self.record(worker.block_id, worker.pid, text)
-        self.driver(blocks)
         self.write_state(workers)
 
     def workers(self, blocks: dict[str, dict[str, Any]]) -> list[Worker]:
@@ -601,6 +601,8 @@ class Decorator:
             self.links[worker.block_id] = links
 
     def label(self, worker: Worker) -> None:
+        if worker.block_id == self.driver_block:
+            return  # the driver's window is named `driver` by hand
         label = tab_label(
             worker.title,
             self.tokens.get(worker.block_id, []),
