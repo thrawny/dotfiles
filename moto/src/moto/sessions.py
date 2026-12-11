@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import tomllib
 from pathlib import Path
@@ -263,6 +264,35 @@ def continuations(session: str, hops: int = 5) -> list[str]:
         found.append(moved)
         session = moved
     return found
+
+
+def session_pids(session: str) -> set[int]:
+    """The live Claude processes running this session or one it continued in.
+
+    Claude writes sessions/<pid>.json for each process it runs, whatever
+    folder or terminal it runs in, and removes the file when it exits.
+    """
+    wanted = {session, *continuations(session)}
+    found: set[int] = set()
+    for path in (CLAUDE_HOME / "sessions").glob("*.json"):
+        try:
+            record = json.loads(path.read_text())
+            pid = int(record["pid"])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if record.get("sessionId") in wanted and pid_alive(pid):
+            found.add(pid)
+    return found
+
+
+def pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
 
 
 def session_cwd(path: Path) -> str | None:

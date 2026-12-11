@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from moto.common import BACKGROUND_WORKSPACE, MotoError, run
+from moto.sessions import session_pids
 
 
 def herdr_binary() -> str:
@@ -204,10 +205,30 @@ def put_first(workspace: str) -> None:
 
 
 def focus_driver(
-    home: Path, role_env: dict[str, str], plugin_dir: Path, driver_pane: str | None
+    home: Path,
+    role_env: dict[str, str],
+    plugin_dir: Path,
+    driver_pane: str | None,
+    session: str | None = None,
 ) -> None:
-    """Focus the driver, starting it in home when no workspace is open there."""
+    """Focus the driver, starting it in home when no workspace is open there.
+
+    The driver's recorded pane counts wherever it runs. A recorded session that
+    still runs with no pane to show it, as a background session, starts nothing.
+    """
     workspace = checkout_workspace(str(home))
+    if workspace is None and driver_pane:
+        agents = herdr("agent", "list")["agents"]
+        workspace = next(
+            X,
+            None,
+        )
+    if workspace is None and session and (pids := session_pids(session)):
+        raise MotoError(
+            f"The driver's Claude session {session} runs as pid"
+            + f" {', '.join(map(str, sorted(pids)))}, but no Herdr pane shows it."
+            + " Focus starts no second driver. Close that process to start a new one."
+        )
     if workspace is None:
         env = [arg for k, v in role_env.items() for arg in ("--env", f"{k}={v}")]
         pane = herdr(

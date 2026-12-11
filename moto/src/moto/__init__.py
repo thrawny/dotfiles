@@ -26,6 +26,13 @@ task to that pane, so moto stops calling it gone. Claude's SessionStart hook
 runs moto attach --hook, which records each worker's session id, including the
 new one after /clear, and does that move by itself.
 
+moto focus finds the driver by the session driver.json records: the pane whose
+Claude process runs it, in any folder, found through Claude's
+sessions/<pid>.json files. A recorded session that still runs with no pane to
+show it, as a background session, makes focus fail and start nothing. A new
+driver starts only when that session runs nowhere. With no recorded session,
+focus falls back to an agent in MOTO_HOME.
+
 moto finds the calling session by its Claude session id, CLAUDE_CODE_SESSION_ID,
 because a session can carry another pane's environment, as a background session
 does. A session that is a task's recorded session, or one the recorded session

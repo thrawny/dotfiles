@@ -23,6 +23,7 @@ from typing import Any
 
 from moto.common import MotoError, run
 from moto.driverstate import read_driver
+from moto.sessions import session_pids
 
 AGENTS_SCRIPT = Path(__file__).with_name("rex_agents.lua")
 # rex exits with this status when no server answers.
@@ -300,11 +301,28 @@ def show(session: str, window: str | None = None) -> None:
 
 
 def driver_block(
-    home: Path, driver_pane: str | None, owned: set[str]
+    home: Path,
+    driver_pane: str | None,
+    owned: set[str],
+    session: str | None = None,
 ) -> dict[str, Any] | None:
-    """The block the driver runs in: an agent started in home that no task
-    owns, preferring the pane the driver last recorded, then one labelled
-    driver. A worker spawned in home is never the driver."""
+    """The block the driver runs in.
+
+    With the driver's recorded session, that is the block whose Claude process
+    runs the session, in any folder, or None when none does. Without one, it
+    is an agent started in home that no task owns, preferring the pane the
+    driver last recorded, then one labelled driver. A worker spawned in home
+    is never the driver.
+    """
+    if session:
+        pids = session_pids(session)
+        for block in blocks():
+            if block["block_id"] in owned:
+                continue
+            for process in (block.get("child"), block.get("foreground")):
+                if isinstance(process, dict) and process.get("pid") in pids:
+                    return block
+        return None
     found = []
     for block in blocks():
         if block["block_id"] in owned:
@@ -342,14 +360,24 @@ def put_first(session: str) -> None:
 
 
 def focus_driver(
-    home: Path, command: list[str], driver_pane: str | None, owned: set[str]
+    home: Path,
+    command: list[str],
+    driver_pane: str | None,
+    owned: set[str],
+    session: str | None = None,
 ) -> dict[str, str]:
     """Find the driver, starting command in a session named moto in home when
     none runs. A running driver keeps its place in the sidebar; a session
     this starts goes first. Returns the session, block and tab, for the caller
     to show: a key in init.lua shows them in the app that pressed it, and show
     tries every app. The tab matters because the session may hold others."""
-    block = driver_block(home, driver_pane, owned)
+    block = driver_block(home, driver_pane, owned, session)
+    if block is None and session and (pids := session_pids(session)):
+        raise MotoError(
+            f"The driver's Claude session {session} runs as pid"
+            + f" {', '.join(map(str, sorted(pids)))}, but no Rex block shows it."
+            + " Focus starts no second driver. Close that process to start a new one."
+        )
     if block:
         found = {
             "session_id": block["session_id"],
@@ -385,8 +413,8 @@ def focus_driver(
     return found
 
 
-def pin(home: Path, owned: set[str]) -> None:
-    if block := driver_block(home, None, owned):
+def pin(home: Path, owned: set[str], session: str | None = None) -> None:
+    if block := driver_block(home, None, owned, session):
         put_first(block["session_id"])
 
 

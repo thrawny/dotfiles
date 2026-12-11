@@ -3295,6 +3295,82 @@ def test_rex_driver_block_skips_a_worker_in_moto_home(
     assert block and block["block_id"] == "block:driver"
 
 
+def claude_process(moto: ModuleType, pid: int, session: str) -> None:
+    sessions = moto.CLAUDE_HOME / "sessions"
+    sessions.mkdir(parents=True, exist_ok=True)
+    (sessions / f"{pid}.json").write_text(
+        json.dumps({"pid": pid, "sessionId": session}) + "\n"
+    )
+
+
+def finished_pid() -> int:
+    child = subprocess.Popen(["true"])
+    child.wait()
+    return child.pid
+
+
+@pytest.fixture
+def driver_runs(moto: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(moto, "CLAUDE_HOME", tmp_path / "claude")
+
+
+@pytest.mark.usefixtures("driver_runs")
+def test_rex_focus_finds_the_driver_by_session_in_another_folder(
+    moto: ModuleType, moto_home: Path, tmp_path: Path
+):
+    elsewhere = rex_block("block:away", tmp_path / "elsewhere")
+    elsewhere["child"] = elsewhere["foreground"] = {
+        "cwd": str(tmp_path / "elsewhere"),
+        "pid": os.getpid(),
+    }
+    decoy = rex_block("block:decoy", moto_home)
+    claude_process(moto, os.getpid(), "d1")
+    with (
+        patch.object(moto.rex_backend, "blocks", return_value=[decoy, elsewhere]),
+        patch.object(moto.rex_backend, "rex") as rex,
+    ):
+        found = moto.rex_backend.focus_driver(moto_home, ["claude"], None, set(), "d1")
+    assert found["block_id"] == "block:away"
+    assert not [c for c in rex.call_args_list if c.args[0] == "new"]
+
+
+@pytest.mark.usefixtures("driver_runs")
+def test_rex_focus_starts_nothing_while_the_driver_session_runs_without_a_block(
+    moto: ModuleType, moto_home: Path, tmp_path: Path
+):
+    claude_process(moto, os.getpid(), "d1")
+    with (
+        patch.object(moto.rex_backend, "blocks", return_value=[]),
+        patch.object(moto.rex_backend, "rex") as rex,
+        pytest.raises(moto.MotoError, match="no Rex block shows it"),
+    ):
+        moto.rex_backend.focus_driver(moto_home, ["claude"], None, set(), "d1")
+    rex.assert_not_called()
+
+
+@pytest.mark.usefixtures("driver_runs")
+def test_rex_focus_starts_a_driver_when_the_recorded_session_is_dead(
+    moto: ModuleType, moto_home: Path, tmp_path: Path
+):
+    claude_process(moto, finished_pid(), "d1")
+    started = json.dumps(
+        {
+            "session_id": "s9",
+            "initial_windows": [{"window_id": "w9", "block_ids": ["block:new"]}],
+        }
+    )
+    # A block in home that the cwd rule would take is not the dead session.
+    stale = rex_block("block:stale", moto_home)
+    with (
+        patch.object(moto.rex_backend, "blocks", return_value=[stale]),
+        patch.object(moto.rex_backend, "rex", return_value=started),
+        patch.object(moto.rex_backend, "rename"),
+        patch.object(moto.rex_backend, "put_first"),
+    ):
+        found = moto.rex_backend.focus_driver(moto_home, ["claude"], None, set(), "d1")
+    assert found["block_id"] == "block:new"
+
+
 def test_rex_repo_session_uses_the_kept_session_named_after_the_repo(
     moto: ModuleType, tmp_path: Path
 ):

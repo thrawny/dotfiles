@@ -25,7 +25,7 @@ def under_rex(args: argparse.Namespace) -> bool:
 def cmd_pin(args: argparse.Namespace) -> int:
     """Move the driver's workspace to the top of the sidebar, if it is open."""
     if under_rex(args):
-        rex_backend.pin(MOTO_HOME.resolve(), task_panes())
+        rex_backend.pin(MOTO_HOME.resolve(), task_panes(), read_driver().get("session"))
     else:
         herdr_backend.pin(MOTO_HOME.resolve())
     return 0
@@ -38,15 +38,16 @@ def cmd_focus(args: argparse.Namespace) -> int:
     home = MOTO_HOME.resolve()
     if not home.is_dir():
         raise MotoError(f"moto home not found: {home}")
-    driver_pane = read_driver().get("pane_id")
+    recorded = read_driver()
+    driver_pane, session = recorded.get("pane_id"), recorded.get("session")
     if not under_rex(args):
-        herdr_backend.focus_driver(home, driver_env(), WATCH_MOD, driver_pane)
+        herdr_backend.focus_driver(home, driver_env(), WATCH_MOD, driver_pane, session)
         return 0
     env = [f"{k}={v}" for k, v in driver_env().items()]
     command = login_command(
         home, env, ["--plugin-dir", str(WATCH_MOD)], "", interactive=True
     )
-    found = rex_backend.focus_driver(home, command, driver_pane, task_panes())
+    found = rex_backend.focus_driver(home, command, driver_pane, task_panes(), session)
     # A key in init.lua reads this line and shows the session and tab in its app.
     print(json.dumps(found))
     if not args.rex:
