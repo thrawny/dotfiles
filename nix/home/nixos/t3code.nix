@@ -13,9 +13,8 @@ let
   llmPkgs = llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
   preferences = import ../../lib/t3code-preferences.nix {
     inherit pkgs;
-    # The desktop app uses the terminal's font everywhere, in its Nerd Font Mono
-    # variant, whose icons take one cell.
-    font = "${lib.head (lib.toList config.programs.ghostty.settings.font-family)} Mono";
+    # The desktop app uses the terminal's font everywhere.
+    font = lib.head (lib.toList config.programs.ghostty.settings.font-family);
   };
   desktopClient = import ../../lib/t3code-desktop-client.nix { inherit lib pkgs; };
   providerWithDirenv =

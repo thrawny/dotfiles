@@ -10,9 +10,8 @@ let
   cfg = config.dotfiles.t3code;
   preferences = import ../../lib/t3code-preferences.nix {
     inherit pkgs;
-    # The desktop app uses the terminal's font everywhere, in its Nerd Font Mono
-    # variant, whose icons take one cell.
-    font = "${lib.head (lib.toList config.programs.ghostty.settings.font-family)} Mono";
+    # The desktop app uses the terminal's font everywhere.
+    font = lib.head (lib.toList config.programs.ghostty.settings.font-family);
   };
   desktopClient = import ../../lib/t3code-desktop-client.nix { inherit lib pkgs; };
   home = config.home.homeDirectory;
