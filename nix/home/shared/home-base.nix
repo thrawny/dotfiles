@@ -85,6 +85,18 @@ in
           echo "moto: uv tool install failed, so moto stays as it was" >&2
         fi
       '';
+      # The links point into the checkout, so skill edits need no switch.
+      linkMotoSkills =
+        lib.hm.dag.entryAfter
+          [
+            "installMoto"
+            "linkGeneration"
+          ]
+          ''
+            if ! run "${config.home.homeDirectory}/.local/bin/moto" link; then
+              echo "moto link incomplete; rerun moto link after fixing it" >&2
+            fi
+          '';
     };
 
     sessionPath = [

@@ -123,8 +123,8 @@ moto doc-sizes warns when MODEL.md or the moto skill passes its character
 limit, and checks the files a [doc_limits] table in MOTO_HOME/settings.toml
 names, as in "roles/driver.md" = 15000.
 
-moto link puts every moto skill in ~/.claude/skills as symlinks, outside Home
-Manager: the generic ones from moto/skills in dotfiles, and the work ones from
+moto link puts every moto skill in ~/.claude/skills as symlinks, outside the Nix
+store: the generic ones from moto/skills in dotfiles, and the work ones from
 skills/ in MOTO_HOME. A work skill replaces a generic one of the same name.
 
 moto job runs work on a clock: a job file in MOTO_HOME/jobs names a time,
