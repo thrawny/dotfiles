@@ -4,37 +4,70 @@ let
   themeLib = import ./theme.nix { inherit lib; };
   theme = themeLib.loadTheme ../themes/monokai.json;
   s = theme.semantic;
-  # T3 Code derives its palette from canvas and accent; colors pins the rest.
+  g = theme.applications.ghostty;
+  t = theme.applications.t3code;
+  # Ghostty's neutral greys, as in Rex, with the accent kept to actions and focus.
+  # No canvas and accent seeds: T3 would tint every surface with the accent's hue.
+  # Roles left out fall back to T3's stock dark palette, which is neutral too.
   t3codeTheme = pkgs.writeText "t3code-theme-monokai.json" (
     builtins.toJSON {
       version = 1;
       name = "Monokai";
       appearance = "dark";
-      canvas = s.background;
-      inherit (s) accent;
       colors = {
-        inherit (s)
-          surface
-          border
-          error
-          warning
-          ;
-        text = s.foreground;
-        textMuted = s.muted;
-        placeholder = s.dim;
-        iconMuted = s.dim;
-        focus = s.accentAlt;
-        codeBackground = theme.terminal.background;
-        codeForeground = s.foreground;
-        searchMatchBackground = s.selection;
-        searchMatchForeground = s.foreground;
+        canvas = g.background;
+        chrome = g.background;
+        toolbar = g.background;
+        toolbarForeground = g.foreground;
+        toolbarBorder = t.border;
+        toolbarControl = t.surface;
+        toolbarControlForeground = g.foreground;
+        toolbarControlHover = t.rowHover;
+        surfaceRaised = t.surface;
+        surfaceOverlay = t.raised;
+        text = g.foreground;
+        textMuted = t.muted;
+        inherit (t) surface border input;
+        focus = s.accent;
+        inherit (s) accent error warning;
+        accentForeground = g.background;
+        secondary = t.surface;
+        secondaryForeground = g.foreground;
+        muted = t.surface;
+        mutedForeground = t.muted;
+        placeholder = t.muted;
+        secondaryLabel = t.muted;
+        iconMuted = t.muted;
+        update = s.accent;
+        updateForeground = s.accent;
+        updateSurface = t.raised;
+        accentSurface = t.raised;
+        accentSurfaceForeground = g.foreground;
+        messageSurface = t.raised;
+        messageForeground = g.foreground;
+        messageAction = s.accent;
+        messageActionForeground = g.background;
+        messageActionHover = builtins.elemAt theme.terminal.bright 1;
+        codeBackground = t.sidebar;
+        codeForeground = g.foreground;
+        searchMatchBackground = g.selectionBackground;
+        searchMatchForeground = g.foreground;
         searchMatchActiveBackground = theme.syntax.string;
-        searchMatchActiveForeground = s.background;
-        sidebarRowSelected = s.selection;
-        terminalBackground = theme.terminal.background;
-        terminalForeground = theme.terminal.foreground;
-        terminalCursor = theme.applications.ghostty.cursor;
-        terminalSelection = theme.terminal.selection;
+        searchMatchActiveForeground = g.background;
+        inherit (t) sidebar;
+        sidebarForeground = g.foreground;
+        sidebarMutedForeground = t.sidebarMuted;
+        sidebarControlSurface = t.surface;
+        sidebarRowHover = t.rowHover;
+        sidebarRowActive = t.raised;
+        inherit (t) sidebarRowSelected;
+        sidebarBorder = t.border;
+        terminalBackground = g.background;
+        terminalForeground = g.foreground;
+        terminalCursor = g.cursor;
+        terminalSelection = g.selectionBackground;
+        terminalScrollbar = t.border;
+        terminalScrollbarHover = t.input;
       };
     }
   );

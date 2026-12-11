@@ -143,6 +143,17 @@
       "border": "#3a3a3a",
       "progress": "#66d9ef"
     },
+    "t3code": {
+      "sidebar": "#181818",
+      "surface": "#232323",
+      "raised": "#2a2a2a",
+      "border": "#303030",
+      "input": "#3a3a3a",
+      "rowHover": "#262626",
+      "sidebarRowSelected": "#333333",
+      "muted": "#8a8a8a",
+      "sidebarMuted": "#a0a0a0"
+    },
     "waybar": {
       "bg": "#121418",
       "bgAlt": "#1a1c21",
