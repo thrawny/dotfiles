@@ -200,8 +200,10 @@ make room are in `/srv/backups/openclaw/upgrade-20261211T132105Z/`.
 The config has no `commands.ownerAllowFrom`. Approving a Telegram DM pairing
 code with `openclaw-admin pairing approve` saves the approval, then fails with
 `NixModeConfigMutationError` when it tries to record the first owner, and skips
-`--notify`. The approval stands; tell the sender yourself. To name an owner,
-add `commands.ownerAllowFrom` in Nix.
+`--notify`. The approval stands; tell the sender yourself. Cron delivery with
+target `owner` has no route either, so give notification jobs an explicit
+Telegram channel and recipient. To name an owner, add `commands.ownerAllowFrom`
+in Nix.
 
 Shared-agent node command approvals are sent to the operator's Telegram DM.
 Set `OPENCLAW_TELEGRAM_EXEC_APPROVER` in the private service EnvironmentFile to
