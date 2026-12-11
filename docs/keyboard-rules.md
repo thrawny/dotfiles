@@ -62,7 +62,7 @@ The native Herdr desktop app renders its own terminals. It uses the same Cmd
 ownership and Ctrl+A prefix; Ghostty's transport settings apply to the TUI only.
 Its bindings and migration choices are in [the desktop app guide](herdr-app.md).
 
-Known platform differences are not necessarily ownership violations. Hyprland's Alt+number selects by current workspace order, while OmniWM uses fixed workspace IDs. Alt+F requests layout-aware maximization in Hyprland and toggles the full-width column in OmniWM. OmniWM leaves several actions unbound; [its notes](../config/omniwm/AGENTS.md) list them. On macOS, Ghostty's quick terminal takes Alt+Q instead, so the scratch terminal key matches Hyprland. Treat these as differences to account for, not evidence of exact cross-platform behavior.
+Known platform differences are not necessarily ownership violations. Hyprland's Alt+number selects by current workspace order and opens a new empty workspace past the last one, while OmniWM uses fixed workspace IDs. Alt+F requests layout-aware maximization in Hyprland and toggles the full-width column in OmniWM. OmniWM leaves several actions unbound; [its notes](../config/omniwm/AGENTS.md) list them. On macOS, Ghostty's quick terminal takes Alt+Q instead, so the scratch terminal key matches Hyprland. Treat these as differences to account for, not evidence of exact cross-platform behavior.
 
 ## When changing bindings
 

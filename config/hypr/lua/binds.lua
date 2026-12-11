@@ -139,6 +139,7 @@ bind("ALT + CTRL + I", dsp.window.move({ workspace = "e+1", follow = true }))
 
 -- Number keys address the current workspace order, not persistent IDs.
 -- Resolve on each keypress so closing a workspace immediately removes its gap.
+-- A number past the last workspace opens a new empty one after it.
 local function workspace_at(index, move_window)
 	return function()
 		local workspaces = {}
@@ -152,13 +153,11 @@ local function workspace_at(index, move_window)
 			return a.id < b.id
 		end)
 		local target = workspaces[index]
-		if not target then
-			return
-		end
+		local id = target and target.id or (#workspaces > 0 and workspaces[#workspaces].id or 0) + 1
 		if move_window then
-			hl.dispatch(dsp.window.move({ workspace = tostring(target.id), follow = true }))
+			hl.dispatch(dsp.window.move({ workspace = tostring(id), follow = true }))
 		else
-			hl.dispatch(dsp.focus({ workspace = tostring(target.id) }))
+			hl.dispatch(dsp.focus({ workspace = tostring(id) }))
 		end
 	end
 end
