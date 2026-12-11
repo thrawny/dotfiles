@@ -5,7 +5,7 @@
   lib,
   pkgs,
   theme,
-  thrawny-pkgs,
+  llm-agents,
   ...
 }:
 let
@@ -51,10 +51,10 @@ in
   options.dotfiles.herdrApp.enable = lib.mkEnableOption "personal Herdr desktop bindings and mods";
 
   config = lib.mkIf cfg.enable {
-    # macOS keeps its native app install; Linux packages come from nix-pkgs.
+    # macOS keeps its native app install; Linux packages come from llm-agents.nix.
     home.packages = lib.optionals pkgs.stdenv.hostPlatform.isLinux [
-      thrawny-pkgs.packages.${pkgs.stdenv.hostPlatform.system}.herdr-app
-      thrawny-pkgs.packages.${pkgs.stdenv.hostPlatform.system}.herdr-core
+      llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.herdr-app
+      llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.herdr-core
     ];
 
     xdg.configFile = lib.genAttrs (map (name: "herdr-app/mods/${name}") mods) (name: {

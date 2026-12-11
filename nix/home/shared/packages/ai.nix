@@ -15,8 +15,6 @@ in
     llmPkgs.codex
     llmPkgs.pi
     pkgs.agent-browser
-    thrawnyPkgs.acpx
-    thrawnyPkgs.firecrawl-cli
     thrawnyPkgs.posthog-cli
   ]
   ++ pkgs.lib.optionals isLinux [

@@ -193,7 +193,6 @@ sandbox() {
     ~/.worktrees
     ~/code
     ~/.config
-    ~/.acpx
     ~/.plannotator
     ~/.npm-global
     ~/.posthog

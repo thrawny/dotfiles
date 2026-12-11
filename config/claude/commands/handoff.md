@@ -1,5 +1,5 @@
 ---
-allowed-tools: Read, Write(handoff.md), Write(/**/handoff.md), Glob, Grep, Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git branch:*), Bash(acpx * sessions*), TaskList, TaskStop
+allowed-tools: Read, Write(handoff.md), Write(/**/handoff.md), Glob, Grep, Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git branch:*), TaskList, TaskStop
 description: Hand off work to another session
 argument-hint: "[goal] [--stay]"
 ---
@@ -8,7 +8,7 @@ $ARGUMENTS
 
 Hand off the current work to a new session. A `Handoff file:` line in the arguments names where to write the handoff; the rest (if provided) is the authoritative goal for the next session. If no goal was provided, infer the logical next goal from the conversation; if unclear, state your best guess.
 
-First, settle live async state so the next session doesn't inherit it blind: stop background tasks and teammate agents that are done or won't be needed; close finished acpx sessions. Anything deliberately left running belongs in the handoff.
+First, settle live async state so the next session doesn't inherit it blind: stop background tasks and teammate agents that are done or won't be needed. Anything deliberately left running belongs in the handoff.
 
 Then extract the handoff from the current conversation and write it to the `Handoff file:` path exactly, even when the work happened in another repo or directory. The next session starts there. Without that line, write `handoff.md` at the root of the repo the session started in. It must contain:
 

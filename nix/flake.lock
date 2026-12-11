@@ -1154,11 +1154,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796632993,
-        "narHash": "sha256-B+Dqbqb8e1fb8aLyS4Gvm2Jj+oKQrfFUbrqXOmWWYo8=",
+        "lastModified": 1796985613,
+        "narHash": "sha256-Dlge1/OIBSSZZZ1hI2XR3iJsg2X7oqcVp1C5Q7Oexf4=",
         "owner": "thrawny",
         "repo": "nix-pkgs",
-        "rev": "cb34fa9d10f6bd8c58a4f98aff79801c0f98144b",
+        "rev": "4a28a50f3444082baf926e5ab0db64775f462218",
         "type": "github"
       },
       "original": {
