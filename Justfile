@@ -211,11 +211,18 @@ check-moto-docs:
 test-python *args:
     uv run --locked python -B -m pytest {{args}}
 
-# Start the built Neovim headless and fail if startup set an error
+# Start the built Neovim headless, load its VeryLazy config, and fail on any output
 test-nvim:
-    nix run ./nix#nvim -- --headless \
-        +"lua if vim.v.errmsg ~= '' then io.stderr:write(vim.v.errmsg .. '\\n'); vim.cmd('cquit 1') end" \
-        +qa
+    #!/usr/bin/env bash
+    set -euo pipefail
+    nvim="$(nix build --no-link --print-out-paths ./nix#nvim)/bin/nvim"
+    out=$("$nvim" --headless \
+        +"lua vim.api.nvim_exec_autocmds('User', { pattern = 'VeryLazy' }); vim.wait(500)" \
+        +qa 2>&1)
+    if [ -n "$out" ]; then
+        printf '%s\n' "$out" >&2
+        exit 1
+    fi
 
 # === Combined workflows ===
 

@@ -889,22 +889,6 @@
         "type": "github"
       }
     },
-    "nvim-git-conflict": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1735340003,
-        "narHash": "sha256-CmSgmpg5K3ySXYrDjg8yTAojeLWJdSHP8uNVFyrkNhc=",
-        "owner": "akinsho",
-        "repo": "git-conflict.nvim",
-        "rev": "a1badcd070d176172940eb55d9d59029dad1c5a6",
-        "type": "github"
-      },
-      "original": {
-        "owner": "akinsho",
-        "repo": "git-conflict.nvim",
-        "type": "github"
-      }
-    },
     "nvim-monokai-pro": {
       "flake": false,
       "locked": {
@@ -1012,7 +996,6 @@
         "nvim-auto-save": "nvim-auto-save",
         "nvim-baml-syntax": "nvim-baml-syntax",
         "nvim-codediff": "nvim-codediff",
-        "nvim-git-conflict": "nvim-git-conflict",
         "nvim-monokai-pro": "nvim-monokai-pro",
         "quotabar": "quotabar",
         "rex": "rex",

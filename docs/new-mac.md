@@ -111,7 +111,8 @@ just --version
 
 ## 5. Finish the Mac setup
 
-- Install [Ghostty](https://ghostty.org/download) and OmniWM. This repo configures them but does not install their Mac apps. Follow OmniWM's permission prompts when launching it.
+- Install [Ghostty](https://ghostty.org/download). This repo configures it but does not install the Mac app.
+- OmniWM settings apply only to a host that imports `nix/home/darwin/omniwm.nix`, as the work Mac does. To use OmniWM, add that import to the host's modules, install OmniWM, and follow its permission prompts.
 - Install CaskaydiaMono Nerd Font through Font Book for the configured terminal font.
 - Sign in to your development services and restore any SSH keys or credentials you need. The first switch seeds local Claude, Codex, and Pi settings from the repo's examples; existing credentials and private local settings are not in Git.
 - Log out and back in to refresh the session and macOS settings.
