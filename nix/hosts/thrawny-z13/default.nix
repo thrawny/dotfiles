@@ -217,10 +217,15 @@ in
 
     dotfiles.herdrApp.enable = true;
     # The M1's Rex app reaches this over ssh://thrawny@thrawny-z13. Linger,
-    # set above, keeps it running after logout.
+    # set above, keeps it running after logout. Rex Rune shows the M1's
+    # server here.
     dotfiles.rex = {
       enable = true;
       server = true;
+      client = {
+        enable = true;
+        endpoint = "ssh://thrawnym1";
+      };
     };
 
     home.packages = [

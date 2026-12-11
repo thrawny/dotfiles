@@ -7,6 +7,7 @@
 - **Mac app.** Install the DMG from `https://blob.superlogical.com/download/rex-app/preview/latest.dmg` into `/Applications`. The app updates itself, so Nix leaves it alone.
 - **Home Manager.** `dotfiles.rex.enable` installs the `rex` CLI from the Rex flake, Rex's terminfo entry, and `~/.config/rex/init.lua` as a link to `config/rex/init.lua`. It is on for the M1, the work Mac and z13. On a Rex host, agents also get the `rex` skill.
 - **z13 server.** `dotfiles.rex.server` runs the personal server as the systemd user unit `rex`. Linger keeps it running after logout.
+- **z13 client.** Superlogical has no Linux client yet. `dotfiles.rex.client` installs [Rex Rune](https://github.com/shuv1337/rex-rune), an unofficial one, from its flake. The flake input is pinned to a release tag. To update, change the tag in `nix/flake.nix` and run `nix flake update rex-rune` from `nix/`. Rex Rune builds from source, because its Cachix cache is not in `nix/lib/nix-caches.nix`.
 
 The flake input tracks the preview channel, the only channel with releases so far. `nix flake update rex` from `nix/` moves it to the newest preview. The app and the server can run different versions, and the server refuses a client that is too far apart.
 
@@ -24,6 +25,8 @@ rex server status
 From the M1, run `rex -S ssh://thrawny@thrawny-z13 ls`.
 
 Rex for iOS connects the same way. With the Tailscale app connected, add `ssh://thrawny@thrawny-z13` and `ssh://thrawny@thrawnym1` under Settings > Remote Hosts. The M1 address reaches the Rex app's own server, which keeps running with the app's window closed while the Mac is awake. To match the Mac's colors, paste the color lines of `~/.config/ghostty/config` into Settings > Themes > Import Theme: `background`, `foreground`, `cursor-color`, `cursor-text`, the two `selection-` lines and the 16 `palette` lines.
+
+On z13, the systemd user unit `rex-rune` opens Rex Rune with the graphical session, attached to the M1's server at `ssh://thrawnym1`. The address is `dotfiles.rex.client.endpoint` in z13's host config, written as z13's own Rex server shares that host, so the sidebar lists the M1 once. Closing the window stops the unit until the next login; the sessions keep running on the M1. Start it again with `systemctl --user start rex-rune`. Rex Rune saves its hosts and look in `~/.config/rex-rune/workspace.json`, outside Nix.
 
 ## Keys
 

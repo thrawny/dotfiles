@@ -4,10 +4,12 @@
   lib,
   pkgs,
   rex,
+  rex-rune,
   ...
 }:
 let
   cfg = config.dotfiles.rex;
+  rexRune = rex-rune.packages.${pkgs.stdenv.hostPlatform.system}.default;
   ghostty = config.programs.ghostty.settings;
   # Home Manager normalizes Ghostty settings to lists. Ghostty uses the last
   # value of a setting, and the first font family (the rest are fallbacks).
@@ -61,6 +63,14 @@ in
   options.dotfiles.rex = {
     enable = lib.mkEnableOption "the Rex CLI and the shared init.lua";
     server = lib.mkEnableOption "a personal Rex server that clients reach over SSH (Linux)";
+    client = {
+      enable = lib.mkEnableOption "Rex Rune, an unofficial Rex client for Linux, opened with the graphical session";
+      endpoint = lib.mkOption {
+        type = lib.types.str;
+        example = "ssh://user@host";
+        description = "The Rex server Rex Rune opens at login, as `rex-rune --endpoint` takes it.";
+      };
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -69,6 +79,30 @@ in
     # it Rex terminals keep TERM=xterm-256color, which every host knows.
     programs.rex.sshGuard = false;
     services.rex.enable = cfg.server;
+
+    assertions = [
+      {
+        assertion = cfg.client.enable -> pkgs.stdenv.hostPlatform.isLinux;
+        message = "dotfiles.rex.client: Rex Rune publishes Linux builds only.";
+      }
+    ];
+    home.packages = lib.mkIf cfg.client.enable [ rexRune ];
+    # Opens the client at login. Closing its window ends the service until the
+    # next login; the sessions stay on the server.
+    systemd.user.services.rex-rune = lib.mkIf cfg.client.enable {
+      Unit = {
+        Description = "Rex Rune, a Rex client";
+        PartOf = [ "graphical-session.target" ];
+        After = [ "graphical-session.target" ];
+      };
+      Service = {
+        ExecStart = "${rexRune}/bin/rex-rune --endpoint ${cfg.client.endpoint}";
+        Slice = "app-graphical.slice";
+        Restart = "on-failure";
+        RestartSec = 5;
+      };
+      Install.WantedBy = [ "graphical-session.target" ];
+    };
 
     # Mutable, so `rex config reload` applies an edit without a switch.
     xdg.configFile."rex/init.lua" = {
