@@ -197,6 +197,12 @@ on a copy of the new generation's config. The stopped-service backup of
 and configs, the pre-upgrade env file and drop-in, and the GC roots removed to
 make room are in `/srv/backups/openclaw/upgrade-20261211T132105Z/`.
 
+The config has no `commands.ownerAllowFrom`. Approving a Telegram DM pairing
+code with `openclaw-admin pairing approve` saves the approval, then fails with
+`NixModeConfigMutationError` when it tries to record the first owner, and skips
+`--notify`. The approval stands; tell the sender yourself. To name an owner,
+add `commands.ownerAllowFrom` in Nix.
+
 Shared-agent node command approvals are sent to the operator's Telegram DM.
 Set `OPENCLAW_TELEGRAM_EXEC_APPROVER` in the private service EnvironmentFile to
 the verified numeric operator ID. The public config filters requests to agent

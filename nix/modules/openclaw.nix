@@ -212,7 +212,8 @@ let
         };
       };
     };
-    # No channel sender is an owner, so Telegram turns run without owner authority.
+    # No commands.ownerAllowFrom: Telegram senders are owners only through a
+    # linked operator.admin identity.
     commands.restart = false;
   };
 
