@@ -188,6 +188,15 @@ its temporary optional-plugin installs are archived under `doctor-installs/`.
 The Nix configuration remains authoritative. Doctor can install optional plugins
 while Nix mode is disabled, so reconcile those side effects after a migration.
 
+The December 11, 2026 upgrade from 2026.11.1 to 2026.12.3 migrated the agent
+databases from schema 27 to 43. Doctor rejects the 2026.11.1 config, so it ran
+on a copy of the new generation's config. The stopped-service backup of
+`/srv/agents/openclaw`, Doctor's own SQLite copies, the pre-upgrade generation
+(113) and its config pin are on M1 under
+`~/Backups/obelisk/openclaw-2026.12.3-upgrade-20261211T132105Z/`. Doctor's logs
+and configs, the pre-upgrade env file and drop-in, and the GC roots removed to
+make room are in `/srv/backups/openclaw/upgrade-20261211T132105Z/`.
+
 Shared-agent node command approvals are sent to the operator's Telegram DM.
 Set `OPENCLAW_TELEGRAM_EXEC_APPROVER` in the private service EnvironmentFile to
 the verified numeric operator ID. The public config filters requests to agent

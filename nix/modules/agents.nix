@@ -334,21 +334,23 @@ lib.mkMerge [
           for plugin_id in codex memory-core openai skill-workshop telegram; do
             test -s ${openclawPackage}/lib/openclaw/dist-runtime/extensions/$plugin_id/openclaw.plugin.json
           done
-          # The Codex plugin is packaged outside nix-openclaw, so check that its
-          # entry point loads inside this gateway. thrawny-pkgs checks that each
-          # of its dependencies imports.
-          node_bin=$(grep -oE '/nix/store/[a-z0-9]+-[^/]+/bin/node' ${openclawPackage}/bin/openclaw | head -n1 || true)
-          if [ ! -x "$node_bin" ]; then
-            echo "Could not find the gateway's node in bin/openclaw" >&2
-            exit 1
-          fi
-          "$node_bin" --input-type=module \
-            -e "await import('${openclawPackage}/lib/openclaw/dist-runtime/extensions/codex/dist/index.js')"
           openclaw config validate --json > "$out" || { cat "$out" >&2; exit 1; }
           # Discovery warnings can concern unused bundled plugins. Keep them
           # visible; the live health check rejects active plugin failures.
           jq -r '.warnings[]? | "Config warning: \(.message)"' "$out" >&2
           jq -e '.valid == true' "$out"
+          # Validation does not load plugins. The Codex plugin comes from
+          # thrawny-pkgs, and OpenClaw refuses a plugin missing a declared
+          # dependency, so check that it loads inside this gateway.
+          openclaw plugins inspect codex --runtime --json > "$TMPDIR/codex.json" || {
+            cat "$TMPDIR/codex.json" >&2
+            exit 1
+          }
+          jq -e '.plugin.status == "loaded" and .plugin.dependencyStatus.requiredInstalled' \
+            "$TMPDIR/codex.json" > /dev/null || {
+            jq '.plugin | {status, error, missing: .dependencyStatus.missing}' "$TMPDIR/codex.json" >&2
+            exit 1
+          }
           if openclaw config set gateway.port 19999 > "$TMPDIR/write-error" 2>&1; then
             echo "Nix mode unexpectedly allowed a config write" >&2
             exit 1

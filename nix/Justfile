@@ -266,7 +266,7 @@ tailscale-serve-health target="obelisk":
     done < <(jq -r '.[] | [.serviceName, .httpsPort] | @tsv' <<< "$configured")
     exit "$failed"
 
-# Validate OpenClaw's generated config and its Nix-mode write guard offline
+# Validate OpenClaw's generated config, its Nix-mode write guard and Codex plugin loading offline
 check-openclaw target="obelisk":
     nix build ".#nixosConfigurations.{{ target }}.config.system.build.openclaw-check" --no-link --no-write-lock-file
 
