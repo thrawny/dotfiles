@@ -4,6 +4,7 @@
   pkgs,
   llm-agents,
   nix-openclaw,
+  thrawny-pkgs,
   zmx,
   ...
 }:
@@ -11,21 +12,25 @@ let
   inherit (pkgs.stdenv.hostPlatform) system;
   llmPkgs = llm-agents.packages.${system};
   openclawPkgs = nix-openclaw.packages.${system};
+  # nix-openclaw stopped packaging the Codex plugin at OpenClaw 2026.12.2.
+  codexPlugin = thrawny-pkgs.packages.${system}.openclaw-codex-plugin;
   # Codex claims reserved harness/command hooks, which require bundled origin.
   # Keep its SDK peer in this gateway so both use the same runtime registry.
-  openclawPackage = openclawPkgs.openclaw-gateway.overrideAttrs (old: {
-    installPhase =
-      old.installPhase
-      + "\n"
-      + ''
-        codex_root="$out/lib/openclaw/dist-runtime/extensions/codex"
-        mkdir -p "$codex_root"
-        cp -R ${openclawPkgs.openclaw-runtime-plugin-codex}/. "$codex_root/"
-        chmod -R u+w "$codex_root"
-        rm "$codex_root/node_modules/openclaw"
-        ln -s ../../../.. "$codex_root/node_modules/openclaw"
-      '';
-  });
+  openclawPackage =
+    assert lib.assertMsg (codexPlugin.openclawVersion == openclawPkgs.openclaw-gateway.version)
+      "The Codex plugin from thrawny-pkgs is for OpenClaw ${codexPlugin.openclawVersion}, but nix-openclaw ships ${openclawPkgs.openclaw-gateway.version}. Update both inputs together.";
+    openclawPkgs.openclaw-gateway.overrideAttrs (old: {
+      installPhase =
+        old.installPhase
+        + "\n"
+        + ''
+          codex_root="$out/lib/openclaw/dist-runtime/extensions/codex"
+          mkdir -p "$codex_root"
+          cp -R ${codexPlugin}/. "$codex_root/"
+          chmod -R u+w "$codex_root"
+          ln -s ../../../.. "$codex_root/node_modules/openclaw"
+        '';
+    });
   openclawPluginPackages = map (id: openclawPkgs.${"openclaw-runtime-plugin-${id}"}) [
     "discord"
   ];
@@ -326,10 +331,20 @@ lib.mkMerge [
             test -s "$plugin_dir/openclaw.plugin.json"
             jq -e 'has("id")' "$plugin_dir/openclaw.plugin.json"
           done
-          for plugin_id in codex memory-core openai telegram; do
+          for plugin_id in codex memory-core openai skill-workshop telegram; do
             test -s ${openclawPackage}/lib/openclaw/dist-runtime/extensions/$plugin_id/openclaw.plugin.json
           done
-          openclaw config validate --json > "$out"
+          # The Codex plugin is packaged outside nix-openclaw, so check that its
+          # entry point loads inside this gateway. thrawny-pkgs checks that each
+          # of its dependencies imports.
+          node_bin=$(grep -oE '/nix/store/[a-z0-9]+-[^/]+/bin/node' ${openclawPackage}/bin/openclaw | head -n1 || true)
+          if [ ! -x "$node_bin" ]; then
+            echo "Could not find the gateway's node in bin/openclaw" >&2
+            exit 1
+          fi
+          "$node_bin" --input-type=module \
+            -e "await import('${openclawPackage}/lib/openclaw/dist-runtime/extensions/codex/dist/index.js')"
+          openclaw config validate --json > "$out" || { cat "$out" >&2; exit 1; }
           # Discovery warnings can concern unused bundled plugins. Keep them
           # visible; the live health check rejects active plugin failures.
           jq -r '.warnings[]? | "Config warning: \(.message)"' "$out" >&2

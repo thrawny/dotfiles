@@ -97,13 +97,16 @@ overrides and that drop-in so they do not mask the new generation.
   uses the existing private JSON token file referenced by the Nix config.
 - Credentials are required for configured channels. Startup no longer silently
   disables channels when credentials are missing.
-- Bundle the separately packaged official Codex plugin into the gateway so its
-  reserved harness hooks share the gateway SDK and registry. Load Discord through
-  its Nix store path; OpenAI, Telegram and memory-core remain bundled. Update them together;
-  do not use runtime plugin installs.
-- Chat defaults are Sol 6.2 with low reasoning. Recurring heartbeat and autonomous
-  skill reviews are disabled. Memory dreaming uses Luna 6; its model override is
-  restricted to that model.
+- Bundle the official Codex plugin into the gateway so its reserved harness hooks
+  share the gateway SDK and registry. nix-openclaw stopped packaging it at
+  OpenClaw 2026.12.2, so it comes from `thrawny-pkgs` (`openclaw-codex-plugin`);
+  see the thrawny-pkgs section of [nix/AGENTS.md](../../AGENTS.md) before updating
+  either input. Load Discord through its Nix store path; OpenAI, Telegram,
+  memory-core and Skill Workshop remain bundled. Do not use runtime plugin installs.
+- Chat defaults are Sol 6.2 with low reasoning. Autonomous skill reviews are
+  disabled in Nix. Recurring heartbeat is a disabled automation job in the
+  gateway's state, not a Nix setting, since OpenClaw 2026.12. Memory dreaming
+  uses Luna 6; its model override is restricted to that model.
 - Operator cron jobs live in the runtime SQLite store, not the Nix config. Use
   `openclaw-admin cron` or the Gateway API to manage them. Use workspace-relative
   state paths and explicit delivery routes for notification jobs. `command`

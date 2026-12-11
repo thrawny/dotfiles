@@ -21,11 +21,15 @@ let
     "discord"
     "memory-core"
     "openai"
+    "skill-workshop"
     "telegram"
   ];
 
   openclawConfig = {
     "$schema" = "https://docs.openclaw.ai/schema/openclaw.json";
+    # OpenClaw 2026.12 moved Skill Workshop from core into a bundled plugin and
+    # ignores its plugin entry until this migration is recorded.
+    meta.migrations.skillWorkshopPlugin = true;
     gateway = {
       mode = "local";
       bind = "loopback";
@@ -103,10 +107,6 @@ let
         skipBootstrap = true;
         timeoutSeconds = 900;
         thinkingDefault = "low";
-        heartbeat = {
-          every = "0m";
-          agentId = "main";
-        };
         systemAgent.agentId = "main";
         modelPolicy.allow = [
           "openai/gpt-6.2-sol"
@@ -180,6 +180,7 @@ let
         discord.enabled = true;
         telegram.enabled = true;
         canvas.enabled = false;
+        skill-workshop.config.autonomous.mode = "off";
         memory-core = {
           enabled = true;
           subagent = {
@@ -196,7 +197,6 @@ let
     };
     # Use the existing keyword index without an embeddings API credential.
     memory.search.provider = "none";
-    skills.workshop.autonomous.mode = "off";
     channels = {
       telegram = {
         enabled = true;
