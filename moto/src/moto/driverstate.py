@@ -6,25 +6,21 @@ import time
 from pathlib import Path
 from typing import Any
 
-from moto.common import DRIVER_ROLE, JOB_TAG, MOTO_HOME, WORKER_ENV, state_dir
+from moto.common import (
+    DRIVER_ROLE,
+    JOB_TAG,
+    MOTO_HOME,
+    WORKER_ENV,
+    driver_path,
+    read_driver,
+    state_dir,
+)
 from moto.jobstate import job_event, jobs_for_update, read_jobs
-
-
-def driver_path() -> Path:
-    return state_dir() / "driver.json"
 
 
 def questions_path() -> Path:
     """The questions waiting on the user, which the driver keeps by hand."""
     return state_dir() / "questions.md"
-
-
-def read_driver() -> dict[str, Any]:
-    """Where the driver is: its pane and session."""
-    try:
-        return json.loads(driver_path().read_text())
-    except (OSError, ValueError):
-        return {}
 
 
 def write_driver(**fields: Any) -> None:

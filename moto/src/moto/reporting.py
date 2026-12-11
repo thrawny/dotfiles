@@ -31,8 +31,11 @@ from moto.common import (
 from moto.driverstate import questions_path
 from moto.sessions import last_turn
 from moto.store import (
+    caller,
     find_task,
+    is_driver_session,
     message_sender,
+    pane_owner,
     read_tasks,
     record,
     settle_report,
@@ -50,10 +53,25 @@ def cmd_report(args: argparse.Namespace) -> int:
         if args.agent:
             task = find_task(tasks, args.agent)
         else:
-            task = next((t for t in tasks.values() if t["pane_id"] == pane_id), None)
+            task = tasks.get(caller(tasks) or "")
+            session = os.environ.get("CLAUDE_CODE_SESSION_ID")
+            # A task's session resumed in a pane no task owns moves the task
+            # there. adopt refuses the driver's pane, so a worker that carries
+            # the driver pane's environment keeps its task where it is.
+            resumed = bool(
+                task
+                and task.get("session") == session
+                and task["pane_id"] != pane_id
+                and not task.get("snoozed")
+                and not pane_owner(tasks, pane_id)
+            )
             # A session the user started stays the user's: moto tracks it
             # only to end it, or to carry a report on to the driver.
-            if task is None and (args.kind in ADOPT_KINDS or args.to_driver):
+            if (
+                (task is None or resumed)
+                and not is_driver_session(session)
+                and (args.kind in ADOPT_KINDS or args.to_driver)
+            ):
                 if adopted := adopt(tasks, pane_id):
                     task = tasks[adopted]
                     task["owner"], task["owned_since"] = "user", task["started"]

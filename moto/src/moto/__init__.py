@@ -26,6 +26,14 @@ task to that pane, so moto stops calling it gone. Claude's SessionStart hook
 runs moto attach --hook, which records each worker's session id, including the
 new one after /clear, and does that move by itself.
 
+moto finds the calling session by its Claude session id, CLAUDE_CODE_SESSION_ID,
+because a session can carry another pane's environment, as a background session
+does. A session that is a task's recorded session, or one the recorded session
+continued in, is that worker, whatever MOTO_ROLE or HERDR_PANE_ID say, and a
+report from it records the new id. The session driver.json names, or one it
+continued in, is the driver. Only a session that neither names is found by its
+pane.
+
 Who decides, who owns a task, what a report means and what the driver hears
 are in moto/MODEL.md in dotfiles. This help covers the mechanism only.
 

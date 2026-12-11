@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -272,6 +273,18 @@ pending_events: list[dict[str, Any]] = []
 def state_dir() -> Path:
     base = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
     return Path(base) / "moto"
+
+
+def driver_path() -> Path:
+    return state_dir() / "driver.json"
+
+
+def read_driver() -> dict[str, Any]:
+    """Where the driver is: its pane and session."""
+    try:
+        return json.loads(driver_path().read_text())
+    except (OSError, ValueError):
+        return {}
 
 
 def run(

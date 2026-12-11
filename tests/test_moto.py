@@ -429,6 +429,46 @@ def test_report_finds_its_task_by_pane_and_keeps_the_pr(moto: ModuleType):
     assert saved["pr"] == "https://github.com/o/r/pull/7"
 
 
+def passed_on_report(moto: ModuleType, env: dict[str, str]) -> None:
+    args = argparse.Namespace(kind="done", text=["Done."], agent=None, to_driver=True)
+    with patch.dict("os.environ", env):
+        assert moto.cmd_report(args) == 0
+
+
+def test_report_finds_its_task_by_session_when_the_environment_names_the_driver(
+    moto: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
+):
+    monkeypatch.setattr(moto, "CLAUDE_HOME", tmp_path / "claude")
+    moto.write_driver(pane_id="w9:p9", session="d1")
+    with moto.tasks_for_update() as tasks:
+        tasks["abc-1"] = task(session="s1")
+    # A worker moved to the background carries the driver pane's environment.
+    env = {"HERDR_PANE_ID": "w9:p9", "MOTO_ROLE": "driver"}
+    passed_on_report(moto, env | {"CLAUDE_CODE_SESSION_ID": "s1"})
+    assert moto.read_tasks()["abc-1"]["report"]["to_driver"] is True
+    # The continuation of the worker's session is the worker too, and the task
+    # records the new session id.
+    directory = moto.session_dir(str(moto.MOTO_HOME))
+    directory.mkdir(parents=True)
+    moved = {"type": "continued-in", "continuedInSessionId": "s2"}
+    (directory / "s1.jsonl").write_text(json.dumps(moved) + "\n")
+    capsys.readouterr()
+    passed_on_report(moto, env | {"CLAUDE_CODE_SESSION_ID": "s2"})
+    assert moto.UNTRACKED not in capsys.readouterr().out
+    assert moto.read_tasks()["abc-1"]["session"] == "s2"
+
+
+def test_the_driver_session_is_untracked_even_in_a_worker_pane(
+    moto: ModuleType, capsys: Any
+):
+    moto.write_driver(pane_id="w9:p9", session="d1")
+    with moto.tasks_for_update() as tasks:
+        tasks["abc-1"] = task(session="s1")
+    passed_on_report(moto, {"HERDR_PANE_ID": "w1:p1", "CLAUDE_CODE_SESSION_ID": "d1"})
+    assert moto.UNTRACKED in capsys.readouterr().out
+    assert not moto.read_tasks()["abc-1"]["report"]
+
+
 def test_reports_while_the_user_owns_the_task_reach_the_driver_only_when_passed_on(
     moto: ModuleType, capsys: pytest.CaptureFixture[str]
 ):

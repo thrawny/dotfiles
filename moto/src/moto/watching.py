@@ -27,7 +27,13 @@ from moto.common import (
     state_dir,
 )
 from moto.driverstate import read_driver, take_notes, write_driver
-from moto.sessions import context_tokens, last_turn, session_path, settings
+from moto.sessions import (
+    context_tokens,
+    continuations,
+    last_turn,
+    session_path,
+    settings,
+)
 from moto.store import (
     drop_held,
     new_reports,
@@ -413,37 +419,6 @@ def other_driver(session: str | None) -> str | None:
         write_driver(session=session)
         return None
     return str(driver)
-
-
-def continuations(session: str, hops: int = 5) -> list[str]:
-    """The sessions this one continued in, oldest first.
-
-    A session moved to the background goes on under a new id, with no
-    SessionStart to record it. Claude ends the old transcript with a
-    continued-in entry naming the new one.
-    """
-    found: list[str] = []
-    for _ in range(hops):
-        path = session_path(str(MOTO_HOME), session)
-        if path is None:
-            break
-        with open(path, "rb") as transcript:
-            transcript.seek(max(0, path.stat().st_size - 65536))
-            tail = transcript.read().decode(errors="replace").splitlines()
-        moved = None
-        for line in reversed(tail):
-            if '"continued-in"' not in line:
-                continue
-            try:
-                moved = json.loads(line).get("continuedInSessionId")
-            except ValueError:
-                continue
-            break
-        if not moved or moved in found:
-            break
-        found.append(moved)
-        session = moved
-    return found
 
 
 def watch(session: str | None = None) -> dict[str, Any]:

@@ -234,6 +234,37 @@ def session_path(cwd: str, session: str) -> Path | None:
     return found[0] if found else None
 
 
+def continuations(session: str, hops: int = 5) -> list[str]:
+    """The sessions this one continued in, oldest first.
+
+    A session moved to the background goes on under a new id, with no
+    SessionStart to record it. Claude ends the old transcript with a
+    continued-in entry naming the new one.
+    """
+    found: list[str] = []
+    for _ in range(hops):
+        path = session_path(str(MOTO_HOME), session)
+        if path is None:
+            break
+        with open(path, "rb") as transcript:
+            transcript.seek(max(0, path.stat().st_size - 65536))
+            tail = transcript.read().decode(errors="replace").splitlines()
+        moved = None
+        for line in reversed(tail):
+            if '"continued-in"' not in line:
+                continue
+            try:
+                moved = json.loads(line).get("continuedInSessionId")
+            except ValueError:
+                continue
+            break
+        if not moved or moved in found:
+            break
+        found.append(moved)
+        session = moved
+    return found
+
+
 def session_cwd(path: Path) -> str | None:
     """The folder the session ran in, from which claude --resume must start.
 

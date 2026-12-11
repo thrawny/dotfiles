@@ -12,7 +12,14 @@ from moto.adopting import attach
 from moto.backend import live_agents
 from moto.common import DRIVER_ROLE, MotoError
 from moto.driverstate import driver_session, read_driver, write_driver
-from moto.store import find_task, forked, pane_owner, read_tasks, tasks_for_update
+from moto.store import (
+    find_task,
+    forked,
+    pane_owner,
+    read_tasks,
+    task_for_session,
+    tasks_for_update,
+)
 
 
 def cmd_attach(args: argparse.Namespace) -> int:
@@ -87,8 +94,10 @@ def attach_hook(payload: dict[str, Any]) -> None:
     # from a driver still running: moto watch hands lines to the recorded
     # session alone, so a new driver left unrecorded would get none.
     started_as_driver = os.environ.get("MOTO_ROLE") == DRIVER_ROLE
+    # A session a task owns is that worker, whatever its role says.
     if (
         not owner
+        and not task_for_session(tasks, session, follow=False)
         and driver_session(payload.get("cwd"))
         and (started_as_driver or not driver_elsewhere(pane_id))
     ):

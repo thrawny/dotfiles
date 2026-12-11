@@ -15,9 +15,10 @@ from moto.common import (
     EVENTS_VERSION,
     MotoError,
     pending_events,
+    read_driver,
     state_dir,
 )
-from moto.sessions import user_prompt_at
+from moto.sessions import continuations, user_prompt_at
 
 
 def read_tasks() -> dict[str, dict[str, Any]]:
@@ -94,8 +95,53 @@ def find_task(tasks: dict[str, dict[str, Any]], agent: str) -> dict[str, Any]:
     return tasks[agent]
 
 
+def task_for_session(
+    tasks: dict[str, dict[str, Any]], session: str | None, follow: bool = True
+) -> str | None:
+    """The task a Claude session belongs to, or None.
+
+    A session moved to the background goes on under a new id, so with follow a
+    session the recorded one continued in belongs to the task too.
+    """
+    if not session:
+        return None
+    for name, task in tasks.items():
+        if task.get("session") == session:
+            return name
+    if not follow:
+        return None
+    return next(
+        (
+            name
+            for name, task in tasks.items()
+            if task.get("session") and session in continuations(task["session"])
+        ),
+        None,
+    )
+
+
+def is_driver_session(session: str | None) -> bool:
+    """Whether the session is the one driver.json names, or one it continued in."""
+    driver = read_driver().get("session")
+    return bool(
+        session
+        and driver
+        and (session == driver or session in continuations(str(driver)))
+    )
+
+
 def caller(tasks: dict[str, dict[str, Any]]) -> str | None:
-    """The task in the caller's pane, or None when the driver calls."""
+    """The task the caller works for, or None when the driver calls.
+
+    The Claude session id finds it first, because a session can carry the
+    environment of another pane, and with it another pane id and MOTO_ROLE.
+    The pane decides only for a session that no task or driver record names.
+    """
+    session = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if name := task_for_session(tasks, session):
+        return name
+    if is_driver_session(session):
+        return None
     pane_id = backend.here()
     return next((n for n, t in tasks.items() if t["pane_id"] == pane_id), None)
 
