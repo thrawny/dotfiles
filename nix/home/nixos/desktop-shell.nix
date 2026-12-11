@@ -391,6 +391,10 @@ in
         wallpaper.engine-enabled = false;
         osd.enabled = false;
         bar = {
+          # About the custom bar's height on the z13.
+          scale = 0.8;
+          padding = 0.2;
+          button-label-padding = 0.7;
           button-variant = "basic";
           button-bg-opacity = 0;
           button-label-weight = "bold";
