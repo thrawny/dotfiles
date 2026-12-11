@@ -59,6 +59,8 @@ in
   config = lib.mkIf cfg.enable {
     home.packages = [ cfg.package ];
     programs.direnv.config.whitelist.prefix = [ "${state}/worktrees" ];
+    # Import it in T3 (Settings, Appearance) for Monokai code colors.
+    xdg.configFile."dotfiles/t3code-monokai.json".source = preferences.importTheme;
     # T3 command shells do not read the interactive .zshrc hook.
     programs.zsh.envExtra = ''
       if [[ -n "''${T3CODE_HOME:-}" && -z "''${T3CODE_DIRENV_ZSHENV:-}" ]]; then
