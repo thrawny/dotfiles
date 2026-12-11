@@ -42,6 +42,12 @@ start() {
 		systemctl --user mask --runtime mako.service >/dev/null
 		systemctl --user stop mako.service
 		pkill -x mako || true
+		# hyprlock leaves logind's LockedHint set after an unlock, and Dux
+		# locks the screen at start when it finds the hint set.
+		if [ "$shell" = dux ] && ! pidof -q hyprlock; then
+			busctl call org.freedesktop.login1 /org/freedesktop/login1/session/auto \
+				org.freedesktop.login1.Session SetLockedHint b false || true
+		fi
 		systemctl --user start "$unit_name"
 		# The custom shell's launcher without its bar: Alt+P projects, and
 		# Super+Space under Wayle, which has no launcher.
