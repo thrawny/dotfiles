@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from moto import remote
 from moto.common import MotoError, run
 from moto.driverstate import read_driver
 from moto.sessions import session_pids
@@ -64,17 +65,32 @@ def rex_installed() -> bool:
     return installed_binary() is not None
 
 
-def rex(*args: str, timeout: int = 30, stdin: str | None = None) -> str:
+def rex(
+    *args: str, timeout: int = 30, stdin: str | None = None, host: str | None = None
+) -> str:
+    """Run rex against this machine's server, or the server of host."""
+    if host:
+        return remote.rex_at(host, *args, timeout=timeout, stdin=stdin)
     # Never start a server: moto only drives the one its workers run in.
     return run([rex_binary(), "--autostart=false", *args], timeout=timeout, stdin=stdin)
+
+
+def at(terminal: str) -> tuple[str, dict[str, Any]]:
+    """The block id of a terminal, and the rex arguments that reach its server."""
+    block, host = remote.split(terminal)
+    return block, ({"host": host} if host else {})
 
 
 # The label of the window that holds the driver, kept by hand and by moto focus.
 DRIVER_WINDOW = "driver"
 
 
-def blocks() -> list[dict[str, Any]]:
-    """Every terminal block on the server, or none when no server runs."""
+def blocks(host: str | None = None) -> list[dict[str, Any]]:
+    """Every terminal block on the server, or on host's, or none when no
+    server runs. Another host that does not answer raises."""
+    if host:
+        found = json.loads(remote.rex_at(host, "do", str(AGENTS_SCRIPT)))
+        return found if isinstance(found, list) else []
     command = [rex_binary(), "--autostart=false", "do", str(AGENTS_SCRIPT)]
     # rex do targets REX_BLOCK, and a background session keeps the id of a
     # block that may have closed since. With that block gone, rex refuses to
@@ -164,7 +180,7 @@ def label_name(label: str | None) -> str | None:
     return label
 
 
-def agent(block: dict[str, Any]) -> dict[str, Any] | None:
+def agent(block: dict[str, Any], host: str | None = None) -> dict[str, Any] | None:
     """A terminal block in the shape of a Herdr agent, or None when no
     program in it reports a status as an app, or the program has exited.
     A done record outlives its program, and --keep-open keeps the block."""
@@ -182,7 +198,7 @@ def agent(block: dict[str, Any]) -> dict[str, Any] | None:
     word = record.get("state") or "unknown"
     app = record.get("effective_app") or record["app"]
     return {
-        "pane_id": block["block_id"],
+        "pane_id": remote.join(block["block_id"], host),
         "agent": "claude" if app == "claude-code" else app,
         "agent_status": STATUS.get(word, word),
         # What the program says it does, as in "1 shell still running".
@@ -200,58 +216,76 @@ def agent(block: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def agents() -> dict[str, dict[str, Any]]:
-    found = (agent(b) for b in blocks())
-    return {a["pane_id"]: a for a in found if a}
+    """Every agent on this server, and on each other host a live task runs
+    on. A host that does not answer shows its tasks' agents as unknown, so
+    the watch neither closes them nor reads a turn end."""
+    found = {a["pane_id"]: a for a in map(agent, blocks()) if a}
+    for host, terminals in remote.hosts_in_use().items():
+        try:
+            listed = blocks(host)
+        except (MotoError, ValueError, subprocess.TimeoutExpired):
+            found |= {t: {"pane_id": t, "agent_status": "unknown"} for t in terminals}
+            continue
+        for block in listed:
+            if live := agent(block, host):
+                found[live["pane_id"]] = live
+    return found
 
 
 def prompt(_name: str, terminal: str, text: str) -> None:
     """Type the text and press Enter. Several lines go in as one paste, so a
     newline inside them does not submit early."""
-    target = ("-s", terminal, "-b", terminal)
+    block, server = at(terminal)
+    target = ("-s", block, "-b", block)
     if "\n" in text:
-        rex("send", *target, stdin=PASTE_START + text + PASTE_END)
+        rex("send", *target, stdin=PASTE_START + text + PASTE_END, **server)
         # Sent at once, a busy Claude can read the Enter as part of the paste.
         time.sleep(0.5)
     else:
-        rex("send", *target, stdin=text)
-    rex("send-key", *target, "enter")
+        rex("send", *target, stdin=text, **server)
+    rex("send-key", *target, "enter", **server)
 
 
 def screen(terminal: str) -> str:
-    return rex("capture", "-s", terminal, "-b", terminal, "--trim")
+    block, server = at(terminal)
+    return rex("capture", "-s", block, "-b", block, "--trim", **server)
 
 
 def rename(terminal: str, name: str | None) -> None:
+    block, server = at(terminal)
     # An empty label makes Rex name the block itself again.
-    rex("block", "rename", "-s", terminal, terminal, name or "")
+    rex("block", "rename", "-s", block, block, name or "", **server)
 
 
 def name_tab(terminal: str, tab: str) -> None:
     # The driver's window stays `driver`, whatever pane a task is moved to.
     if tab and terminal != read_driver().get("pane_id"):
-        rex("window", "rename", "-s", terminal, tab, "claude")
+        block, server = at(terminal)
+        rex("window", "rename", "-s", block, tab, "claude", **server)
 
 
 def close_tab(terminal: str, tab: str) -> None:
     """Close the worker's window, and its session when nothing else is left
     in it, so the sidebar keeps no empty row. The moto and background
     sessions stay, empty or not."""
+    block, server = at(terminal)
     try:
-        view = json.loads(rex("window", "ls", "-s", terminal, "--json"))
+        view = json.loads(rex("window", "ls", "-s", block, "--json", **server))
     except MotoError as error:
         if "not found" in str(error):
             return  # the block, and with it the session, is already gone
         raise
     windows = [w.get("window_id") for w in view.get("windows") or []]
     if windows in ([], [tab]) and view.get("label") not in KEPT_SESSIONS:
-        rex("kill", terminal)
+        rex("kill", block, **server)
     elif tab in windows:
-        rex("window", "close", "-s", terminal, tab)
+        rex("window", "close", "-s", block, tab, **server)
 
 
 def close_pane(terminal: str, _tab: str) -> None:
+    block, server = at(terminal)
     try:
-        rex("block", "close", "-s", terminal, terminal)
+        rex("block", "close", "-s", block, block, **server)
     except MotoError:
         pass  # the block is already gone
 
@@ -260,10 +294,10 @@ def clear_held_mark(_terminal: str) -> None:
     """Rex never had a held mark."""
 
 
-def others_in(tab: str, top: str) -> bool | None:
+def others_in(tab: str, top: str, host: str | None = None) -> bool | None:
     try:
-        found = blocks()
-    except MotoError:
+        found = blocks(host)
+    except (MotoError, ValueError, subprocess.TimeoutExpired):
         return None
     for block in found:
         if block.get("window_id") == tab:
@@ -419,8 +453,12 @@ def pin(home: Path, owned: set[str], session: str | None = None) -> None:
 
 
 def remove_worktree(terminal: str, tab: str, path: str, repo: str, force: bool) -> None:
-    """Close the worker's tab, then remove its worktree with git."""
+    """Close the worker's tab, then remove its worktree with git, on the
+    worker's host."""
     close_tab(terminal, tab)
-    if os.path.isdir(path):
+    host = remote.split(terminal)[1]
+    if remote.isdir_at(host, path):
         flags = ["--force"] if force else []
-        run(["git", "worktree", "remove", *flags, path], cwd=repo, timeout=120)
+        remote.run_at(
+            host, ["git", "worktree", "remove", *flags, path], cwd=repo, timeout=120
+        )

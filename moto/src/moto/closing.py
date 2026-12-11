@@ -10,22 +10,28 @@ from typing import Any
 from moto import backend
 from moto.backend import live_agents
 from moto.common import BUSY, ENDED_BY_USER, MotoError, age, run
+from moto.remote import isdir_at, run_at
 from moto.sessions import user_turns
 from moto.store import find_task, record, tasks_for_update, user_owns
 from moto.whenstore import cancel_whens
 
 
-def unsaved_work(cwd: str, branch: str | None = None) -> str | None:
+def unsaved_work(
+    cwd: str, branch: str | None = None, host: str | None = None
+) -> str | None:
     """Why removing this checkout would lose work, or None when it is safe.
 
     With a branch, cwd is the repo and the check covers that branch's commits,
     for a branch no worktree has checked out.
     """
-    if branch is None and run(["git", "status", "--porcelain"], cwd=cwd).strip():
+    if (
+        branch is None
+        and run_at(host, ["git", "status", "--porcelain"], cwd=cwd).strip()
+    ):
         return "the worktree has uncommitted changes"
     ref = f"refs/heads/{branch}" if branch else "HEAD"
     unpushed = int(
-        run(["git", "rev-list", "--count", ref, "--not", "--remotes"], cwd=cwd)
+        run_at(host, ["git", "rev-list", "--count", ref, "--not", "--remotes"], cwd=cwd)
     )
     if unpushed == 0:
         return None
@@ -33,7 +39,8 @@ def unsaved_work(cwd: str, branch: str | None = None) -> str | None:
     pr: dict[str, Any]
     try:
         pr = json.loads(
-            run(
+            run_at(
+                host,
                 ["gh", "pr", "view", *([branch] if branch else [])]
                 + ["--json", "state,headRefOid"],
                 cwd=cwd,
@@ -41,7 +48,7 @@ def unsaved_work(cwd: str, branch: str | None = None) -> str | None:
         )
     except (MotoError, ValueError):
         pr = {}
-    head = run(["git", "rev-parse", ref], cwd=cwd).strip()
+    head = run_at(host, ["git", "rev-parse", ref], cwd=cwd).strip()
     if pr.get("state") == "MERGED" and pr.get("headRefOid") == head:
         return None
     commits = "1 commit is" if unpushed == 1 else f"{unpushed} commits are"
@@ -86,13 +93,15 @@ def still_working(
     return "; ".join(problems) or None
 
 
-def branch_checkout(repo: str, branch: str) -> tuple[str, bool] | None:
+def branch_checkout(
+    repo: str, branch: str, host: str | None = None
+) -> tuple[str, bool] | None:
     """Where the branch is checked out, and whether that is a linked worktree.
 
     None when no checkout of the repo has the branch. Git lists the main
     checkout first, so only the entries after it are linked worktrees.
     """
-    listing = run(["git", "worktree", "list", "--porcelain"], cwd=repo)
+    listing = run_at(host, ["git", "worktree", "list", "--porcelain"], cwd=repo)
     entries = [e for e in listing.split("\n\n") if e.strip()]
     for index, entry in enumerate(entries):
         lines = entry.splitlines()
@@ -101,10 +110,11 @@ def branch_checkout(repo: str, branch: str) -> tuple[str, bool] | None:
     return None
 
 
-def linked_checkout(cwd: str) -> bool | None:
+def linked_checkout(cwd: str, host: str | None = None) -> bool | None:
     """Whether cwd is in a linked worktree, or None when it is no checkout."""
     try:
-        git_dir, common = run(
+        git_dir, common = run_at(
+            host,
             ["git", "rev-parse", "--path-format=absolute", "--git-dir"]
             + ["--git-common-dir"],
             cwd=cwd,
@@ -130,7 +140,7 @@ def owns_worktree(task: dict[str, Any]) -> bool:
         return bool(snooze.get("worktree", not task.get("adopted")))
     if not task.get("adopted"):
         # A gone worktree still counts, so close checks its branch for work.
-        return linked_checkout(task["cwd"]) is not False
+        return linked_checkout(task["cwd"], task.get("host")) is not False
     try:
         top = Path(
             run(["git", "rev-parse", "--show-toplevel"], cwd=task["cwd"]).strip()
@@ -176,7 +186,7 @@ def cmd_close(args: argparse.Namespace) -> int:
     live = {} if args.force else live_agents()
     with tasks_for_update() as tasks:
         task = find_task(tasks, args.agent)
-        cwd, repo = task["cwd"], task["repo"]
+        cwd, repo, host = task["cwd"], task["repo"], task.get("host")
         # A checkout close may not remove keeps its branch too.
         branch = task.get("branch") if owns_worktree(task) else None
         if not args.force and (
@@ -190,10 +200,14 @@ def cmd_close(args: argparse.Namespace) -> int:
             raise MotoError(
                 f"{busy}; wait for it or ask the user, or pass --force to close anyway"
             )
-        exists = os.path.isdir(cwd)
+        exists = isdir_at(host, cwd)
         if branch and not args.force:
             # A snoozed task's branch has no worktree, so check the branch itself.
-            problem = unsaved_work(cwd) if exists else unsaved_work(repo, branch)
+            problem = (
+                unsaved_work(cwd, host=host)
+                if exists
+                else unsaved_work(repo, branch, host)
+            )
             if problem:
                 raise MotoError(
                     f"{args.agent}: {problem}; pass --force to remove anyway"
@@ -210,7 +224,7 @@ def cmd_close(args: argparse.Namespace) -> int:
         # Its commits are pushed or merged, so the local branch is a copy.
         if branch and not args.force:
             try:
-                run(["git", "branch", "-D", branch], cwd=repo)
+                run_at(host, ["git", "branch", "-D", branch], cwd=repo)
             except MotoError:
                 pass
         record("close", args.agent, force=args.force, task=tasks.pop(args.agent))

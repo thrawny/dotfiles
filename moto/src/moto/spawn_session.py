@@ -868,6 +868,19 @@ def resume_args(session_id: str | None, kind: str) -> list[str]:
     return ["--resume", session_id]
 
 
+def session_args(session_id: str | None, resume: str | None, kind: str) -> list[str]:
+    """The agent arguments that give a new Claude session a chosen id."""
+    if session_id is None:
+        return []
+    if kind != "claude" or resume:
+        raise SpawnError(
+            "--session-id starts a new Claude session, so not with --resume"
+        )
+    if not SESSION_ID_PATTERN.fullmatch(session_id):
+        raise SpawnError(f"Not a Claude session id: {session_id}")
+    return ["--session-id", session_id]
+
+
 def model_args(model: str | None, effort: str | None, kind: str) -> list[str]:
     """The agent arguments that pick Claude's model and effort level."""
     if model is None and effort is None:
@@ -939,6 +952,12 @@ def main() -> int:
         help="Resume this Claude session; it must belong to the repo or worktree folder",
     )
     parser.add_argument(
+        "--session-id",
+        metavar="UUID",
+        help="Start a new Claude session with this id, so the caller knows where"
+        + " its transcript goes; not with --resume",
+    )
+    parser.add_argument(
         "--model", help="Claude model: an alias such as sonnet, or a full model name"
     )
     parser.add_argument("--effort", choices=EFFORTS, help="Claude effort level")
@@ -976,7 +995,8 @@ def main() -> int:
         if not brief and not args.resume:
             raise SpawnError("Pass the task brief on stdin")
         agent_args = (
-            resume_args(args.resume, args.kind)
+            session_args(args.session_id, args.resume, args.kind)
+            + resume_args(args.resume, args.kind)
             + title_args(args.title, args.kind, bool(args.resume))
             + model_args(args.model, args.effort, args.kind)
         )

@@ -37,7 +37,8 @@ def needs_restore(task: dict[str, Any]) -> bool:
     A snoozed task gave its worktree up on purpose, and wake brings it back.
     A task in its repo's main checkout never had a worktree of its own.
     """
-    if task.get("snoozed") or not task.get("branch"):
+    # A worktree on another host is that host's; wake rebuilds none there.
+    if task.get("snoozed") or not task.get("branch") or task.get("host"):
         return False
     cwd, repo = task.get("cwd"), task.get("repo")
     if not cwd or not repo or os.path.realpath(cwd) == os.path.realpath(repo):

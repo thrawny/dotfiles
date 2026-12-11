@@ -4,9 +4,11 @@ import argparse
 import json
 import sys
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
+from moto import remote
 from moto.common import (
     BRIEF_FOOTER,
     CHILD_FOOTER,
@@ -38,7 +40,9 @@ def start_worker(
     footer included, because a scheduled job tags and footers its workers
     differently from the driver.
     """
-    command = ["spawn-session", "--json", "--repo", str(spec["repo"])]
+    host = spec.get("host")
+    repo = remote.remote_path(str(spec["repo"])) if host else str(spec["repo"])
+    command = ["--repo", repo]
     for flag in (
         "cwd",
         "worktree",
@@ -58,12 +62,11 @@ def start_worker(
         command += ["--env", f"{WORKER_ENV}=1"]
     if parent:
         command.append("--child")
-    # Worktree creation, agent startup and the first prompt each wait on Herdr.
-    output = run(command, timeout=600, stdin=prompt)
-    try:
-        info: dict[str, Any] = json.loads(output)
-    except ValueError as error:
-        raise MotoError(f"spawn-session printed no JSON: {output.strip()}") from error
+    session = None
+    if host and not spec.get("resume"):
+        session = str(uuid.uuid4())
+        command += ["--session-id", session]
+    info = spawn_session(command, prompt, host)
     now = time.time()
     with tasks_for_update() as tasks:
         tasks[info["agent"]] = {
@@ -81,6 +84,8 @@ def start_worker(
             "pr": None,
             "seen": {"status": "working"},
         } | ({"parent": parent} if parent else {})
+        if host:
+            tasks[info["agent"]] |= {"host": host, "session": session}
         if user:
             tasks[info["agent"]] |= {"owner": "user", "owned_since": now}
         if requested_by:
@@ -108,7 +113,32 @@ def start_worker(
             role=role,
             flow=spec.get("flow"),
             **({"owner": "user"} if user else {}),
+            **({"host": host} if host else {}),
         )
+    return info
+
+
+def spawn_session(
+    args: list[str], stdin: str, host: str | None = None
+) -> dict[str, Any]:
+    """Run spawn-session with these arguments, here or on host, and return
+    what it printed. On host it opens the worker in that machine's Rex, with
+    the variables the worker needs to report here, and the terminal it
+    returns names the host."""
+    command = ["spawn-session", "--json", *args]
+    if host:
+        for pair in remote.worker_env(host):
+            command += ["--env", pair]
+        output = remote.run_on(host, command, stdin=stdin, timeout=600)
+    else:
+        # Worktree creation, agent startup and the first prompt each wait on Herdr.
+        output = run(command, timeout=600, stdin=stdin)
+    try:
+        info: dict[str, Any] = json.loads(output.strip().splitlines()[-1])
+    except (ValueError, IndexError) as error:
+        raise MotoError(f"spawn-session printed no JSON: {output.strip()}") from error
+    if host:
+        info["pane_id"] = remote.join(info["pane_id"], host)
     return info
 
 
@@ -144,9 +174,12 @@ def cmd_spawn(args: argparse.Namespace) -> int:
             "pane",
             "group",
             "flow",
+            "host",
             *MODEL_FLAGS,
         )
     }
+    if spec["host"] and (spec["pane"] or getattr(args, "role", None)):
+        raise MotoError("--host opens a new tab on that host, so no --pane or --role")
     for flag, default in SPAWN_DEFAULTS.items():
         spec[flag] = spec[flag] or default
     if role := getattr(args, "role", None):

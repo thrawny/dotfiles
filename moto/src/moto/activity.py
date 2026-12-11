@@ -47,6 +47,8 @@ def commits_since(task: dict[str, Any], since: float) -> int | None:
     boundary second, so a commit made in the second of the report would pass;
     the strict check on each commit time drops it.
     """
+    if task.get("host"):
+        return None  # the checkout is on another host
     snooze: dict[str, Any] = task.get("snoozed") or {}
     cwd = task["cwd"] if os.path.isdir(task["cwd"]) else task["repo"]
     ref = snooze.get("branch") or "HEAD"

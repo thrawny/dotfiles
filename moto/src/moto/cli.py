@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 import moto
-from moto import backend
+from moto import backend, remote
 from moto.adopting import cmd_fork
 from moto.attaching import cmd_attach
 from moto.checkouts import cmd_restore, ensure_checkout
@@ -123,6 +123,13 @@ def parser() -> argparse.ArgumentParser:
         + " it has one. moto saves it and shows it in moto list --json. The"
         + " driver owns the task only when the work config's moto.driver_flows"
         + " lists the flow, every flow by default; otherwise the user owns it",
+    )
+    spawn.add_argument(
+        "--host",
+        metavar="LABEL",
+        help="Run the worker on another machine, named by its label in `rex hosts`."
+        + " Its repo must be at the same place under that machine's home. moto"
+        + " here keeps the task, and the worker reports back through Rex",
     )
     spawn.add_argument("--json", action="store_true", help="Print the new task as JSON")
     spawn.set_defaults(handler=cmd_spawn)
@@ -475,6 +482,11 @@ def add_when_timing(command: argparse.ArgumentParser) -> None:
 FOLDER_COMMANDS = ("tell", "close", "attach", "snooze", "handoff")
 
 
+# What a worker on another host runs itself: report and the session hooks
+# forward to the moto that watches it.
+WORKER_LOCAL = ("report", "attach", "role", "fork", "doc-sizes")
+
+
 def main() -> int:
     args = parser().parse_args()
     try:
@@ -486,6 +498,11 @@ def main() -> int:
             raise MotoError(
                 "This session is a fork, neither the driver nor a moto worker, so it"
                 + f" cannot run moto {args.command}. Answer the user in this pane."
+            )
+        if remote.forwarding() and args.command not in WORKER_LOCAL:
+            raise MotoError(
+                f"This worker runs on another host, so moto {args.command} works"
+                + " only on the machine whose moto watches it"
             )
         if args.command in FOLDER_COMMANDS and (name := getattr(args, "agent", None)):
             if task := read_tasks().get(name):

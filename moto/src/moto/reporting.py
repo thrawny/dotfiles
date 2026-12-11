@@ -9,7 +9,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from moto import backend
+from moto import backend, remote
 from moto.adopting import adopt
 from moto.backend import live_agents
 from moto.common import (
@@ -46,15 +46,99 @@ from moto.store import (
 
 
 def cmd_report(args: argparse.Namespace) -> int:
-    pane_id = backend.here()
     text = " ".join(args.text).strip()
     until = wake_check(args)
+    if remote.forwarding() and not args.agent:
+        remote.forward(
+            {
+                "command": "report",
+                "kind": args.kind,
+                "text": text,
+                "to_driver": bool(args.to_driver),
+                "until": until,
+                "session": os.environ.get("CLAUDE_CODE_SESSION_ID"),
+                "pane": remote.own_terminal(),
+            }
+        )
+        print(forwarded_reply(args.kind, bool(args.to_driver)))
+        return 0
+    reply = file_report(
+        args.kind,
+        text,
+        bool(args.to_driver),
+        until,
+        backend.here(),
+        os.environ.get("CLAUDE_CODE_SESSION_ID"),
+        args.agent,
+    )
+    print(reply)
+    return 0
+
+
+def forwarded_reply(kind: str, passes_on: bool) -> str:
+    """What a worker on another host hears. Its report lands in the watching
+    moto's inbox, which files it as a local report on its next pass."""
+    if kind in ("wrap", "snooze"):
+        return report_reply(kind, None, False, False, passes_on)
+    return (
+        f"Sent {kind} to the moto that watches this task, on another host. It"
+        + " reaches the task's owner as a local report would."
+    )
+
+
+def file_inbox() -> list[str]:
+    """File the reports workers on other hosts copied into the inbox, and
+    return a line for each one that failed."""
+    lines = []
+    for path, request in remote.take_inbox():
+        try:
+            if request.get("command") == "attach":
+                attach_session(request["pane"], request["session"])
+            elif request.get("command") != "report":
+                raise MotoError(f"unknown request {request.get('command')!r}")
+            else:
+                file_report(
+                    request["kind"],
+                    request["text"],
+                    bool(request.get("to_driver")),
+                    request.get("until") or {},
+                    request.get("pane"),
+                    request.get("session"),
+                )
+        except (MotoError, KeyError, TypeError) as error:
+            lines.append(f"moto: could not file {path.name} from another host: {error}")
+            path.rename(path.with_suffix(".failed"))
+            continue
+        path.unlink()
+    return lines
+
+
+def attach_session(pane_id: str, session: str) -> None:
+    """Record the Claude session a worker on another host started, as the
+    SessionStart hook does for a local one, such as after a /clear."""
     with tasks_for_update() as tasks:
-        if args.agent:
-            task = find_task(tasks, args.agent)
+        name = pane_owner(tasks, pane_id)
+        if name and tasks[name].get("session") != session:
+            tasks[name]["session"] = session
+            record("attach", name, session=session, pane_id=pane_id)
+
+
+def file_report(
+    kind: str,
+    text: str,
+    passes_on: bool,
+    until: dict[str, Any],
+    pane_id: str | None,
+    session: str | None,
+    agent: str | None = None,
+) -> str:
+    """Record a report from the worker in pane_id running session, or from
+    the named task, and return what to tell the worker."""
+    with tasks_for_update() as tasks:
+        if agent:
+            task = find_task(tasks, agent)
         else:
-            task = tasks.get(caller(tasks) or "")
-            session = os.environ.get("CLAUDE_CODE_SESSION_ID")
+            task = tasks.get(caller(tasks, session, pane_id) or "")
             # A task's session resumed in a pane no task owns moves the task
             # there. adopt refuses the driver's pane, so a worker that carries
             # the driver pane's environment keeps its task where it is.
@@ -70,7 +154,10 @@ def cmd_report(args: argparse.Namespace) -> int:
             if (
                 (task is None or resumed)
                 and not is_driver_session(session)
-                and (args.kind in ADOPT_KINDS or args.to_driver)
+                and (kind in ADOPT_KINDS or passes_on)
+                # A pane on another host is never adopted.
+                and pane_id is not None
+                and remote.SEP not in pane_id
             ):
                 if adopted := adopt(tasks, pane_id):
                     task = tasks[adopted]
@@ -78,15 +165,13 @@ def cmd_report(args: argparse.Namespace) -> int:
                     print(f"moto now tracks this session as {adopted}.")
             if task is None:
                 # Dropped tasks keep the brief that asks for reports.
-                print(UNTRACKED)
-                return 0
+                return UNTRACKED
             # The SessionStart hook runs before spawn records the task, so a
             # new worker's session id arrives with its first report.
-            if session := os.environ.get("CLAUDE_CODE_SESSION_ID"):
+            if session:
                 task["session"] = session
         owned = user_owns(task, None)
-        passes_on = args.to_driver
-        task["report"] = {"kind": args.kind, "text": text, "at": time.time()}
+        task["report"] = {"kind": kind, "text": text, "at": time.time()}
         task["report"] |= until
         if passes_on:
             task["report"]["to_driver"] = True
@@ -96,7 +181,7 @@ def cmd_report(args: argparse.Namespace) -> int:
         record(
             "report",
             task["agent"],
-            kind=args.kind,
+            kind=kind,
             text=text,
             **({"to_driver": True} if passes_on else {}),
         )
@@ -104,14 +189,13 @@ def cmd_report(args: argparse.Namespace) -> int:
             task["pr"] = match.group(0)
             record("pr", task["agent"], pr=task["pr"])
         parent = task.get("parent")
-        host = None if owned else direct_host(tasks, parent, args.kind, passes_on)
+        host = None if owned else direct_host(tasks, parent, kind, passes_on)
         if host:
             task["report"]["direct"] = True
         name = task["agent"]
     if host:
         send_to_parent(name, host, task["report"])
-    print(report_reply(args.kind, parent, host is not None, owned, passes_on))
-    return 0
+    return report_reply(kind, parent, host is not None, owned, passes_on)
 
 
 def wake_check(args: argparse.Namespace) -> dict[str, Any]:
@@ -263,6 +347,10 @@ def cmd_handoff(args: argparse.Namespace) -> int:
         task = find_task(tasks, name)
         if task.get("snoozed"):
             raise MotoError(f"{name} is snoozed; wake it first")
+        if task.get("host"):
+            raise MotoError(
+                f"{name} runs on {task['host']}, where handoff does not reach"
+            )
         agent = live.get(task["pane_id"])
         status = agent.get("agent_status") if agent else "gone"
         if status == "gone":

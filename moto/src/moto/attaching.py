@@ -7,7 +7,7 @@ import subprocess
 import sys
 from typing import Any
 
-from moto import backend
+from moto import backend, remote
 from moto.adopting import attach
 from moto.backend import live_agents
 from moto.common import DRIVER_ROLE, MotoError
@@ -87,6 +87,12 @@ def attach_hook(payload: dict[str, Any]) -> None:
     pane_id = backend.here()
     session = payload.get("session_id")
     if not pane_id or not session or forked():
+        return
+    if remote.forwarding():
+        # The task lives with the moto on another host, which records it there.
+        remote.forward(
+            {"command": "attach", "pane": remote.own_terminal(), "session": session}
+        )
         return
     tasks = read_tasks()
     owner = pane_owner(tasks, pane_id)

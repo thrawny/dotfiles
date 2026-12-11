@@ -169,6 +169,20 @@ worker's name instead of [driver]. A worker that hands work off instead runs
 moto spawn --to-driver: the task gets no parent, the driver watches it as its
 own, and requested_by records the worker that asked for it.
 
+moto spawn --host LABEL runs the worker on another machine, named by its label
+in `rex hosts`. The task stays in this machine's tasks.json, with a host field,
+and its terminal is the Rex block id followed by @LABEL, so every pane call goes
+to that server with rex -S. Rex runs no command on another host without a
+terminal, so moto runs one in a short-lived block there and copies its output
+back with rex cp. That is how spawn starts spawn-session there, and how close,
+snooze and wake run git there. Spawn picks the Claude session id, so the watch
+copies the transcript it needs. The worker gets MOTO_INBOX and MOTO_HOST. Its
+moto report and its SessionStart hook copy a request into the inbox folder in
+the state folder here, and each watch pass files those as local reports. Its
+other moto commands refuse to run. A host that does not answer shows its tasks
+as unknown, which the watch skips, so a sleeping laptop closes nothing. Both
+machines need Rex 1.0 or newer, and the other host's Rex must list this one.
+
 fork-window starts a fork of a worker as a task of its own. moto fork names it,
 as in abc-1-fork. fork-window picks the fork's session id, because Claude runs
 no SessionStart hook when a fork starts, and moto fork --pane records the task

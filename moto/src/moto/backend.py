@@ -1,9 +1,10 @@
 """Where workers run: the Herdr TUI, herdr-core (hc) or Rex, behind one interface.
 
 Each task records its terminal: a Herdr pane id such as w3A:p5, an hc address
-such as t7, or a Rex block id such as block:01a2.... The id alone says which
-backend runs it: Rex ids start with block:, other Herdr pane ids hold a colon,
-and hc addresses never do. So every call here takes a terminal and sends the
+such as t7, or a Rex block id such as block:01a2..., which names another
+host's Rex server after an @ (see remote.py). The id alone says which backend
+runs it: Rex ids start with block:, other Herdr pane ids hold a colon, and hc
+addresses never do. So every call here takes a terminal and sends the
 work to that terminal's backend.
 
 Live agents come from every backend at once, keyed by terminal, in Herdr's
@@ -18,7 +19,7 @@ import os
 from types import ModuleType
 from typing import Any
 
-from moto import hc_backend, herdr_backend, rex_backend
+from moto import hc_backend, herdr_backend, remote, rex_backend
 
 HERDR = "herdr"
 HC = "hc"
@@ -108,6 +109,8 @@ def close_pane(terminal: str, tab: str) -> None:
 def others_in(terminal: str, tab: str, top: str) -> bool | None:
     """Whether a tab other than this one works inside the checkout at top, or
     None when the backend cannot tell."""
+    if kind(terminal) == REX:
+        return rex_backend.others_in(tab, top, remote.split(terminal)[1])
     return module(terminal).others_in(tab, top)
 
 

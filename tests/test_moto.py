@@ -3693,3 +3693,26 @@ def test_driver_session_goes_right_after_background(moto: ModuleType):
         "session_id": "s:moto",
         "before_session_id": "s:a",
     }
+
+
+def test_inbox_files_a_remote_report_and_leaves_a_copy_in_progress(moto: ModuleType):
+    with moto.tasks_for_update() as tasks:
+        tasks["abc-1"] = task("block:b1@box", host="box", session="s1")
+    inbox = moto.state_dir() / "inbox"
+    inbox.mkdir()
+    report = {
+        "command": "report",
+        "kind": "question",
+        "text": "which base?",
+        "to_driver": False,
+        "until": {},
+        "session": "s1",
+        "pane": "block:b1@box",
+    }
+    (inbox / "1-a.json").write_text(json.dumps(report))
+    (inbox / "2-b.json").write_text('{"command": "rep')
+
+    assert moto.file_inbox() == []
+    filed = moto.read_tasks()["abc-1"]["report"]
+    assert (filed["kind"], filed["text"]) == ("question", "which base?")
+    assert [p.name for p in inbox.iterdir()] == ["2-b.json"]

@@ -27,6 +27,7 @@ from moto.common import (
     state_dir,
 )
 from moto.driverstate import read_driver, take_notes, write_driver
+from moto.reporting import file_inbox
 from moto.sessions import (
     context_tokens,
     continuations,
@@ -441,13 +442,16 @@ def watch(session: str | None = None) -> dict[str, Any]:
         }
     outbox: list[Delivery] = []
     steps: list[Step] = []
+    # Reports from workers on other hosts, filed as if they ran here.
+    inbox_lines = file_inbox()
     with tasks_for_update() as tasks:
         drop_held(tasks)
         names = sorted(tasks)
         watching = sum(1 for t in tasks.values() if not unwatched(t))
         panes = any(pane_watched(t) for t in tasks.values())
         now = time.time()
-        lines = check(tasks, live_agents(), now, outbox, steps) if panes else []
+        lines = inbox_lines
+        lines += check(tasks, live_agents(), now, outbox, steps) if panes else []
     # Sent after the update, so a slow Herdr never holds the task lock.
     for delivery in outbox:
         try:

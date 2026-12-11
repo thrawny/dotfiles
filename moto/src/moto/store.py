@@ -130,19 +130,25 @@ def is_driver_session(session: str | None) -> bool:
     )
 
 
-def caller(tasks: dict[str, dict[str, Any]]) -> str | None:
+def caller(
+    tasks: dict[str, dict[str, Any]],
+    session: str | None = None,
+    pane_id: str | None = None,
+) -> str | None:
     """The task the caller works for, or None when the driver calls.
 
     The Claude session id finds it first, because a session can carry the
     environment of another pane, and with it another pane id and MOTO_ROLE.
     The pane decides only for a session that no task or driver record names.
+    Both come from the caller's environment, unless a report from another
+    host names them.
     """
-    session = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if session is None and pane_id is None:
+        session, pane_id = os.environ.get("CLAUDE_CODE_SESSION_ID"), backend.here()
     if name := task_for_session(tasks, session):
         return name
     if is_driver_session(session):
         return None
-    pane_id = backend.here()
     return next((n for n, t in tasks.items() if t["pane_id"] == pane_id), None)
 
 

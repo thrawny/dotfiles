@@ -7,6 +7,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+from moto import remote
 from moto.common import (
     CHILD_REPORT,
     CLAUDE_HOME,
@@ -87,7 +88,10 @@ def user_turns(
     try:
         if snooze:
             cwd = snooze.get("cwd") or task["cwd"]
-            path = session_path(cwd, snooze["session"])
+            if host := task.get("host"):
+                path = remote.transcript_copy(host, cwd, snooze["session"])
+            else:
+                path = session_path(cwd, snooze["session"])
         else:
             path = transcript(task, agent)
         lines = path.read_text(errors="replace").splitlines() if path else []
@@ -339,6 +343,12 @@ def transcript(task: dict[str, Any], agent: dict[str, Any] | None) -> Path | Non
     """The worker's transcript: its recorded session's, else the newest one named
     after it. A fork of the worker copies the name, so the session id comes first."""
     session = task.get("session")
+    if host := task.get("host"):
+        # Spawn chose the session id, so no search by title is needed.
+        if not session:
+            return None
+        seq = (agent or {}).get("state_change_seq")
+        return remote.transcript_copy(host, task["cwd"], session, seq)
     if session and (path := session_path(task["cwd"], session)):
         return path
     return newest_session(task["cwd"], task_title(task, agent))

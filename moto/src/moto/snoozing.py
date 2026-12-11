@@ -9,11 +9,12 @@ import sys
 import time
 from typing import Any
 
-from moto import backend
+from moto import backend, remote
 from moto.backend import live_agents
 from moto.checkouts import checkout_ok, has_ref, restore
 from moto.closing import branch_checkout, close_own, owns_worktree, release_adopted
 from moto.common import CLAUDE_HOME, MODEL_FLAGS, WORKER_ENV, MotoError, run
+from moto.remote import isdir_at, run_at
 from moto.roles import role_file
 from moto.sessions import (
     find_session,
@@ -23,6 +24,7 @@ from moto.sessions import (
     task_title,
     transcript,
 )
+from moto.spawning import spawn_session
 from moto.store import (
     find_task,
     mark_seen,
@@ -82,26 +84,31 @@ def cmd_snooze(args: argparse.Namespace) -> int:
         if task.get("snoozed"):
             raise MotoError(f"{args.agent} is already snoozed")  # raced a snooze
         agent = live.get(task["pane_id"])
+        host = task.get("host")
         watches: list[int] = []
         if agent and agent.get("agent_status") == "working":
-            watches = babysit_watches(agent, processes())
+            # The babysit wait runs on the worker's host, out of reach of kill.
+            watches = [] if host else babysit_watches(agent, processes())
             if not watches:
                 raise MotoError(
                     f"{args.agent} is mid-turn; snooze it once the turn ends"
                 )
         cwd, repo, linked = task["cwd"], task["repo"], owns_worktree(task)
         path = transcript(task, agent)
-        if path:
+        if path or host:
             # A session the user started may have no name; its id is enough.
             title = task.get("title") or (agent or {}).get("terminal_title_stripped")
-            session = path.stem
+            session = path.stem if path else task["session"]
         else:
             title = task_title(task, agent)
             session = find_session(cwd, title)
         if linked:
             branch = task["branch"]
-            exists = os.path.isdir(cwd)
-            if exists and run(["git", "status", "--porcelain"], cwd=cwd).strip():
+            exists = isdir_at(host, cwd)
+            if (
+                exists
+                and run_at(host, ["git", "status", "--porcelain"], cwd=cwd).strip()
+            ):
                 raise MotoError(f"{args.agent}: the worktree has uncommitted changes")
             # All three keep the branch; wake checks it out again at the same path.
             if task.get("adopted"):
@@ -114,8 +121,8 @@ def cmd_snooze(args: argparse.Namespace) -> int:
             # The main checkout, or a worktree an adopted task shares, stays as
             # it is, on whatever branch it is on.
             try:
-                branch = run(
-                    ["git", "symbolic-ref", "--quiet", "--short", "HEAD"], cwd=cwd
+                branch = run_at(
+                    host, ["git", "symbolic-ref", "--quiet", "--short", "HEAD"], cwd=cwd
                 ).strip()
             except MotoError:
                 branch = None  # detached HEAD
@@ -251,7 +258,9 @@ def cmd_wake(args: argparse.Namespace) -> int:
     return 0
 
 
-def check_branch(name: str, repo: str, branch: str | None) -> None:
+def check_branch(
+    name: str, repo: str, branch: str | None, host: str | None = None
+) -> None:
     """Refuse a wake that cannot bring the task's own worktree back.
 
     The branch must still exist, and no checkout but a linked worktree may
@@ -260,7 +269,8 @@ def check_branch(name: str, repo: str, branch: str | None) -> None:
     """
     if branch:
         try:
-            run(
+            run_at(
+                host,
                 ["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"],
                 cwd=repo,
             )
@@ -271,7 +281,7 @@ def check_branch(name: str, repo: str, branch: str | None) -> None:
             f"{name}: its branch is gone from {repo}, so wake cannot bring its"
             + " worktree back; moto close or moto drop ends the task"
         )
-    found = branch_checkout(repo, branch)
+    found = branch_checkout(repo, branch, host)
     if found and not found[1]:
         raise MotoError(
             f"{name}: {found[0]} has {branch} checked out, and it is not the"
@@ -290,6 +300,9 @@ def wake_task(name: str, text: str, sender: str | None) -> str:
     cwd = snooze.get("cwd") or task["cwd"]
     linked = snooze.get("worktree", bool(task.get("branch")))
     branch = snooze.get("branch") or task.get("branch")
+    host = task.get("host")
+    if host:
+        return wake_remote(name, task, text, sender, host)
     path = session_path(cwd, session)
     if not path:
         raise MotoError(f"Session {session} is not in {CLAUDE_HOME / 'projects'}")
@@ -343,6 +356,56 @@ def wake_task(name: str, text: str, sender: str | None) -> str:
         info: dict[str, Any] = json.loads(output)
     except ValueError as error:
         raise MotoError(f"spawn-session printed no JSON: {output.strip()}") from error
+    return woken(name, info, cwd, title, session, text, sender, linked, branch)
+
+
+def wake_remote(
+    name: str, task: dict[str, Any], text: str, sender: str | None, host: str
+) -> str:
+    """Wake a task on another host in its own worktree there, or in the
+    checkout it worked in. A branch that is gone ends it: a remote
+    worktree is never rebuilt from what a merge left."""
+    snooze: dict[str, Any] = task["snoozed"]
+    session = snooze["session"]
+    repo = snooze.get("repo") or task["repo"]
+    cwd = snooze.get("cwd") or task["cwd"]
+    linked = snooze.get("worktree", bool(task.get("branch")))
+    branch = snooze.get("branch") or task.get("branch")
+    if linked:
+        check_branch(name, repo, branch, host)
+    elif not isdir_at(host, cwd):
+        raise MotoError(f"The checkout {cwd} is gone from {host}")
+    command = ["--repo", repo if linked else cwd, "--name", task["agent"]]
+    if linked:
+        command += ["--worktree", str(branch), "--path", cwd]
+    else:
+        command += ["--env", f"{WORKER_ENV}=1"]
+    if title := snooze.get("title") or task.get("title"):
+        command += ["--title", title]
+    command += ["--resume", session]
+    if task.get("parent"):
+        command.append("--child")
+    for flag in MODEL_FLAGS:
+        if value := task.get(flag):
+            command += [f"--{flag}", value]
+    stdin = f"{tag(sender)} {text}\n" if text else ""
+    info = spawn_session(command, stdin, host)
+    remote.forget_transcripts(host, session)
+    return woken(name, info, cwd, title, session, text, sender, linked, branch)
+
+
+def woken(
+    name: str,
+    info: dict[str, Any],
+    cwd: str,
+    title: str | None,
+    session: str,
+    text: str,
+    sender: str | None,
+    linked: bool,
+    branch: str | None,
+) -> str:
+    """Record the pane a woken task came back in."""
     if info["cwd"] != cwd:
         print(
             f"moto: the worktree came back at {info['cwd']}, not {cwd}", file=sys.stderr
