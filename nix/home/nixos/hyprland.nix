@@ -66,8 +66,7 @@ in
   };
 
   # The same config without its bar, so the Alt+P project picker keeps
-  # working while Noctalia or Dux draws the bar. bin/desktop-shell starts it
-  # next to those shells.
+  # working while Dux draws the bar. bin/desktop-shell starts it next to Dux.
   systemd.user.services.dotfiles-picker = {
     Unit = {
       Description = "Dotfiles Quickshell launcher and project picker without the bar";

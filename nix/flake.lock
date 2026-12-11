@@ -971,11 +971,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1790181903,
-        "narHash": "sha256-8AO1TWm7NggJbUQ1G/SRJ95qoKi51EjSAaK0cQUX5XY=",
+        "lastModified": 1797003734,
+        "narHash": "sha256-Qgx5ZHSW263TB1Rh0HLgeiPljEIZ98nt2lIzFwOc9No=",
         "owner": "thrawny",
         "repo": "quotabar",
-        "rev": "5d6b3811303276081f1c510f4c9f3255bd64dffa",
+        "rev": "660b1dff33a34032004edb74993d04e1b573f154",
         "type": "github"
       },
       "original": {

@@ -24,7 +24,7 @@ bind("ALT + Return", function()
 end)
 bind("SUPER + Space", dsp.exec_cmd("desktop-shell launcher"))
 -- Right Alt+P remains the xremap dictation shortcut; use left Alt here.
--- The custom shell's project picker, also beside Noctalia and Dux.
+-- The custom shell's project picker, also beside Dux.
 bind("ALT + P", dsp.exec_cmd("desktop-shell projects"))
 -- Anchor to the executable so pgrep cannot match the launcher shell itself.
 bind(

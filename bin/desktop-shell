@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
-# Run one desktop shell: the custom Quickshell config, Noctalia, Dux or Wayle.
-#   desktop-shell use <custom|noctalia|dux|wayle>  switch now and remember the choice
-#   desktop-shell start                             start the remembered shell (Hyprland autostart)
+# Run one desktop shell: the custom Quickshell config or Dux.
+#   desktop-shell use <custom|dux>  switch now and remember the choice
+#   desktop-shell start             start the remembered shell (Hyprland autostart)
 #   desktop-shell current | launcher | projects
 # Without a remembered choice, the Home Manager option dotfiles.desktopShell decides.
 set -euo pipefail
 
-# Home Manager runs as a NixOS module, so noctalia and dms reach
-# /etc/profiles only on a system switch. After `just switch-hm` they are in the
-# current generation.
+# Home Manager runs as a NixOS module, so dms reaches /etc/profiles only on
+# a system switch. After `just switch-hm` it is in the current generation.
 PATH="$PATH:${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles/home-manager/home-path/bin"
 
 choice_file="${XDG_STATE_HOME:-$HOME/.local/state}/desktop-shell"
@@ -19,10 +18,8 @@ current() { cat "$choice_file" 2>/dev/null || cat "$default_file" 2>/dev/null ||
 unit() {
 	case "$1" in
 	custom) echo dotfiles-shell.service ;;
-	noctalia) echo noctalia.service ;;
 	dux) echo dms.service ;;
-	wayle) echo wayle.service ;;
-	*) echo "desktop-shell: unknown shell '$1' (custom, noctalia, dux, wayle)" >&2 && exit 2 ;;
+	*) echo "desktop-shell: unknown shell '$1' (custom, dux)" >&2 && exit 2 ;;
 	esac
 }
 
@@ -30,7 +27,7 @@ start() {
 	local shell unit_name
 	shell=$(current)
 	unit_name=$(unit "$shell")
-	systemctl --user stop dotfiles-shell.service dotfiles-picker.service noctalia.service dms.service wayle.service 2>/dev/null || true
+	systemctl --user stop dotfiles-shell.service dotfiles-picker.service dms.service 2>/dev/null || true
 	if [ "$shell" = custom ]; then
 		# mako is the custom shell's notification daemon.
 		systemctl --user unmask --runtime mako.service
@@ -49,8 +46,7 @@ start() {
 				org.freedesktop.login1.Session SetLockedHint b false || true
 		fi
 		systemctl --user start "$unit_name"
-		# The custom shell's launcher without its bar: Alt+P projects, and
-		# Super+Space under Wayle, which has no launcher.
+		# The custom shell's launcher without its bar, for Alt+P projects.
 		systemctl --user start dotfiles-picker.service
 	fi
 }
@@ -66,8 +62,7 @@ start) start ;;
 current) current ;;
 launcher)
 	case "$(current)" in
-	custom | wayle) quickshell ipc -c dotfiles call launcher toggle ;;
-	noctalia) noctalia msg panel-toggle launcher ;;
+	custom) quickshell ipc -c dotfiles call launcher toggle ;;
 	dux) dms ipc call launcher toggle ;;
 	esac
 	;;
