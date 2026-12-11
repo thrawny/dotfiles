@@ -9,6 +9,7 @@
 let
   cfg = config.dotfiles.t3code;
   preferences = import ../../lib/t3code-preferences.nix { inherit pkgs; };
+  desktopClient = import ../../lib/t3code-desktop-client.nix { inherit lib pkgs; };
   home = config.home.homeDirectory;
   state = "${home}/.t3";
   logs = "${state}/userdata/logs";
@@ -124,19 +125,7 @@ in
     # environment off it starts no backend there and only connects to paired servers.
     home.activation.t3codeDesktopClient =
       lib.hm.dag.entryBetween [ "setupLaunchAgents" ] [ "t3codeDirectories" ]
-        ''
-          if [[ -z "''${DRY_RUN_CMD:-}" ]]; then
-            desktopSettings=${lib.escapeShellArg "${state}/userdata/desktop-settings.json"}
-            desktopSettingsInput="$desktopSettings"
-            [[ -f "$desktopSettingsInput" ]] || desktopSettingsInput=/dev/null
-            desktopSettingsTmp=$(mktemp "$desktopSettings.XXXXXX")
-            # A missing, empty or malformed file starts from {}, so the key is always written.
-            ${lib.getExe pkgs.jq} -n '(input? // {}) | .localEnvironmentEnabled = false' \
-              "$desktopSettingsInput" > "$desktopSettingsTmp"
-            chmod 600 "$desktopSettingsTmp"
-            mv "$desktopSettingsTmp" "$desktopSettings"
-          fi
-        '';
+        (desktopClient state);
 
     home.activation.t3codePreferences =
       lib.hm.dag.entryBetween [ "setupLaunchAgents" ] [ "t3codeProviders" ]

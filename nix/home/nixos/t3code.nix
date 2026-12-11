@@ -12,6 +12,7 @@ let
   state = "${home}/.t3";
   llmPkgs = llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
   preferences = import ../../lib/t3code-preferences.nix { inherit pkgs; };
+  desktopClient = import ../../lib/t3code-desktop-client.nix { inherit lib pkgs; };
   providerWithDirenv =
     name: package:
     pkgs.writeShellApplication {
@@ -87,6 +88,11 @@ in
         mv "$settingsTmp" "$settings"
       fi
     '';
+
+    # A desktop app shares ~/.t3 with the server, as on macOS.
+    home.activation.t3codeDesktopClient =
+      lib.hm.dag.entryBetween [ "reloadSystemd" ] [ "t3codeProviders" ]
+        (desktopClient state);
 
     home.activation.t3codePreferences =
       lib.hm.dag.entryBetween [ "reloadSystemd" ] [ "t3codeProviders" ]

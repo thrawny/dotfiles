@@ -31,10 +31,18 @@ For app credentials shared across worktrees, see [app credential setup](t3-app-s
 
 ## Desktop client
 
-`t3code-desktop-nightly` uses `~/.t3-desktop` so it does not contend with the
-background server for `~/.t3`. Keep **Settings → Environments → Local environment**
-disabled and pair the desktop with the servers you want to use. Pairings stay in
-the app's encrypted connection catalog, not in this public repository.
+`t3code-desktop-nightly` uses `~/.t3` as its T3 home, like the
+[M1 desktop app](t3code-mac.md#desktop-app). Home Manager writes
+`localEnvironmentEnabled: false` to `~/.t3/userdata/desktop-settings.json`, so the
+app starts no backend of its own and connects only to paired servers. Keep
+**Settings → Environments → Local environment** turned off. Pair the app with the
+local server through `t3 pair`, then with any other servers you use. Pairings stay
+in the app's encrypted connection catalog, `~/.t3/userdata/connection-catalog.json`,
+not in this public repository.
+
+The app treats the paired server whose `environment-id` is in its own T3 home as
+its local environment, and adopts that server's default theme. A desktop app with
+a separate T3 home never adopts the Monokai theme.
 
 Model defaults and shortcuts live in
 [`config/t3code/preferences.json`](../config/t3code/preferences.json). New threads

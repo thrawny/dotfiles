@@ -6,15 +6,15 @@
   ...
 }:
 let
-  # The headless server owns ~/.t3. Keep the desktop profile separate and
-  # pair it with the server for the existing projects and threads.
+  # The desktop app shares ~/.t3 with the headless server, with its own backend
+  # turned off by dotfiles.t3code. Sharing the home makes the server its local
+  # environment, whose default theme it adopts.
   t3codeDesktop =
     thrawny-pkgs.packages.${pkgs.stdenv.hostPlatform.system}.t3code-desktop-nightly.overrideAttrs
       (old: {
-        # Wrap in the same output so relaunches and URL handlers also use this profile.
+        # Wrap in the same output so relaunches and URL handlers also get the telemetry setting.
         buildCommand = old.buildCommand + ''
           wrapProgram "$out/bin/t3code-desktop-nightly" \
-            --set T3CODE_HOME ${lib.escapeShellArg "${config.users.users.${config.dotfiles.username}.home}/.t3-desktop"} \
             --set T3CODE_TELEMETRY_ENABLED false
         '';
       });
