@@ -8,7 +8,11 @@
 }:
 let
   cfg = config.dotfiles.t3code;
-  preferences = import ../../lib/t3code-preferences.nix { inherit pkgs; };
+  preferences = import ../../lib/t3code-preferences.nix {
+    inherit pkgs;
+    # The desktop app uses the terminal's font for code and its terminal.
+    codeFont = lib.head (lib.toList config.programs.ghostty.settings.font-family);
+  };
   desktopClient = import ../../lib/t3code-desktop-client.nix { inherit lib pkgs; };
   home = config.home.homeDirectory;
   state = "${home}/.t3";
