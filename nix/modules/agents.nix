@@ -329,10 +329,7 @@ lib.mkMerge [
           export OPENCLAW_CONFIG_PATH="$TMPDIR/openclaw.json"
           export OPENCLAW_STATE_DIR="$HOME/.openclaw"
           test -s ${openclaw.uiSource}/index.html
-          for plugin_dir in $(jq -r '.plugins.load.paths[]' ${openclaw.configFile}); do
-            test -s "$plugin_dir/openclaw.plugin.json"
-            jq -e 'has("id")' "$plugin_dir/openclaw.plugin.json"
-          done
+          jq -e '.plugins.load.paths == null' ${openclaw.configFile} > /dev/null
           for plugin_id in codex memory-core openai skill-workshop telegram; do
             test -s ${openclawPackage}/lib/openclaw/dist-runtime/extensions/$plugin_id/openclaw.plugin.json
           done
