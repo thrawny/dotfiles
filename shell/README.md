@@ -28,15 +28,13 @@ until `desktop-shell use` has run. The z13 sets it to `dux`.
 
 Dux shows workspace names, the agent usage and the keep-awake cup through the
 plugins in `config/dux/plugins`. Super+Space opens Dux's launcher, where `@`
-lists projects. Beside Dux, `dotfiles-picker.service` runs this shell without
-its bar, so Alt+P opens the projects picker below, worktrees included. Dux
-shows notifications itself; mako runs only with this shell. swayosd shows
+lists projects. Dux shows notifications itself; mako runs only with this shell. swayosd shows
 volume and brightness in both.
 
 ## Use
 
 - Super+Space opens the launcher. Tab switches apps/clipboard/projects; `?` lists modes.
-- Left Alt+P opens projects. Enter focuses an existing project workspace or creates
+- In the projects mode, Enter focuses an existing project workspace or creates
   one with one terminal. Ctrl+O accepts an absolute directory path or `~/`.
   Projects come from zoxide Git roots, `~/code`, and `~/work/*/code`.
 - Ctrl+G on a project asks for a worktree branch. Enter reuses an existing checkout

@@ -23,9 +23,6 @@ bind("ALT + Return", function()
 	end
 end)
 bind("SUPER + Space", dsp.exec_cmd("desktop-shell launcher"))
--- Right Alt+P remains the xremap dictation shortcut; use left Alt here.
--- The custom shell's project picker, also beside Dux.
-bind("ALT + P", dsp.exec_cmd("desktop-shell projects"))
 -- Anchor to the executable so pgrep cannot match the launcher shell itself.
 bind(
 	"ALT + Q",
@@ -42,6 +39,13 @@ bind(
 	"ALT + O",
 	scratchpad("1password", "1password", function(window)
 		return window.class == "1password" or window.class == "com.onepassword.OnePassword"
+	end)
+)
+-- Right Alt+P remains the xremap dictation shortcut; this is left Alt.
+bind(
+	"ALT + P",
+	scratchpad("spotify", "pgrep -f '^[^ ]*/[.]spotify-wrapped( |$)' || pgrep -x spotify || spotify", function(window)
+		return window.class == "spotify" or window.class == "Spotify"
 	end)
 )
 

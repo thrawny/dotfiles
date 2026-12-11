@@ -2,7 +2,7 @@
 # Run one desktop shell: the custom Quickshell config or Dux.
 #   desktop-shell use <custom|dux>  switch now and remember the choice
 #   desktop-shell start             start the remembered shell (Hyprland autostart)
-#   desktop-shell current | launcher | projects
+#   desktop-shell current | launcher
 # Without a remembered choice, the Home Manager option dotfiles.desktopShell decides.
 set -euo pipefail
 
@@ -27,7 +27,7 @@ start() {
 	local shell unit_name
 	shell=$(current)
 	unit_name=$(unit "$shell")
-	systemctl --user stop dotfiles-shell.service dotfiles-picker.service dms.service 2>/dev/null || true
+	systemctl --user stop dotfiles-shell.service dms.service 2>/dev/null || true
 	if [ "$shell" = custom ]; then
 		# mako is the custom shell's notification daemon.
 		systemctl --user unmask --runtime mako.service
@@ -46,8 +46,6 @@ start() {
 				org.freedesktop.login1.Session SetLockedHint b false || true
 		fi
 		systemctl --user start "$unit_name"
-		# The custom shell's launcher without its bar, for Alt+P projects.
-		systemctl --user start dotfiles-picker.service
 	fi
 }
 
@@ -66,6 +64,5 @@ launcher)
 	dux) dms ipc call launcher toggle ;;
 	esac
 	;;
-projects) quickshell ipc -c dotfiles call launcher projects ;;
 *) sed -n '2,6s/^# \{0,1\}//p' "$0" >&2 && exit 2 ;;
 esac

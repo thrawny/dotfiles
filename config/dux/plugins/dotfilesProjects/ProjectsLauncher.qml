@@ -4,7 +4,7 @@ import qs.Common
 
 // Lists `project-picker --list` and opens the pick with hyprland-project,
 // which focuses the project's workspace or creates it with one terminal.
-// Worktrees and typed paths stay in the custom picker on Alt+P.
+// Worktrees and typed paths stay in the custom shell's projects mode.
 Item {
     id: root
 

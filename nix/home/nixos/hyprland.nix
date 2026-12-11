@@ -65,28 +65,6 @@ in
     };
   };
 
-  # The same config without its bar, so the Alt+P project picker keeps
-  # working while Dux draws the bar. bin/desktop-shell starts it next to Dux.
-  systemd.user.services.dotfiles-picker = {
-    Unit = {
-      Description = "Dotfiles Quickshell launcher and project picker without the bar";
-      PartOf = [ "graphical-session.target" ];
-      Conflicts = [ "dotfiles-shell.service" ];
-      Wants = [
-        "shell-clipboard-text.service"
-        "shell-clipboard-image.service"
-      ];
-      After = [ "graphical-session.target" ];
-    };
-    Service = {
-      Environment = [ "DOTFILES_SHELL_BAR=0" ];
-      ExecStart = "${shellScript}";
-      KillMode = "process";
-      Restart = "on-failure";
-      RestartSec = 2;
-    };
-  };
-
   systemd.user.services.shell-clipboard-text = {
     Unit = {
       Description = "Record text clipboard history";
