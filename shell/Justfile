@@ -36,9 +36,9 @@ check-image-package:
 dev:
     nix shell --inputs-from ./nix nixpkgs#quickshell -c quickshell -c dotfiles --no-duplicate
 
-# Start the managed shell and wait for IPC to report readiness
+# Switch to the custom shell and wait for IPC to report readiness
 use:
-    systemctl --user start dotfiles-shell.service
+    bin/desktop-shell use custom
     quickshell ipc -c dotfiles call shell ping | grep -qx ready
 
 # Format the editable QML components

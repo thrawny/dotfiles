@@ -30,8 +30,10 @@ ShellRoot {
             });
         }
     }
+    // dotfiles-picker.service sets DOTFILES_SHELL_BAR=0 to keep only the
+    // launcher beside another shell's bar.
     Variants {
-        model: Quickshell.screens
+        model: Quickshell.env("DOTFILES_SHELL_BAR") === "0" ? [] : Quickshell.screens
         Bar {}
     }
     IpcHandler {

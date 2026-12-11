@@ -10,6 +10,19 @@
 let
   quotabarPackage = quotabar.packages.${pkgs.stdenv.hostPlatform.system}.default;
   clipboardImagePackage = pkgs.callPackage ../../packages/shell-clipboard-image.nix { };
+  # Apps the shell launches, such as the Herdr app and the hc core it
+  # starts, inherit this PATH, so it extends the session's PATH (which UWSM
+  # fills with home.sessionPath) rather than replacing it. The project
+  # picker calls hyprland-project from the mutable checkout.
+  shellScript = pkgs.writeShellScript "dotfiles-shell" ''
+    export PATH="${
+      pkgs.lib.makeBinPath [
+        quotabarPackage
+        clipboardImagePackage
+      ]
+    }''${PATH:+:$PATH}:${dotfiles}/bin:/etc/profiles/per-user/${config.home.username}/bin:/run/current-system/sw/bin"
+    exec ${pkgs.quickshell}/bin/quickshell -c dotfiles
+  '';
 in
 {
   home.packages = [
@@ -44,20 +57,31 @@ in
       # otherwise start before NetworkManager returns and stay offline forever.
       # Wait for daemon startup, not connectivity, so offline sessions still work.
       ExecStartPre = "${pkgs.networkmanager}/bin/nm-online --quiet --wait-for-startup --timeout=30";
-      # Apps the shell launches, such as the Herdr app and the hc core it
-      # starts, inherit this PATH, so it extends the session's PATH (which UWSM
-      # fills with home.sessionPath) rather than replacing it. The project
-      # picker calls hyprland-project from the mutable checkout.
-      ExecStart = "${pkgs.writeShellScript "dotfiles-shell" ''
-        export PATH="${
-          pkgs.lib.makeBinPath [
-            quotabarPackage
-            clipboardImagePackage
-          ]
-        }''${PATH:+:$PATH}:${dotfiles}/bin:/etc/profiles/per-user/${config.home.username}/bin:/run/current-system/sw/bin"
-        exec ${pkgs.quickshell}/bin/quickshell -c dotfiles
-      ''}";
+      ExecStart = "${shellScript}";
       # Apps launched with execDetached must survive shell restarts.
+      KillMode = "process";
+      Restart = "on-failure";
+      RestartSec = 2;
+    };
+  };
+
+  # The same config without its bar, so the Alt+P project picker keeps
+  # working while Noctalia or Dux draws the bar. bin/desktop-shell starts it
+  # next to those shells.
+  systemd.user.services.dotfiles-picker = {
+    Unit = {
+      Description = "Dotfiles Quickshell launcher and project picker without the bar";
+      PartOf = [ "graphical-session.target" ];
+      Conflicts = [ "dotfiles-shell.service" ];
+      Wants = [
+        "shell-clipboard-text.service"
+        "shell-clipboard-image.service"
+      ];
+      After = [ "graphical-session.target" ];
+    };
+    Service = {
+      Environment = [ "DOTFILES_SHELL_BAR=0" ];
+      ExecStart = "${shellScript}";
       KillMode = "process";
       Restart = "on-failure";
       RestartSec = 2;

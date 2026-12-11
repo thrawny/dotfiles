@@ -5,8 +5,8 @@ local home = os.getenv("HOME")
 
 hl.on("hyprland.start", function()
 	hl.exec_cmd("swayosd-server")
-	hl.exec_cmd("mako")
-	hl.exec_cmd("systemctl --user start dotfiles-shell.service shell-clipboard-text.service")
+	-- Starts the chosen shell: custom Quickshell with mako, Noctalia or Dux.
+	hl.exec_cmd("desktop-shell start")
 
 	hl.dispatch(hl.dsp.exec_cmd("ghostty +new-window --working-directory=" .. home .. "/dotfiles", {
 		workspace = "3",
