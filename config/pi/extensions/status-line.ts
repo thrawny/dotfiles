@@ -187,11 +187,6 @@ function getRuntimeBadge(): string | null {
 		return "🫧";
 	}
 
-	const incusContainer = process.env.INCUS_CONTAINER?.trim();
-	if (incusContainer) {
-		return `🐳 ${fgTrue(MK.lightGray)}${incusContainer}${RESET}`;
-	}
-
 	return null;
 }
 

@@ -24,7 +24,6 @@ let
     "zms" = "zmx";
     "groc" = "groq";
     "deer" = "dir";
-    "in cus" = "incus";
     "psuedo" = "sudo";
     "cloudcod" = "claude code";
     "Pyre" = "Pi";
@@ -34,7 +33,6 @@ let
     "veko" = "weco";
     "cynic cell" = "sinexcel";
     "cmx" = "zmx";
-    "inkis" = "incus";
     "hermi" = "hermes";
     ".file" = "dotfile";
   };

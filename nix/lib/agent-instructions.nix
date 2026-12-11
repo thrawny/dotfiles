@@ -82,7 +82,6 @@ rec {
 
     - When `SANDBOX=1`, host secrets/configs are intentionally unavailable; do not try to bypass the sandbox.
     - Never inspect or edit `.secrets*`; sandbox startup handles them. Use targeted `printenv VAR` checks; `env`/`printenv` are sandbox-redacted.
-    - Docker commands should use the sandbox-provided `DOCKER_HOST`; do not access `/var/run/docker.sock`.
   '';
 
   # on: block name -> bool, whether that block is enabled for this host.

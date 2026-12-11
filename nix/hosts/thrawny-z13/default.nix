@@ -158,53 +158,8 @@ in
   };
 
   users.users.${config.dotfiles.username} = {
-    extraGroups = [ "incus" ];
     # Keep T3 available after logout; suspend still pauses the laptop.
     linger = true;
-  };
-
-  virtualisation.incus = {
-    enable = true;
-    preseed = {
-      networks = [
-        {
-          name = "incusbr0";
-          type = "bridge";
-          config = {
-            "ipv4.address" = "10.0.100.1/24";
-            "ipv4.nat" = "true";
-            "ipv6.address" = "none";
-          };
-        }
-      ];
-      profiles = [
-        {
-          name = "default";
-          devices = {
-            eth0 = {
-              name = "eth0";
-              network = "incusbr0";
-              type = "nic";
-            };
-            root = {
-              path = "/";
-              pool = "default";
-              size = "35GiB";
-              type = "disk";
-            };
-          };
-        }
-      ];
-      storage_pools = [
-        {
-          name = "default";
-          driver = "dir";
-          config = {
-            source = "/var/lib/incus/storage-pools/default";
-          };
-        }
-      ];
-    };
   };
 
   # ThinkPads use UEFI/systemd-boot.
@@ -227,10 +182,6 @@ in
   networking = {
     hostName = "thrawny-z13";
     nftables.enable = true;
-    firewall.trustedInterfaces = [
-      "incusbr0"
-      "incusbr-1000"
-    ];
   };
 
   # Root owns Serve configuration; the T3 server uses the user's repositories

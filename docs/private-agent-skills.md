@@ -4,7 +4,7 @@ Private skills live in a separate private Forgejo repository, cloned to `~/code/
 
 ## Host setup
 
-The Home Manager option `dotfiles.privateAgentSkills.enable` defaults to false. It is enabled explicitly on `thrawny-z13`, `thrawny-desktop`, `thrawnym1`, and `obelisk`. The work Mac `jonaslergell` and container images do not opt in.
+The Home Manager option `dotfiles.privateAgentSkills.enable` defaults to false. It is enabled explicitly on `thrawny-z13`, `thrawny-desktop`, `thrawnym1`, and `obelisk`. The work Mac `jonaslergell` does not opt in.
 
 Each enabled machine needs Tailscale connectivity and Git credentials for Forgejo. The existing Git credential helper supplies authentication. Tailscale access alone does not grant access to the private repository. Keep credentials out of Nix and this repository.
 

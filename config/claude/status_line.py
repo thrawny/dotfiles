@@ -179,10 +179,6 @@ def get_runtime_badge() -> str | None:
     if env_flag_set("SANDBOX"):
         return "\U0001fae7"  # 🫧
 
-    incus_container = os.getenv("INCUS_CONTAINER", "").strip()
-    if incus_container:
-        return f"\U0001f433 {fg(LIGHT_GRAY)}{incus_container}{RESET}"  # 🐳 name
-
     return None
 
 
