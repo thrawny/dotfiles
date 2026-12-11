@@ -1,8 +1,8 @@
 {
   pkgs,
-  # The desktop app's code and terminal font, set by name: T3's font picker on
-  # Linux lists only a few fonts. Null leaves the app's choice alone.
-  codeFont ? null,
+  # The desktop app's interface, code and terminal font, set by name: T3's font
+  # picker on Linux lists only a few fonts. Null leaves the app's choice alone.
+  font ? null,
 }:
 let
   inherit (pkgs) lib;
@@ -86,8 +86,8 @@ pkgs.writeShellApplication {
   text = ''
     export T3CODE_THEME=${t3codeTheme}
   ''
-  + lib.optionalString (codeFont != null) ''
-    export T3CODE_CODE_FONT=${lib.escapeShellArg codeFont}
+  + lib.optionalString (font != null) ''
+    export T3CODE_FONT=${lib.escapeShellArg font}
   ''
   + builtins.readFile ../../scripts/t3code-preferences;
 }

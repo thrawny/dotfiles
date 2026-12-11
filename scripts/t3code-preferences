@@ -37,15 +37,16 @@ jq -en --slurpfile managed "$preferences" --slurpfile existing "$bindings_input"
 mv "$settings_tmp" "$settings"
 mv "$bindings_tmp" "$bindings"
 
-# T3CODE_CODE_FONT, set by the Nix wrapper, names the desktop app's code and
-# terminal font. The app writes client-settings.json, so a host without the app
+# T3CODE_FONT, set by the Nix wrapper, names the desktop app's interface, code
+# and terminal font. The app writes client-settings.json, so a host without the app
 # gets none. The app reads it at start and rewrites it from memory on any change.
 client="$state/userdata/client-settings.json"
-if [[ -n "${T3CODE_CODE_FONT:-}" && -f "$client" ]]; then
+if [[ -n "${T3CODE_FONT:-}" && -f "$client" ]]; then
   client_tmp=$(mktemp "$client.XXXXXX")
   trap 'rm -f "$settings_tmp" "$bindings_tmp" "$client_tmp"' EXIT
-  jq -e --arg font "$T3CODE_CODE_FONT" '
+  jq -e --arg font "$T3CODE_FONT" '
     if type != "object" then error("client settings must be an object") else . end
+    | .fontFamilySans = $font
     | .fontFamilyCode = $font
     | .fontFamilyTerminal = $font
   ' "$client" > "$client_tmp"
