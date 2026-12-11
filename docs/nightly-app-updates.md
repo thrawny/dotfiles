@@ -77,8 +77,8 @@ publishes the helper package instead, so normal activation cannot restore the ol
 02:00 automatic updater. No helper starts a daily agent or rollout at installation.
 The command is rooted at `~/.local/state/nightly-app-update/executor`; the wrapper
 accepts only `--diagnose`, `--prepare` and `--verify`. It rejects `--scheduled`.
-No recurring release-trigger service remains. `nightly-app-update-resume` refuses
-to revive it; pause/enable the native task through T3's supported settings/tools.
+No recurring release-trigger service remains. Pause or enable the native task
+through T3's settings or tools.
 
 `--diagnose` is a bounded read-only OpenClaw check. It runs in the live gateway's
 owner/environment and verifies actual runtime/env identity, config validation,

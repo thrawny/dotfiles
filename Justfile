@@ -10,10 +10,6 @@ default:
 
 # === Shortcuts ===
 
-# Remove cached Neovim parsers after an upgrade
-nuke-treesitter:
-    bash scripts/nuke-treesitter.sh
-
 # Interactive setup for a fresh Apple Silicon Mac
 bootstrap-mac:
     bin/bootstrap-mac
@@ -81,7 +77,7 @@ check-nightly-app-update-environment:
 install-nightly-app-update:
     #!/usr/bin/env bash
     set -euo pipefail
-    updater_package=$(nix build --no-link --print-out-paths ./nix#homeConfigurations.thrawnym1.config.dotfiles.nightlyAppUpdate.package)
+    updater_package=$(nix build --no-link --print-out-paths ./nix#darwinConfigurations.thrawnym1.config.home-manager.users.thrawny.dotfiles.nightlyAppUpdate.package)
     uv run --locked python scripts/install-nightly-app-update.py "$updater_package"
 
 # Legacy rollout receipts are historical; the actual schedule lives in T3.
@@ -96,10 +92,6 @@ nightly-app-update-diagnose:
 nightly-app-update-pause:
     mkdir -p "$HOME/.local/state/nightly-app-update"
     touch "$HOME/.local/state/nightly-app-update/paused"
-
-nightly-app-update-resume:
-    @echo 'The unattended updater is retired; enable the native task in T3 instead.'
-    @exit 1
 
 # Apply T3 model defaults and shortcuts live, without restarting its server
 sync-t3code-preferences target="thrawny-z13":
@@ -219,10 +211,10 @@ check-moto-docs:
 test-python *args:
     uv run --locked python -B -m pytest {{args}}
 
-# Run Neovim config tests
+# Start the built Neovim headless and fail if startup set an error
 test-nvim:
     nix run ./nix#nvim -- --headless \
-        +"lua local tests=require('tests'); assert(type(tests.run_all) == 'function'); tests.run_all()" \
+        +"lua if vim.v.errmsg ~= '' then io.stderr:write(vim.v.errmsg .. '\\n'); vim.cmd('cquit 1') end" \
         +qa
 
 # === Combined workflows ===

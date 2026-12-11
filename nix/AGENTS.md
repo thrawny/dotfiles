@@ -2,7 +2,7 @@
 
 The flake lives in `nix/`, not the repo root — `nix flake update <input>` must run from this directory.
 
-- Hosts are defined in `flake.nix` (`nixosConfigurations`, plus `homeConfigurations.thrawnym1` for standalone Home Manager on macOS).
+- Hosts are defined in `flake.nix`: `nixosConfigurations`, `darwinConfigurations.thrawnym1` for the M1 (nix-darwin with Home Manager as a module), and `homeConfigurations` for Home-Manager-only Macs such as the work Mac.
 - Global packages: `home/shared/packages/{core,workstation,cloud,ai}.nix`. Host-specific packages are wired into `flake.nix` via each host's Home Manager modules.
 
 ## thrawny-pkgs input

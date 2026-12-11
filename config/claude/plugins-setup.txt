@@ -1,2 +1,0 @@
-claude plugin marketplace add ast-grep/claude-skill
-

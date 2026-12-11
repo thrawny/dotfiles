@@ -23,10 +23,6 @@
       url = "github:thrawny/codediff.nvim";
       flake = false;
     };
-    nvim-git-conflict = {
-      url = "github:akinsho/git-conflict.nvim";
-      flake = false;
-    };
     nvim-monokai-pro = {
       url = "github:loctvl842/monokai-pro.nvim";
       flake = false;
@@ -108,7 +104,6 @@
       nvim-auto-save,
       nvim-baml-syntax,
       nvim-codediff,
-      nvim-git-conflict,
       nvim-monokai-pro,
       hunk,
       herdr,
@@ -180,7 +175,6 @@
           nvim-auto-save
           nvim-baml-syntax
           nvim-codediff
-          nvim-git-conflict
           nvim-monokai-pro
           thrawny-pkgs
           zmx
@@ -317,30 +311,6 @@
             ./hosts/obelisk/default.nix
           ];
         };
-
-        headless = mkHeadlessHost {
-          system = "x86_64-linux";
-          modules = [
-            ./images/headless.nix
-            ./modules/docker.nix
-          ];
-        };
-
-        headless-docker = mkHeadlessHost {
-          system = "x86_64-linux";
-          modules = [
-            ./images/headless.nix
-            ./modules/docker.nix
-          ];
-        };
-
-        headless-podman = mkHeadlessHost {
-          system = "x86_64-linux";
-          modules = [
-            ./images/headless.nix
-            ./modules/podman.nix
-          ];
-        };
       };
 
       devShells =
@@ -436,7 +406,6 @@
                   nvim-auto-save
                   nvim-baml-syntax
                   nvim-codediff
-                  nvim-git-conflict
                   nvim-monokai-pro
                   pkgs
                   ;
@@ -456,14 +425,8 @@
             }
           );
 
-      # thrawnym1 is retained for migration/rollback (it switches via nix-darwin);
-      # jonaslergell is Home-Manager-only, with no darwinConfiguration.
+      # Home-Manager-only Macs, with no darwinConfiguration.
       homeConfigurations = {
-        thrawnym1 = mkHomeConfiguration {
-          pkgs = nixpkgs.legacyPackages.aarch64-darwin;
-          modules = [ ./hosts/thrawnym1/home.nix ];
-          extraSpecialArgs = import ./hosts/thrawnym1/default.nix;
-        };
         jonaslergell = mkHomeConfiguration {
           pkgs = nixpkgs.legacyPackages.aarch64-darwin;
           modules = [ ./hosts/jonaslergell/home.nix ];

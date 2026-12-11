@@ -25,9 +25,15 @@ switch mode="":
     if [ "$mode" = --hm-only ]; then
         if [ "$(uname -s)" = Darwin ]; then host=$(/usr/sbin/scutil --get LocalHostName); fi
         echo "Switching only Home Manager for $host..."
+        hm_user=$(id -un)
+        system_config=
         if [ -f /etc/NIXOS ]; then
-            hm_user=$(id -un)
-            activation=$(nix build --no-link --print-out-paths ".#nixosConfigurations.\"$host\".config.home-manager.users.\"$hm_user\".home.activationPackage")
+            system_config=nixosConfigurations
+        elif nix eval ".#darwinConfigurations" --apply "c: c ? \"$host\"" 2>/dev/null | grep -qx true; then
+            system_config=darwinConfigurations
+        fi
+        if [ -n "$system_config" ]; then
+            activation=$(nix build --no-link --print-out-paths ".#$system_config.\"$host\".config.home-manager.users.\"$hm_user\".home.activationPackage")
             HOME_MANAGER_BACKUP_EXT=bak "$activation/activate"
         else
             nix run --inputs-from . home-manager -- switch -b bak --flake ".#$host"
@@ -109,11 +115,11 @@ deploy target:
 
 # Build the Mac's configured T3 Code package without activating Home Manager.
 build-t3code-mac:
-    nix build --no-link --print-out-paths .#homeConfigurations.thrawnym1.config.dotfiles.t3code.package
+    nix build --no-link --print-out-paths .#darwinConfigurations.thrawnym1.config.home-manager.users.thrawny.dotfiles.t3code.package
 
 # Build the Mac's Home Manager configuration without activating it.
 build-home-mac:
-    nix build --no-link --print-out-paths .#homeConfigurations.thrawnym1.activationPackage
+    nix build --no-link --print-out-paths .#darwinConfigurations.thrawnym1.config.home-manager.users.thrawny.home.activationPackage
 
 # Build/copy a remote configuration and show activation's planned service changes
 plan-deploy target:
@@ -306,23 +312,11 @@ eval-all:
     done
 
     echo ""
-    echo "==> Evaluating headless images..."
-    for host in headless headless-docker headless-podman; do
-        echo -n "  $host: "
-        if nix eval ".#nixosConfigurations.$host.config.system.build.images.incus" --no-write-lock-file > /dev/null 2>&1; then
-            echo "ok"
-        else
-            echo "FAILED"
-            failed=1
-        fi
-    done
-
-    echo ""
     echo "==> Evaluating nix-darwin..."
     nix eval .#darwinConfigurations.thrawnym1.system.drvPath --no-write-lock-file || failed=1
 
     echo "==> Evaluating Home Manager configurations..."
-    for host in thrawnym1 jonaslergell; do
+    for host in jonaslergell; do
         echo -n "  $host: "
         if nix eval ".#homeConfigurations.$host.activationPackage" --no-write-lock-file > /dev/null 2>&1; then
             echo "ok"

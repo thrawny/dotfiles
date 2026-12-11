@@ -24,8 +24,8 @@ from zoneinfo import ZoneInfo
 ZONE = ZoneInfo("Europe/Stockholm")
 INPUTS = ("nix-openclaw", "thrawny-pkgs")
 ATTRS = {
-    "m1-t3": "homeConfigurations.thrawnym1.config.dotfiles.t3code.package",
-    "m1-openclaw": "homeConfigurations.thrawnym1.config.dotfiles.openclawNode.package",
+    "m1-t3": "darwinConfigurations.thrawnym1.config.home-manager.users.thrawny.dotfiles.t3code.package",
+    "m1-openclaw": "darwinConfigurations.thrawnym1.config.home-manager.users.thrawny.dotfiles.openclawNode.package",
     "obelisk-t3": "nixosConfigurations.obelisk.config.system.build.t3code-runtime",
     "obelisk-openclaw": "nixosConfigurations.obelisk.config.system.build.openclaw-runtime",
 }

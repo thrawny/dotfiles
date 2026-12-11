@@ -67,7 +67,7 @@ cp nix/hosts/thrawnym1/default.nix "nix/hosts/$mac_target/default.nix"
 
 Edit the copied file. Set `username` to the username printed above and `dotfiles` to the checkout path. Keep `homeSource = "repo";` and check the Git name and email.
 
-In `nix/flake.nix`, add this entry **inside the existing `homeConfigurations = { ... };` block**, alongside `thrawnym1`. Replace both occurrences of `YOUR-MAC-NAME` with the target printed above:
+In `nix/flake.nix`, add this entry **inside the existing `homeConfigurations = { ... };` block**, alongside `jonaslergell`. Replace both occurrences of `YOUR-MAC-NAME` with the target printed above:
 
 ```nix
 "YOUR-MAC-NAME" = mkHomeConfiguration {
