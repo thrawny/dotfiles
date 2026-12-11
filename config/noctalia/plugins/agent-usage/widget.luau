@@ -1,6 +1,6 @@
 -- One provider's agent usage, like the custom bar's quota buttons: session
 -- and weekly percentages and the time until the session resets. Nix writes
--- the themed logos next to this file. Click opens quotabar's popup.
+-- the themed logos next to this file.
 
 local provider = noctalia.getConfig("provider") or "claude"
 noctalia.setUpdateInterval(30000)
@@ -66,10 +66,6 @@ end
 
 function update()
     refresh()
-end
-
-function onClick()
-    noctalia.runAsync("quotabar popup")
 end
 
 refresh()

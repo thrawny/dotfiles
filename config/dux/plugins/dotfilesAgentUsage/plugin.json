@@ -1,7 +1,7 @@
 {
     "id": "dotfilesAgentUsage",
     "name": "Agent usage",
-    "description": "The custom shell's quota buttons: Claude and Codex session and weekly usage from quotabar. Click opens quotabar's popup.",
+    "description": "The custom shell's quota buttons: Claude and Codex session and weekly usage from quotabar. Click for the usage windows, pace and reset credits.",
     "version": "0.1.0",
     "author": "dotfiles",
     "type": "widget",

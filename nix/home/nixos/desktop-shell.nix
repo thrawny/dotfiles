@@ -123,7 +123,6 @@ let
     icon-color = color;
     icon-bg-color = "transparent";
     label-color = "fg-default";
-    left-click = "quotabar popup";
   };
 
   # Dux runs `dms` and `qs` from PATH.
@@ -340,6 +339,11 @@ in
             "systemTray"
             "dotfilesKeepawake"
             "notificationButton"
+            {
+              id = "keyboard_layout_name";
+              enabled = true;
+              keyboardLayoutNameCompactMode = true;
+            }
             "battery"
             "controlCenterButton"
           ];
