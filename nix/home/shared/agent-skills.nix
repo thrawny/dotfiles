@@ -6,12 +6,19 @@
   ...
 }:
 let
+  cfg = config.dotfiles.agentSkills;
+  optedOut = lib.attrNames (
+    lib.filterAttrs (
+      name: skill: (skill.optIn or false) && !(builtins.elem name cfg.enabled)
+    ) agentAssets.skillCatalog
+  );
   enabledSkillsFor =
     agent:
     builtins.removeAttrs (agentAssets.skillEntriesFor pkgs agent) (
-      config.dotfiles.agentSkills.disabled
+      cfg.disabled
+      ++ optedOut
       ++ (
-        if config.dotfiles.agentSkills.herdrTui then
+        if cfg.herdrTui then
           [ "herdr-core" ]
         else
           [
@@ -32,6 +39,15 @@ in
       type = lib.types.listOf lib.types.str;
       default = [ ];
       description = "Skill names to leave out for every agent on this host.";
+    };
+    enabled = lib.mkOption {
+      type = lib.types.listOf (
+        lib.types.enum (
+          lib.attrNames (lib.filterAttrs (_: skill: skill.optIn or false) agentAssets.skillCatalog)
+        )
+      );
+      default = [ ];
+      description = "Opt-in skills, such as the moto ones, to install on this host.";
     };
     herdrTui = lib.mkEnableOption "legacy Herdr TUI skills instead of the herdr-core trigger";
   };

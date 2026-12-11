@@ -1974,47 +1974,35 @@ def skill(folder: Path, name: str) -> Path:
     return folder / name
 
 
-def test_link_prefers_the_work_skill_and_leaves_other_links_alone(
-    moto: ModuleType,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
+def test_link_links_work_skills_and_clears_its_old_links(
+    moto: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ):
     core, home, claude = tmp_path / "core", tmp_path / "moto", tmp_path / "claude"
     setattr(moto, "CORE_SKILLS", core)
     setattr(moto, "MOTO_HOME", home)
     setattr(moto, "CLAUDE_HOME", claude)
     skill(core, "moto-wrap")
-    skill(core, "moto-brief")
     work = skill(home / "skills", "moto-brief")
     skill(home / "skills", "babysit")
     links = claude / "skills"
     links.mkdir(parents=True)
-    (links / "moto-gone").symlink_to(core / "moto-gone")
+    # A link from before Home Manager installed the generic skills.
+    (links / "moto-wrap").symlink_to(core / "moto-wrap")
     (links / "moto-store").symlink_to("/nix/store/abc-home-manager-files/moto-store")
     (links / "moto-mine").symlink_to(tmp_path)
     (links / "other-gone").symlink_to(tmp_path / "other-gone")
     assert moto.cmd_link(argparse.Namespace()) == 0
-    out = capsys.readouterr().out
-    assert (links / "moto-wrap").readlink() == (core / "moto-wrap").resolve()
+    assert not (links / "moto-wrap").is_symlink()
     assert (links / "moto-brief").readlink() == work.resolve()
-    assert "Removed moto-gone" in out
-    assert not (links / "moto-gone").is_symlink()
-    assert (links / "moto-store").is_symlink() and (links / "moto-mine").is_symlink()
     assert (links / "babysit").readlink() == (home / "skills/babysit").resolve()
+    assert (links / "moto-store").is_symlink() and (links / "moto-mine").is_symlink()
     assert (links / "other-gone").is_symlink()
     assert moto.cmd_link(argparse.Namespace()) == 0
-    # The work copy goes, so the generic one takes its place.
+    # The work skill goes, so its link goes too.
     (work / "SKILL.md").unlink()
     work.rmdir()
     assert moto.cmd_link(argparse.Namespace()) == 0
-    assert (links / "moto-brief").readlink() == (core / "moto-brief").resolve()
-    # A skipped skill loses the link moto made, and the others keep theirs.
-    monkeypatch.setenv("MOTO_SKIP_SKILLS", "moto-wrap babysit")
-    assert moto.cmd_link(argparse.Namespace()) == 0
-    assert not (links / "moto-wrap").is_symlink()
-    assert not (links / "babysit").is_symlink()
-    assert (links / "moto-brief").is_symlink()
+    assert not (links / "moto-brief").is_symlink()
 
 
 def test_link_refuses_to_replace_what_it_did_not_make(
@@ -2023,11 +2011,16 @@ def test_link_refuses_to_replace_what_it_did_not_make(
     setattr(moto, "CORE_SKILLS", tmp_path / "core")
     setattr(moto, "MOTO_HOME", tmp_path / "moto")
     setattr(moto, "CLAUDE_HOME", tmp_path / "claude")
-    skill(tmp_path / "core", "moto-wrap")
-    (tmp_path / "claude/skills/moto-wrap").mkdir(parents=True)
+    skill(tmp_path / "moto/skills", "moto-wrap")
+    # Home Manager's link to the generic skill a host still lists.
+    links = tmp_path / "claude/skills"
+    links.mkdir(parents=True)
+    (links / "moto-wrap").symlink_to("/nix/store/abc-home-manager-files/moto-wrap")
     assert moto.cmd_link(argparse.Namespace()) == 1
     assert "skipped" in capsys.readouterr().err
-    assert not (tmp_path / "claude/skills/moto-wrap").is_symlink()
+    assert (links / "moto-wrap").readlink() == Path(
+        "/nix/store/abc-home-manager-files/moto-wrap"
+    )
 
 
 def iso(ts: float) -> str:

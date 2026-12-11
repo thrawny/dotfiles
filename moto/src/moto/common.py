@@ -127,7 +127,8 @@ PACKAGE = Path(__file__).resolve().parent
 MOTO_DIR = PACKAGE.parents[1]
 # The command that runs this moto again, for processes it starts.
 SELF = [sys.executable, "-m", "moto"]
-# The generic moto skills, next to this package in dotfiles.
+# The generic moto skills, next to this package in dotfiles. Home Manager
+# installs them, and moto link only clears its old links into them.
 CORE_SKILLS = MOTO_DIR / "skills"
 # The Claude Code mod that watches workers from inside the driver session.
 WATCH_MOD = MOTO_DIR / "claude/mods/moto-watch"

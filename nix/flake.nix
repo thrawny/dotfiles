@@ -146,6 +146,10 @@
           path = ../skills;
           name = "dotfiles-skills";
         };
+        motoSkills = builtins.path {
+          path = ../moto/skills;
+          name = "dotfiles-moto-skills";
+        };
         bin = builtins.path {
           path = ../bin;
           name = "dotfiles-bin";

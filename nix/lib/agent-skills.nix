@@ -13,6 +13,7 @@
 let
   configRoot = containerAssets.config;
   skillsRoot = containerAssets.skills;
+  motoSkillsRoot = containerAssets.motoSkills;
   agentInstructions = import ./agent-instructions.nix;
   codexCommandsRoot = configRoot + "/codex/commands";
 
@@ -113,8 +114,13 @@ let
     };
   };
 
+  # A host gets these only by naming them in dotfiles.agentSkills.enabled.
+  motoSkills = lib.mapAttrs (_: skill: skill // { optIn = true; }) (
+    lib.mapAttrs (_: withAgents [ "claude" ]) (discoveredSkills motoSkillsRoot)
+  );
+
   skillCatalog = lib.mapAttrs validateSkill (
-    localSharedSkills // codexSlashCommands // externalSkills
+    localSharedSkills // codexSlashCommands // externalSkills // motoSkills
   );
 
 in

@@ -128,27 +128,20 @@ def cmd_role(args: argparse.Namespace) -> int:
     return 0
 
 
-def skill_folders() -> list[Path]:
-    """Where moto skills live, the folder whose skills win last."""
-    return [CORE_SKILLS, MOTO_HOME / "skills"]
-
-
 def cmd_link(_: argparse.Namespace) -> int:
-    """Symlink every skill in the skill folders into Claude's skills folder.
+    """Symlink the work skills in MOTO_HOME/skills into Claude's skills folder.
 
-    A link is moto's when it points into a skill folder. moto replaces or
-    removes only its own links, so Home Manager's links and anything else
-    stay as they are. A skill named in MOTO_SKIP_SKILLS, which Home Manager
-    sets from the host's disabled skills, gets no link, and moto removes
-    its own link to it.
+    Home Manager installs the generic moto skills a host lists in
+    dotfiles.agentSkills.enabled. A link is moto's when it points into
+    MOTO_HOME/skills, or into moto/skills from before Home Manager took those
+    over. moto replaces or removes only its own links, so Home Manager's links
+    and anything else stay as they are.
     """
-    folders = [folder.resolve() for folder in skill_folders()]
-    skipped = set(os.environ.get("MOTO_SKIP_SKILLS", "").split())
-    wanted: dict[str, Path] = {}
-    for folder in folders:
-        for skill in sorted(folder.glob("*/SKILL.md")):
-            if skill.parent.name not in skipped:
-                wanted[skill.parent.name] = skill.parent
+    work = (MOTO_HOME / "skills").resolve()
+    folders = [CORE_SKILLS.resolve(), work]
+    wanted = {
+        skill.parent.name: skill.parent for skill in sorted(work.glob("*/SKILL.md"))
+    }
     target = CLAUDE_HOME / "skills"
     target.mkdir(parents=True, exist_ok=True)
     changes: list[str] = []

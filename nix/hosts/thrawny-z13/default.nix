@@ -211,6 +211,14 @@ in
   # Host-specific home-manager overrides
   home-manager.users.${config.dotfiles.username} = {
     dotfiles.privateAgentSkills.enable = true;
+    dotfiles.agentSkills.enabled = [
+      "moto"
+      "moto-catchup"
+      "moto-snooze"
+      "moto-t3"
+      "moto-t3-driver"
+      "moto-wrap"
+    ];
     dotfiles.t3code.enable = true;
     dotfiles.desktopShell = "dux";
     programs.ghostty.settings.font-size = 11;

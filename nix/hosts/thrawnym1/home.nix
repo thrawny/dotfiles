@@ -9,6 +9,14 @@
     "https://github.com/thrawny/dotfiles.git";
 
   dotfiles.privateAgentSkills.enable = true;
+  dotfiles.agentSkills.enabled = [
+    "moto"
+    "moto-catchup"
+    "moto-snooze"
+    "moto-t3"
+    "moto-t3-driver"
+    "moto-wrap"
+  ];
   dotfiles.herdrApp.enable = true;
   # The Rex app itself is a DMG install that updates itself.
   dotfiles.rex.enable = true;

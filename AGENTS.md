@@ -57,7 +57,7 @@ Two symlink styles, and the difference matters:
 
 Before changing moto's code, skills or briefs, read [moto/MODEL.md](moto/MODEL.md) and name its change case in the commit message.
 
-`moto/skills/` is outside the Nix store: `moto link` symlinks each skill into `~/.claude/skills/`, and a skill of the same name in `$MOTO_HOME/skills/` replaces it. Every Home Manager switch runs it on each host; run `moto link` by hand after adding or renaming a skill to skip the switch. A moto skill in a host's `dotfiles.agentSkills.disabled` reaches `moto link` through `MOTO_SKIP_SKILLS` and gets no link.
+Each folder in `moto/skills/` is an opt-in skill: it goes to `~/.claude/skills/` only on a host that names it in `dotfiles.agentSkills.enabled`, store-backed like `skills/`. The work skills in `$MOTO_HOME/skills/` stay outside Home Manager: `moto link` symlinks them, and every Home Manager switch runs it. To use a work skill in place of a generic one of the same name, leave the generic one out of the host's list.
 
 Zsh, ghostty, direnv, starship etc. are generated entirely by Nix — no files in `config/`; edit the module in `nix/`.
 
