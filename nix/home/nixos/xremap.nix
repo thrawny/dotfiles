@@ -10,13 +10,34 @@
   ...
 }:
 let
+  # A lone Alt tap reaches apps as nothing, so Electron apps don't open their
+  # menu bar. xremap holds back the Alt press until another key interrupts
+  # it, then sends Alt first, so keyboard chords are not delayed. It cannot
+  # see touchpad clicks: for Alt+drag and Alt+scroll, Alt is sent at the
+  # first kernel autorepeat (250 ms). The timeout sits just under that delay,
+  # because a lone Alt released after it is sent as a plain Alt tap.
+  loneAltSendsNothing = key: {
+    held = key;
+    alone = [ ];
+    alone_timeout_millis = 240;
+  };
+
   sharedModmap = [
+    # xremap applies the first modmap entry that lists a key, so the swapped
+    # Super_L carries the lone-Alt rule here instead of in the entry below.
     {
       name = "Built-in keyboard Alt/Super swap";
       device.only = [ "AT Translated Set 2 keyboard" ];
       remap = {
         "Alt_L" = "Super_L";
-        "Super_L" = "Alt_L";
+        "Super_L" = loneAltSendsNothing "Alt_L";
+      };
+    }
+    {
+      name = "Lone Alt tap sends nothing";
+      remap = {
+        "Alt_L" = loneAltSendsNothing "Alt_L";
+        "Alt_R" = loneAltSendsNothing "Alt_R";
       };
     }
     {
