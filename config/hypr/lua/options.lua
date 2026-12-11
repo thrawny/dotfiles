@@ -10,8 +10,11 @@ hl.env("GDK_BACKEND", "wayland,x11,*")
 hl.env("QT_QPA_PLATFORM", "wayland;xcb")
 hl.env("SDL_VIDEODRIVER", "wayland")
 hl.env("MOZ_ENABLE_WAYLAND", "1")
-hl.env("ELECTRON_OZONE_PLATFORM_HINT", "wayland")
-hl.env("NIXOS_OZONE_WL", "1")
+-- Also export these to systemd and D-Bus: apps started by the shell's
+-- launcher (a systemd user service) would otherwise run under XWayland,
+-- unscaled because of force_zero_scaling.
+hl.env("ELECTRON_OZONE_PLATFORM_HINT", "wayland", true)
+hl.env("NIXOS_OZONE_WL", "1", true)
 hl.env("EDITOR", "nvim")
 hl.env("HYPRSHOT_DIR", home .. "/Screenshots")
 
