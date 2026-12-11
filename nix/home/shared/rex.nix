@@ -126,6 +126,16 @@ in
     xdg.configFile."rex/.luarc.json".source = configSource "rex/.luarc.json";
     xdg.configFile."rex/types".source = configSource "rex/types";
 
+    # Rex reads init.lua only when its server starts or is told to reload, so
+    # a running server keeps old keys and actions after an edit. Reload it on
+    # every switch, without starting a server that is not running.
+    home.activation.rexConfigReload = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+      if ! $DRY_RUN_CMD ${config.programs.rex.package}/bin/rex --autostart=false --timeout 5s \
+        config reload >/dev/null 2>&1; then
+        echo "rex: init.lua not reloaded; no server running, or it refused"
+      fi
+    '';
+
     # The app owns its settings, so this rewrites only the look on each
     # switch. A running app shows it after a restart.
     home.activation.rexAppLook = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin (

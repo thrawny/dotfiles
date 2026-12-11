@@ -54,7 +54,7 @@ Rex Rune reads `init.lua` from the host it shows, with `cmd` as Super, but off m
 | Cmd+M / Cmd+Shift+M | Next pane in this tab / back to the previous pane |
 | Cmd+B | Toggle the sidebar |
 
-These replace Rex's own keys on Cmd+1–9 (tabs), Cmd+K (session switcher), Cmd+P (Go to Anything), Cmd+F (find), Cmd+Enter and Cmd+Shift+Enter (split and zoom), and Cmd+Shift+W (close window). Find and the other displaced actions stay in the command palette. `rex config reload` applies an edit to `init.lua`. A shortcut set in the app's Change Shortcut command wins over `init.lua`. On the Mac, every Home Manager switch removes Cmd+H from the app's Hide Rex menu item, so the key reaches `init.lua`. A running app picks that up after a restart.
+These replace Rex's own keys on Cmd+1–9 (tabs), Cmd+K (session switcher), Cmd+P (Go to Anything), Cmd+F (find), Cmd+Enter and Cmd+Shift+Enter (split and zoom), and Cmd+Shift+W (close window). Find and the other displaced actions stay in the command palette. A Rex server does not watch `init.lua`. Every Home Manager switch runs `rex config reload` against the running server, and `rex config reload` by hand applies an edit between switches. A shortcut set in the app's Change Shortcut command wins over `init.lua`. On the Mac, every Home Manager switch removes Cmd+H from the app's Hide Rex menu item, so the key reaches `init.lua`. A running app picks that up after a restart.
 
 Cmd+O never visits a working agent. A done agent counts as visited once its tab becomes the active tab of its session, by mouse, key or script. It also counts once you press Cmd+O from it. The agent waits again after its next turn ends. A worker's open question, the decorator's blocked `moto` record, makes it blocked.
 
