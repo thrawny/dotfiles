@@ -8,6 +8,7 @@ server with `rex -S`. The task record stays in this machine's moto state.
 Rex runs nothing on another host without a terminal, so a command there runs
 in a short-lived block whose output comes back with `rex cp`. The worker
 reports by copying a file into this machine's inbox, which the watch reads.
+Its other moto commands run here, in such a block on this machine.
 MOTO_INBOX, which spawn sets in the worker, says where that inbox is, and
 MOTO_HOST the label this machine knows the worker's host by.
 """
@@ -244,6 +245,22 @@ def forward(payload: dict[str, Any]) -> None:
         path = Path(folder) / f"{time.time_ns()}-{uuid.uuid4().hex[:8]}.json"
         path.write_text(json.dumps(payload))
         copy(str(path), target)
+
+
+def run_at_watcher(argv: list[str], stdin: str | None) -> int:
+    """Run a moto command on the machine whose moto watches this worker, as
+    this worker's Claude session, and print what it printed. The session id
+    is how that moto finds the calling task."""
+    label = os.environ[INBOX_ENV].partition(":")[0]
+    session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    code, output = exec_on(
+        label,
+        ["env", f"CLAUDE_CODE_SESSION_ID={session}", "moto", *argv],
+        stdin=stdin,
+        timeout=900,
+    )
+    print(output, end="")
+    return code
 
 
 def own_terminal() -> str | None:

@@ -482,8 +482,9 @@ def add_when_timing(command: argparse.ArgumentParser) -> None:
 FOLDER_COMMANDS = ("tell", "close", "attach", "snooze", "handoff")
 
 
-# What a worker on another host runs itself: report and the session hooks
-# forward to the moto that watches it.
+# What a worker on another host runs itself. report and the session hooks
+# copy their request to the moto that watches it, and every other command
+# runs on that moto's machine.
 WORKER_LOCAL = ("report", "attach", "role", "fork", "doc-sizes")
 
 
@@ -500,10 +501,8 @@ def main() -> int:
                 + f" cannot run moto {args.command}. Answer the user in this pane."
             )
         if remote.forwarding() and args.command not in WORKER_LOCAL:
-            raise MotoError(
-                f"This worker runs on another host, so moto {args.command} works"
-                + " only on the machine whose moto watches it"
-            )
+            stdin = None if sys.stdin.isatty() else sys.stdin.read()
+            return remote.run_at_watcher(sys.argv[1:], stdin)
         if args.command in FOLDER_COMMANDS and (name := getattr(args, "agent", None)):
             if task := read_tasks().get(name):
                 ensure_checkout(task)

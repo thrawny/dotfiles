@@ -179,7 +179,9 @@ snooze and wake run git there. Spawn picks the Claude session id, so the watch
 copies the transcript it needs. The worker gets MOTO_INBOX and MOTO_HOST. Its
 moto report and its SessionStart hook copy a request into the inbox folder in
 the state folder here, and each watch pass files those as local reports. Its
-other moto commands refuse to run. A host that does not answer shows its tasks
+other moto commands run here, in a short-lived block, with its Claude session
+id, which finds its task. A helper it spawns runs on its host unless --host
+names another. A host that does not answer shows its tasks
 as unknown, which the watch skips, so a sleeping laptop closes nothing. Both
 machines need Rex 1.0 or newer, and the other host's Rex must list this one.
 

@@ -178,6 +178,9 @@ def cmd_spawn(args: argparse.Namespace) -> int:
             *MODEL_FLAGS,
         )
     }
+    # A helper runs beside the worker that starts it, unless told otherwise.
+    if parent and not spec["host"]:
+        spec["host"] = read_tasks()[parent].get("host")
     if spec["host"] and (spec["pane"] or getattr(args, "role", None)):
         raise MotoError("--host opens a new tab on that host, so no --pane or --role")
     for flag, default in SPAWN_DEFAULTS.items():
