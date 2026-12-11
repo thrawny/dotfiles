@@ -7,7 +7,7 @@
 - **Mac app.** Install the DMG from `https://blob.superlogical.com/download/rex-app/preview/latest.dmg` into `/Applications`. The app updates itself, so Nix leaves it alone.
 - **Home Manager.** `dotfiles.rex.enable` installs the `rex` CLI from the Rex flake, Rex's terminfo entry, and `~/.config/rex/init.lua` as a link to `config/rex/init.lua`. It is on for the M1, the work Mac and z13. On a Rex host, agents also get the `rex` skill.
 - **z13 server.** `dotfiles.rex.server` runs the personal server as the systemd user unit `rex`. Linger keeps it running after logout.
-- **z13 client.** Superlogical has no Linux client yet. `dotfiles.rex.client` installs [Rex Rune](https://github.com/shuv1337/rex-rune), an unofficial one, from its flake. The flake input tracks Rex Rune's master branch, which runs ahead of its releases. `just update` moves it with the other inputs, and `just nix::lock-input rex-rune` moves it alone. Rex Rune builds from source, because its Cachix cache is not in `nix/lib/nix-caches.nix`.
+- **z13 client.** Superlogical has no Linux client yet. `dotfiles.rex.client` installs [Rex Rune](https://github.com/shuv1337/rex-rune), an unofficial one, from its flake. The flake input is pinned to a release tag. To update, change the tag in `nix/flake.nix` and run `nix flake update rex-rune` from `nix/`. Rex Rune builds from source, because its Cachix cache is not in `nix/lib/nix-caches.nix`.
 
 The flake input tracks the preview channel, the only channel with releases so far. `nix flake update rex` from `nix/` moves it to the newest preview. The app and the server can run different versions, and the server refuses a client that is too far apart.
 

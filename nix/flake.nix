@@ -61,10 +61,10 @@
       url = "https://pkgs.superlogical.com/rex/nix/preview.tar.gz";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    # Rex Rune, an unofficial Linux Rex client. Tracks master, so `just update`
-    # moves it with the other inputs. It keeps its own nixpkgs: it needs a newer
+    # Rex Rune, an unofficial Linux Rex client. Pinned to a release tag, since
+    # master runs ahead of releases. It keeps its own nixpkgs: it needs a newer
     # Rust and Zig than ours may have.
-    rex-rune.url = "github:shuv1337/rex-rune";
+    rex-rune.url = "github:shuv1337/rex-rune/v0.18.0";
     quotabar = {
       url = "github:thrawny/quotabar";
       inputs.nixpkgs.follows = "nixpkgs";
