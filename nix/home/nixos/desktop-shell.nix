@@ -60,21 +60,27 @@ let
     dark = {
       primary = c.accent;
       primaryText = c.background;
-      primaryContainer = c.selection;
       secondary = c.accentAlt;
       surface = c.background;
       surfaceText = c.foreground;
-      surfaceVariant = c.selection;
+      surfaceVariant = c.surface;
       surfaceVariantText = c.muted;
       surfaceTint = c.accent;
       inherit (c) background;
       backgroundText = c.foreground;
       outline = c.border;
+      # Neutral greys like the custom launcher: rows on the background, the
+      # search field and the selected row one step lighter. Dux tints these
+      # with the accent when they are left out.
       surfaceContainerLowest = c.background;
       surfaceContainerLow = c.background;
-      surfaceContainer = c.surface;
-      surfaceContainerHigh = c.selection;
-      surfaceContainerHighest = c.selection;
+      surfaceContainer = c.background;
+      surfaceContainerHigh = c.surface;
+      surfaceContainerHighest = c.surface;
+      selectedContainer = c.surface;
+      onSelectedContainer = c.foreground;
+      softPrimaryContainer = c.surface;
+      onPrimaryContainer = c.accent;
       inherit (c) error warning success;
       info = theme.syntax.type;
     };
@@ -212,10 +218,6 @@ in
           type = "dotfiles/agent-usage:widget";
           provider = "claude";
         };
-        widget.agent-codex = {
-          type = "dotfiles/agent-usage:widget";
-          provider = "codex";
-        };
         # Closer to the custom bar: its font and height, full width, no
         # shadows, blur or animations.
         shell = {
@@ -242,7 +244,6 @@ in
           # The control center holds Bluetooth and the session actions.
           end = [
             "agent-claude"
-            "agent-codex"
             "tray"
             "keepawake"
             "notifications"
@@ -406,7 +407,6 @@ in
               center = [ "clock" ];
               right = [
                 "custom-claude"
-                "custom-codex"
                 "systray"
                 "custom-keepawake"
                 "notifications"
@@ -452,7 +452,6 @@ in
           };
           custom = [
             (agentUsageModule "claude" "cm-claude-symbolic" quotaColors.claudeIcon)
-            (agentUsageModule "codex" "cm-openai-symbolic" quotaColors.codexIcon)
             {
               id = "keepawake";
               command = "keepawake status | ${jq} -c -f ${../../../config/wayle/keepawake.jq}";

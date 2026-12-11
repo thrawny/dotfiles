@@ -27,7 +27,9 @@ PluginComponent {
             if (exitCode !== 0)
                 return;
             try {
-                root.providers = JSON.parse(stdout).providers || [];
+                // Codex is hidden for now; add "codex" to show it again.
+                const shown = ["claude"];
+                root.providers = (JSON.parse(stdout).providers || []).filter(provider => shown.includes(provider.id));
             } catch (error) {
                 console.warn("dotfilesAgentUsage: bad snapshot JSON", error);
             }
