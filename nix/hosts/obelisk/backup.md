@@ -27,9 +27,9 @@ On a replacement host, deploy the matching NixOS configuration and provision the
 systemctl stop restic-backups-forgejo.timer
 # Wait for any running backup to finish before proceeding.
 systemctl is-active restic-backups-forgejo.service
-restic-forgejo snapshots
+restic-forgejo snapshots --path /var/lib/forgejo-backup
 install -d -m 0700 /var/tmp/forgejo-restore
-restic-forgejo restore latest --target /var/tmp/forgejo-restore --verify
+restic-forgejo restore latest --path /var/lib/forgejo-backup --target /var/tmp/forgejo-restore --verify
 ```
 
 Recovered data is under `/var/tmp/forgejo-restore/var/lib/forgejo-backup/`:

@@ -44,9 +44,10 @@ so the app starts no backend of its own and only connects to paired servers.
 Keep **Settings → Environments → Local environment** turned off. If you turn it on,
 the app finds the server's lock on `~/.t3`, shows an error and quits.
 
-Pair the app with each server through **Add environment**:
-
-- This Mac: run `t3 pair` and paste the `http://127.0.0.1:4773/pair#token=…` URL.
+Pair the app with the server through **Add environment**: run `t3 pair` and
+paste the `http://127.0.0.1:4773/pair#token=…` URL. Obelisk no longer runs T3,
+so remove an Obelisk environment under **Settings → Environments** if one is
+still listed.
 
 Don't add this Mac as an SSH environment, because the app would start a second
 server in `~/.t3`. The model default, shortcuts and Monokai theme are server

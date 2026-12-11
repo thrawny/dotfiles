@@ -28,8 +28,10 @@ just nix::build-host obelisk
 ## What runs here
 
 Obelisk runs OpenClaw for Telegram, plus Forgejo with its PostgreSQL database and
-the thechalkboard CI runner. T3 Code, the software factory and the coding-agent
-tools for `thrawny` left on 2026-12-11. The factory runs on the Z13. See
+the thechalkboard CI runner. T3 Code, the software factory and `thrawny`'s
+managed agent configuration and skills left on 2026-12-11. The factory runs on
+the Z13. The agent CLIs that OpenClaw uses, such as Codex and Claude Code, stay
+installed system-wide. See
 [openclaw.md](../nix/hosts/obelisk/openclaw.md) and
 [forgejo.md](../nix/hosts/obelisk/forgejo.md).
 
