@@ -26,7 +26,7 @@ From the M1, run `rex -S ssh://thrawny@thrawny-z13 ls`.
 
 Rex for iOS connects the same way. With the Tailscale app connected, add `ssh://thrawny@thrawny-z13` and `ssh://thrawny@thrawnym1` under Settings > Remote Hosts. The M1 address reaches the Rex app's own server, which keeps running with the app's window closed while the Mac is awake. To match the Mac's colors, paste the color lines of `~/.config/ghostty/config` into Settings > Themes > Import Theme: `background`, `foreground`, `cursor-color`, `cursor-text`, the two `selection-` lines and the 16 `palette` lines.
 
-On z13, the systemd user unit `rex-rune` opens Rex Rune with the graphical session, attached to the M1's server at `ssh://thrawnym1`. The address is `dotfiles.rex.client.endpoint` in z13's host config, written as z13's own Rex server shares that host, so the sidebar lists the M1 once. Closing the window stops the unit until the next login; the sessions keep running on the M1. Start it again with `systemctl --user start rex-rune`. Rex Rune saves its hosts and look in `~/.config/rex-rune/workspace.json`, outside Nix.
+On z13, the systemd user unit `rex-rune` opens Rex Rune with the graphical session, attached to the M1's server at `ssh://thrawnym1`. The address is `dotfiles.rex.client.endpoint` in z13's host config. It has no user because z13's own Rex server already lists the M1 as `ssh://thrawnym1`. Rex Rune merges the two, so the sidebar shows the M1 once; with `thrawny@` it shows the M1 twice. Closing the window stops the unit until the next login; the sessions keep running on the M1. Start it again with `systemctl --user start rex-rune`. Rex Rune saves its hosts and look in `~/.config/rex-rune/workspace.json`, outside Nix.
 
 ## Keys
 

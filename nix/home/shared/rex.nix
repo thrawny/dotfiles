@@ -94,9 +94,12 @@ in
         Description = "Rex Rune, a Rex client";
         PartOf = [ "graphical-session.target" ];
         After = [ "graphical-session.target" ];
+        # A client that crashes at launch gives up after three tries.
+        StartLimitIntervalSec = 60;
+        StartLimitBurst = 3;
       };
       Service = {
-        ExecStart = "${rexRune}/bin/rex-rune --endpoint ${cfg.client.endpoint}";
+        ExecStart = "${rexRune}/bin/rex-rune --endpoint ${lib.escapeShellArg cfg.client.endpoint}";
         Slice = "app-graphical.slice";
         Restart = "on-failure";
         RestartSec = 5;
