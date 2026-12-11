@@ -14,6 +14,7 @@
 
     # Hyprland (default and sole enabled compositor)
     ./hyprland.nix
+    ./desktop-shell.nix
 
     # Desktop modules
     ./hypridle.nix

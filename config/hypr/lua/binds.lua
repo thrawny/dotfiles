@@ -22,9 +22,10 @@ bind("ALT + Return", function()
 		hl.dispatch(dsp.exec_cmd("ghostty"))
 	end
 end)
-bind("SUPER + Space", dsp.exec_cmd("quickshell ipc -c dotfiles call launcher toggle"))
+bind("SUPER + Space", dsp.exec_cmd("desktop-shell launcher"))
 -- Right Alt+P remains the xremap dictation shortcut; use left Alt here.
-bind("ALT + P", dsp.exec_cmd("quickshell ipc -c dotfiles call launcher projects"))
+-- Only the custom shell has the project picker.
+bind("ALT + P", dsp.exec_cmd("desktop-shell projects"))
 -- Anchor to the executable so pgrep cannot match the launcher shell itself.
 bind(
 	"ALT + Q",

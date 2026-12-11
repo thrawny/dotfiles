@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Run one desktop shell: the custom Quickshell config, Noctalia or Dux.
+#   desktop-shell use <custom|noctalia|dux>   switch now and remember the choice
+#   desktop-shell start                       start the remembered shell (Hyprland autostart)
+#   desktop-shell current | launcher | projects
+# Without a remembered choice, the Home Manager option dotfiles.desktopShell decides.
+set -euo pipefail
+
+choice_file="${XDG_STATE_HOME:-$HOME/.local/state}/desktop-shell"
+default_file="${XDG_CONFIG_HOME:-$HOME/.config}/desktop-shell/default"
+
+current() { cat "$choice_file" 2>/dev/null || cat "$default_file" 2>/dev/null || echo custom; }
+
+unit() {
+	case "$1" in
+	custom) echo dotfiles-shell.service ;;
+	noctalia) echo noctalia.service ;;
+	dux) echo dms.service ;;
+	*) echo "desktop-shell: unknown shell '$1' (custom, noctalia, dux)" >&2 && exit 2 ;;
+	esac
+}
+
+start() {
+	local shell unit_name
+	shell=$(current)
+	unit_name=$(unit "$shell")
+	systemctl --user stop dotfiles-shell.service noctalia.service dms.service 2>/dev/null || true
+	if [ "$shell" = custom ]; then
+		# mako is the custom shell's notification daemon.
+		systemctl --user unmask --runtime mako.service
+		systemctl --user start "$unit_name"
+		# Fails harmlessly when a mako started outside systemd holds the name.
+		systemctl --user start mako.service || true
+	else
+		# The mask keeps D-Bus from activating mako while the new shell starts.
+		systemctl --user mask --runtime mako.service >/dev/null
+		systemctl --user stop mako.service
+		pkill -x mako || true
+		systemctl --user start "$unit_name"
+	fi
+}
+
+case "${1:-}" in
+use)
+	unit "${2:-}" >/dev/null
+	mkdir -p "$(dirname "$choice_file")"
+	echo "$2" >"$choice_file"
+	start
+	;;
+start) start ;;
+current) current ;;
+launcher)
+	case "$(current)" in
+	custom) quickshell ipc -c dotfiles call launcher toggle ;;
+	noctalia) noctalia msg panel-toggle launcher ;;
+	dux) dms ipc call launcher toggle ;;
+	esac
+	;;
+projects) [ "$(current)" != custom ] || quickshell ipc -c dotfiles call launcher projects ;;
+*) sed -n '2,6s/^# \{0,1\}//p' "$0" >&2 && exit 2 ;;
+esac

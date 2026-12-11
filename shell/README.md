@@ -5,12 +5,31 @@ shared Monokai theme. Includes quota details and text/image clipboard history.
 
 ## Start
 
-After installing the dotfiles with `just switch`, Hyprland starts the shell on
-login. From the repository root:
+After installing the dotfiles with `just switch`, Hyprland starts the shell
+that `desktop-shell` has chosen on login. From the repository root:
 
 ```sh
 just shell::use       # Use Quickshell now
 ```
+
+## Try Noctalia or Dux
+
+Two community shells, [Noctalia](https://github.com/noctalia-dev/noctalia) and
+[Dux](https://github.com/duxlabs-dev/dux-shell), are installed beside this one
+while Jonas picks a replacement. `desktop-shell` switches between the three at
+once and remembers the choice for the next login:
+
+```sh
+desktop-shell use noctalia   # or dux, or custom for this shell
+desktop-shell current
+```
+
+The Home Manager option `dotfiles.desktopShell` picks the shell a login starts
+until `desktop-shell use` has run. The z13 sets it to `noctalia`.
+Super+Space opens the active shell's launcher. Alt+P opens projects only in
+this shell. Noctalia and Dux show notifications and clipboard history
+themselves; mako runs only with this shell. swayosd shows volume and brightness
+in all three.
 
 ## Use
 

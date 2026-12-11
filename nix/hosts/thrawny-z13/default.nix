@@ -212,6 +212,7 @@ in
   home-manager.users.${config.dotfiles.username} = {
     dotfiles.privateAgentSkills.enable = true;
     dotfiles.t3code.enable = true;
+    dotfiles.desktopShell = "noctalia";
     programs.ghostty.settings.font-size = 11;
 
     dotfiles.herdrApp.enable = true;
