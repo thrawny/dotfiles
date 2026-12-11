@@ -41,6 +41,7 @@ let
     gnome-themes-extra
     keyd
     nautilus
+    networkmanagerapplet # nm-connection-editor, opened by the shell bar's network button
     pavucontrol
     playerctl
     spotify

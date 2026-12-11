@@ -37,7 +37,6 @@ function loadStatusLineColors(): Record<string, string | undefined> {
 			pink: sem.accent,
 			purple: sem.accentAlt,
 			gray: sem.dim,
-			lightGray: sem.muted,
 			line: sem.border,
 		};
 	} catch {
