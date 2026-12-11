@@ -52,13 +52,15 @@ let
       };
     }
     {
-      name = "macOS-style shortcuts (exclude Ghostty and Herdr)";
+      name = "macOS-style shortcuts (exclude Ghostty, Herdr and Rex Rune)";
       application = {
         not = [
           "com.mitchellh.ghostty"
           "com.thrawny.GhosttyScratchpad"
           "Ghostty"
           "herdr-app"
+          # Rex Rune takes Cmd keys itself (config/rex-rune/shortcuts.json).
+          "dev.shuv.rex-rune"
         ];
       };
       remap = {

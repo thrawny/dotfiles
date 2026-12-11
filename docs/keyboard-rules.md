@@ -13,7 +13,7 @@ These are the intended rules for my keyboard-driven environments, including Hypr
 | Cmd | Custom application shortcuts, except the named reservations below |
 | Ctrl and unmodified keys | Native application, terminal, and modal-editor conventions |
 
-This is not a requirement to replace every application's native Ctrl shortcut. Selected Mac-style Cmd shortcuts on Linux can coexist with native Ctrl bindings. Ghostty must be excluded from generic Cmd-to-Ctrl translation so Herdr receives its Cmd keys.
+This is not a requirement to replace every application's native Ctrl shortcut. Selected Mac-style Cmd shortcuts on Linux can coexist with native Ctrl bindings. Ghostty must be excluded from generic Cmd-to-Ctrl translation so Herdr receives its Cmd keys. Rex Rune is excluded for the same reason.
 
 ## Terminal layers
 
@@ -46,7 +46,7 @@ These are intentional departures from the ownership defaults, not blanket permis
 | Media, volume, and brightness keys | OS hardware controls | These remain global. |
 | Cmd+Q | Application quit, where supported | Preserve the conventional quit action rather than reusing it for pane or tab operations. |
 | Ctrl+A in Herdr | Prefix | Keep prefix-based access alongside direct Cmd shortcuts. This is an explicit exception to Ctrl passthrough. Ctrl+A twice, or Ctrl+A then A, sends a literal Ctrl+A to the pane. Rex has no prefix, so Ctrl+A reaches the terminal. |
-| Ctrl+Shift+H/L in Herdr and Rex | Previous/next tab | Keep the familiar tab shortcuts without taking unshifted Ctrl+H/L from pane programs. Cmd+H/L do the same and follow the ownership rule. |
+| Ctrl+Shift+H/L in Herdr and Rex for Mac | Previous/next tab | Keep the familiar tab shortcuts without taking unshifted Ctrl+H/L from pane programs. Cmd+H/L do the same and follow the ownership rule. Rex Rune on Linux binds no Ctrl keys, so these reach the terminal there. |
 | Right Alt+P and right Super+P on Linux | Global dictation | Right-side modifiers deliberately override normal ownership. Use left Cmd/Super+P for Herdr's project picker. |
 
 Ghostty's macOS Minimize, Zoom Split and Hide Ghostty menu shortcuts are disabled to release Cmd+M, Cmd+Shift+Enter and Cmd+H to Herdr. That implements the ownership rule; it is not another exception.

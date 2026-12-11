@@ -1,0 +1,316 @@
+{
+  "shortcuts": [
+    {
+      "keys": "ctrl+k",
+      "action": null
+    },
+    {
+      "keys": "ctrl+shift+p",
+      "action": null
+    },
+    {
+      "keys": "ctrl+,",
+      "action": null
+    },
+    {
+      "keys": "ctrl+shift+b",
+      "action": null
+    },
+    {
+      "keys": "ctrl+alt+shift+t",
+      "action": null
+    },
+    {
+      "keys": "ctrl+shift+n",
+      "action": null
+    },
+    {
+      "keys": "ctrl+shift+t",
+      "action": null
+    },
+    {
+      "keys": "ctrl+shift+w",
+      "action": null
+    },
+    {
+      "keys": "ctrl+tab",
+      "action": null
+    },
+    {
+      "keys": "ctrl+shift+tab",
+      "action": null
+    },
+    {
+      "keys": "ctrl+pageup",
+      "action": null
+    },
+    {
+      "keys": "ctrl+pagedown",
+      "action": null
+    },
+    {
+      "keys": "ctrl+shift+enter",
+      "action": null
+    },
+    {
+      "keys": "ctrl+shift+space",
+      "action": null
+    },
+    {
+      "keys": "ctrl+shift+c",
+      "action": null
+    },
+    {
+      "keys": "ctrl+shift+v",
+      "action": null
+    },
+    {
+      "keys": "ctrl+shift+x",
+      "action": null
+    },
+    {
+      "keys": "ctrl+shift+f",
+      "action": null
+    },
+    {
+      "keys": "ctrl+shift+up",
+      "action": null
+    },
+    {
+      "keys": "ctrl+shift+down",
+      "action": null
+    },
+    {
+      "keys": "ctrl+shift+r",
+      "action": null
+    },
+    {
+      "keys": "ctrl+[NumpadAdd]",
+      "action": null
+    },
+    {
+      "keys": "ctrl+=",
+      "action": null
+    },
+    {
+      "keys": "ctrl+shift+=",
+      "action": null
+    },
+    {
+      "keys": "ctrl++",
+      "action": null
+    },
+    {
+      "keys": "ctrl+[NumpadSubtract]",
+      "action": null
+    },
+    {
+      "keys": "ctrl+-",
+      "action": null
+    },
+    {
+      "keys": "ctrl+[Numpad0]",
+      "action": null
+    },
+    {
+      "keys": "ctrl+0",
+      "action": null
+    },
+    {
+      "keys": "ctrl+shift+d",
+      "action": null
+    },
+    {
+      "keys": "ctrl+alt+d",
+      "action": null
+    },
+    {
+      "keys": "ctrl+alt+left",
+      "action": null
+    },
+    {
+      "keys": "ctrl+alt+right",
+      "action": null
+    },
+    {
+      "keys": "ctrl+alt+up",
+      "action": null
+    },
+    {
+      "keys": "ctrl+alt+down",
+      "action": null
+    },
+    {
+      "keys": "ctrl+shift+pageup",
+      "action": null
+    },
+    {
+      "keys": "ctrl+shift+pagedown",
+      "action": null
+    },
+    {
+      "keys": "ctrl+shift+h",
+      "action": null
+    },
+    {
+      "keys": "ctrl+shift+l",
+      "action": null
+    },
+    {
+      "keys": "shift+cmd+p",
+      "action": "client.palette.toggle"
+    },
+    {
+      "keys": "cmd+,",
+      "action": "client.settings"
+    },
+    {
+      "keys": "shift+cmd+b",
+      "action": "client.sidebar.toggle"
+    },
+    {
+      "keys": "alt+shift+cmd+t",
+      "action": "client.toolbar.toggle"
+    },
+    {
+      "keys": "shift+cmd+n",
+      "action": "session.new"
+    },
+    {
+      "keys": "cmd+t",
+      "action": "client.tab.new"
+    },
+    {
+      "keys": "cmd+w",
+      "action": "client.close"
+    },
+    {
+      "keys": "cmd+pageup",
+      "action": "client.tab.previous"
+    },
+    {
+      "keys": "cmd+pagedown",
+      "action": "client.tab.next"
+    },
+    {
+      "keys": "shift+cmd+[",
+      "action": "client.tab.previous"
+    },
+    {
+      "keys": "shift+cmd+]",
+      "action": "client.tab.next"
+    },
+    {
+      "keys": "shift+cmd+space",
+      "action": "pane.actions"
+    },
+    {
+      "keys": "cmd+c",
+      "action": "pane.copy"
+    },
+    {
+      "keys": "cmd+v",
+      "action": "pane.paste"
+    },
+    {
+      "keys": "shift+cmd+x",
+      "action": "pane.copy_mode"
+    },
+    {
+      "keys": "shift+cmd+up",
+      "action": "client.prompt.previous"
+    },
+    {
+      "keys": "shift+cmd+down",
+      "action": "client.prompt.next"
+    },
+    {
+      "keys": "shift+cmd+r",
+      "action": "pane.reconnect"
+    },
+    {
+      "keys": "cmd+a",
+      "action": "pane.select_all"
+    },
+    {
+      "keys": "ctrl+cmd+f",
+      "action": "client.full_screen.toggle"
+    },
+    {
+      "keys": "cmd+d",
+      "action": "pane.split",
+      "args": {
+        "direction": "right"
+      }
+    },
+    {
+      "keys": "shift+cmd+d",
+      "action": "pane.split",
+      "args": {
+        "direction": "down"
+      }
+    },
+    {
+      "keys": "shift+cmd+pageup",
+      "action": "client.tab.move",
+      "args": {
+        "direction": "left"
+      }
+    },
+    {
+      "keys": "shift+cmd+pagedown",
+      "action": "client.tab.move",
+      "args": {
+        "direction": "right"
+      }
+    },
+    {
+      "keys": "alt+cmd+left",
+      "action": "pane.focus",
+      "args": {
+        "direction": "left"
+      }
+    },
+    {
+      "keys": "alt+cmd+right",
+      "action": "pane.focus",
+      "args": {
+        "direction": "right"
+      }
+    },
+    {
+      "keys": "alt+cmd+up",
+      "action": "pane.focus",
+      "args": {
+        "direction": "up"
+      }
+    },
+    {
+      "keys": "alt+cmd+down",
+      "action": "pane.focus",
+      "args": {
+        "direction": "down"
+      }
+    },
+    {
+      "keys": "cmd+=",
+      "action": "client.font.increase"
+    },
+    {
+      "keys": "cmd+-",
+      "action": "client.font.decrease"
+    },
+    {
+      "keys": "cmd+0",
+      "action": "client.font.reset"
+    },
+    {
+      "keys": "cmd+g",
+      "action": "session.switch"
+    },
+    {
+      "keys": "shift+cmd+m",
+      "action": "client.history.back"
+    }
+  ]
+}

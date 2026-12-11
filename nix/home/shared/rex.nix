@@ -87,6 +87,12 @@ in
       }
     ];
     home.packages = lib.mkIf cfg.client.enable [ rexRune ];
+    # Rex Rune puts its own keys on Ctrl off macOS. This file moves them to
+    # Cmd (Super), as Rex for Mac has them. Mutable, so an edit applies when
+    # the window regains focus.
+    xdg.configFile."rex-rune/shortcuts.json" = lib.mkIf cfg.client.enable {
+      source = configSource "rex-rune/shortcuts.json";
+    };
     # Opens the client at login. Closing its window ends the service until the
     # next login; the sessions stay on the server.
     systemd.user.services.rex-rune = lib.mkIf cfg.client.enable {
