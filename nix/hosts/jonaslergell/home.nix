@@ -25,11 +25,14 @@
   # Dev servers here run in Rex tabs, not zmx. Pi keeps zmx-pi, its own
   # skill for background tasks.
   # A plugin loads its own language rules into every session here, and unslop
-  # contradicts them on brackets and colons.
+  # contradicts them on brackets and colons. moto runs here under Rex and
+  # Herdr, never T3, so moto link skips the T3 skills.
   dotfiles.agentSkills.disabled = [
     "zmx"
     "to-tickets"
     "unslop"
+    "moto-t3"
+    "moto-t3-driver"
   ];
   dotfiles.agentInstructions.issueTracker.enable = false;
   dotfiles.agentInstructions.unslop.enable = false;

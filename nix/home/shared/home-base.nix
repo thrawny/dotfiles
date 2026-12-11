@@ -13,6 +13,11 @@ let
   devDir = args.devDir or "$HOME/code";
   repoBacked = homeSource == "repo";
   storeBacked = homeSource == "store";
+  # moto link reads the host's disabled moto skills from MOTO_SKIP_SKILLS, both
+  # here at activation and when run by hand.
+  motoSkipSkills = lib.concatStringsSep " " (
+    lib.filter (lib.hasPrefix "moto") config.dotfiles.agentSkills.disabled
+  );
   gitIdentity = {
     name = null;
     email = null;
@@ -93,7 +98,8 @@ in
             "linkGeneration"
           ]
           ''
-            if ! run "${config.home.homeDirectory}/.local/bin/moto" link; then
+            if ! run env MOTO_SKIP_SKILLS=${lib.escapeShellArg motoSkipSkills} \
+              "${config.home.homeDirectory}/.local/bin/moto" link; then
               echo "moto link incomplete; rerun moto link after fixing it" >&2
             fi
           '';
@@ -129,7 +135,8 @@ in
       LC_ALL = "en_US.UTF-8";
       LC_CTYPE = "en_US.UTF-8";
       KUBECTL_EXTERNAL_DIFF = "kubectl-dyff";
-    };
+    }
+    // lib.optionalAttrs (motoSkipSkills != "") { MOTO_SKIP_SKILLS = motoSkipSkills; };
 
     file = {
       ".gitconfig.local" = lib.mkIf (gitIdentity.name != null || gitIdentity.email != null) {

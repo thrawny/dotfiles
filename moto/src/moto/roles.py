@@ -138,13 +138,17 @@ def cmd_link(_: argparse.Namespace) -> int:
 
     A link is moto's when it points into a skill folder. moto replaces or
     removes only its own links, so Home Manager's links and anything else
-    stay as they are.
+    stay as they are. A skill named in MOTO_SKIP_SKILLS, which Home Manager
+    sets from the host's disabled skills, gets no link, and moto removes
+    its own link to it.
     """
     folders = [folder.resolve() for folder in skill_folders()]
+    skipped = set(os.environ.get("MOTO_SKIP_SKILLS", "").split())
     wanted: dict[str, Path] = {}
     for folder in folders:
         for skill in sorted(folder.glob("*/SKILL.md")):
-            wanted[skill.parent.name] = skill.parent
+            if skill.parent.name not in skipped:
+                wanted[skill.parent.name] = skill.parent
     target = CLAUDE_HOME / "skills"
     target.mkdir(parents=True, exist_ok=True)
     changes: list[str] = []

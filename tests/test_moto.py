@@ -1975,7 +1975,10 @@ def skill(folder: Path, name: str) -> Path:
 
 
 def test_link_prefers_the_work_skill_and_leaves_other_links_alone(
-    moto: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    moto: ModuleType,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ):
     core, home, claude = tmp_path / "core", tmp_path / "moto", tmp_path / "claude"
     setattr(moto, "CORE_SKILLS", core)
@@ -2006,6 +2009,12 @@ def test_link_prefers_the_work_skill_and_leaves_other_links_alone(
     work.rmdir()
     assert moto.cmd_link(argparse.Namespace()) == 0
     assert (links / "moto-brief").readlink() == (core / "moto-brief").resolve()
+    # A skipped skill loses the link moto made, and the others keep theirs.
+    monkeypatch.setenv("MOTO_SKIP_SKILLS", "moto-wrap babysit")
+    assert moto.cmd_link(argparse.Namespace()) == 0
+    assert not (links / "moto-wrap").is_symlink()
+    assert not (links / "babysit").is_symlink()
+    assert (links / "moto-brief").is_symlink()
 
 
 def test_link_refuses_to_replace_what_it_did_not_make(
