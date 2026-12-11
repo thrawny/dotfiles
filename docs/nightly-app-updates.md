@@ -2,8 +2,8 @@
 
 One native T3 Code scheduled task runs at **04:00 Europe/Stockholm** on M1 with
 `claudeAgent/claude-opus-5-5`, explicitly `effort=medium`. Its visible T3 thread owns
-assessment, decisions, any rollout and the final report for **OpenClaw and T3 on
-both M1 and Obelisk**. It checks current health, available supported releases,
+assessment, decisions, any rollout and the final report for **OpenClaw on M1 and
+Obelisk, and T3 on M1**. Obelisk has no T3. It checks current health, available supported releases,
 release notes, migrations and relevant known issues, then records a reasoned
 skip/defer/update decision for each app/host. A newer version does not by itself
 trigger an update. Diagnostics still run on no-change and deferred-update nights.

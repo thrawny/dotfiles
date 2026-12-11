@@ -26,7 +26,6 @@ INPUTS = ("nix-openclaw", "thrawny-pkgs")
 ATTRS = {
     "m1-t3": "darwinConfigurations.thrawnym1.config.home-manager.users.thrawny.dotfiles.t3code.package",
     "m1-openclaw": "darwinConfigurations.thrawnym1.config.home-manager.users.thrawny.dotfiles.openclawNode.package",
-    "obelisk-t3": "nixosConfigurations.obelisk.config.system.build.t3code-runtime",
     "obelisk-openclaw": "nixosConfigurations.obelisk.config.system.build.openclaw-runtime",
 }
 TERMINAL_RUN_STATES = {"completed", "failed", "cancelled", "interrupted", "rolled_back"}
@@ -179,9 +178,8 @@ def changed_versions(before, after):
             raise ValueError(f"Refusing downgrade for {target}")
         if new > old:
             changed.append(target)
-    for app in ("t3", "openclaw"):
-        if after[f"m1-{app}"] != after[f"obelisk-{app}"]:
-            raise ValueError(f"Cross-host {app} version mismatch")
+    if after["m1-openclaw"] != after["obelisk-openclaw"]:
+        raise ValueError("Cross-host openclaw version mismatch")
     return changed
 
 
@@ -329,35 +327,8 @@ def persist(directory, value):
         os.fsync(stream.fileno())
 
 
-def remote_activity():
-    code = (
-        "import sqlite3,json; "
-        "c=sqlite3.connect('file:/srv/t3code/.t3code/userdata/statev2.sqlite?mode=ro',uri=True); "
-        "print(json.dumps([[r[0] for r in c.execute('SELECT status FROM '+t)] for t in "
-        "['orchestration_v2_projection_runs','orchestration_v2_projection_provider_sessions']]))"
-    )
-    import shlex
-
-    result = run(
-        [
-            "ssh",
-            "-o",
-            "BatchMode=yes",
-            "-o",
-            "ConnectTimeout=10",
-            "root@obelisk",
-            "python3 -c " + shlex.quote(code),
-        ],
-        Path.home(),
-        timeout=30,
-    )
-    runs, sessions = json.loads(result)
-    return activity_reason(runs, sessions)
-
-
 def idle_reason():
-    reason = local_activity(Path.home() / ".t3/userdata/statev2.sqlite")
-    return reason or remote_activity()
+    return local_activity(Path.home() / ".t3/userdata/statev2.sqlite")
 
 
 class MaintenanceNotStarted(RuntimeError):
@@ -501,9 +472,8 @@ def runtime_matches(command_line, package):
 def verify_commands(manifest):
     for target, package in manifest["builds"].items():
         if target.startswith("obelisk"):
-            service = "t3code" if target.endswith("t3") else "openclaw"
             # Package paths were validated before reaching this command.
-            command = f'pid=$(systemctl show {service} -p MainPID --value); test "$pid" -gt 0 && tr "\\0" " " < /proc/$pid/cmdline'
+            command = 'pid=$(systemctl show openclaw -p MainPID --value); test "$pid" -gt 0 && tr "\\0" " " < /proc/$pid/cmdline'
             command_line = run(
                 ["ssh", "-o", "BatchMode=yes", "root@obelisk", command],
                 Path.home(),
@@ -843,25 +813,22 @@ def live_versions():
     node = run([match[0], "--version"], Path.home())
     remote_code = (
         "import json,pathlib,re,subprocess; "
-        "t=json.loads(pathlib.Path('/srv/t3code/.t3code/userdata/server-runtime.json').read_text())['serverVersion']; "
         "s=subprocess.check_output(['systemctl','show','openclaw','-p','ExecStart','--value'],text=True); "
         "p=re.search(r'/nix/store/[^ ;}]+/bin/openclaw',s)[0]; "
-        "v=subprocess.check_output([p,'--version'],text=True); print(json.dumps([t,v]))"
+        "print(subprocess.check_output([p,'--version'],text=True))"
     )
-    remote_t3, remote_gateway = json.loads(
-        run(
-            [
-                "ssh",
-                "-o",
-                "BatchMode=yes",
-                "-o",
-                "ConnectTimeout=10",
-                "root@obelisk",
-                "python3 -c " + shlex.quote(remote_code),
-            ],
-            Path.home(),
-            timeout=45,
-        )
+    remote_gateway = run(
+        [
+            "ssh",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "root@obelisk",
+            "python3 -c " + shlex.quote(remote_code),
+        ],
+        Path.home(),
+        timeout=45,
     )
 
     def parsed(text):
@@ -874,7 +841,6 @@ def live_versions():
     return {
         "m1-t3": parsed(local),
         "m1-openclaw": parsed(node),
-        "obelisk-t3": parsed(remote_t3),
         "obelisk-openclaw": parsed(remote_gateway),
     }
 

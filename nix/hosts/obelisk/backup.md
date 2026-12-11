@@ -2,43 +2,12 @@
 
 Backup configuration lives in [backup.nix](backup.nix). The restic repository is in the R2 bucket `thrawny-backups`, under `obelisk/forgejo`.
 
-Forgejo and T3 share this encrypted repository. Each job limits retention to its
-own staging path so Forgejo's daily policy cannot remove T3's frequent snapshots.
-
-## T3 transcripts
-
-T3 backs up every six hours, with up to 15 minutes of jitter. Retention keeps
-24 hourly buckets (at this schedule, approximately six days), seven daily,
-four weekly and three monthly snapshots. Snapshots have the `t3code` tag.
-
-The backup includes T3's current and legacy conversation databases, attachments,
-settings, keybindings and environment identity, plus Codex session transcripts
-and state indexes and Claude project transcripts. SQLite databases use online
-snapshots and pass `quick_check`; T3 keeps running. Each database is individually
-consistent, but files and databases are not one atomic cross-application snapshot;
-an active transcript can end mid-turn. Worktrees, dependencies, caches, browser
-profiles and provider login credentials are not included. This protects history,
-not uncommitted source code or a complete signed-in T3 installation.
-
-Run a backup and inspect snapshots as root:
-
-```sh
-systemctl start restic-backups-t3code.service
-restic-t3code snapshots --tag t3code
-restic-t3code restore latest --tag t3code --target /var/tmp/t3code-restore --verify
-```
-
-Recovered files are under `/var/tmp/t3code-restore/var/lib/t3code-backup/`, with
-paths relative to `/srv/t3code`. Restore into a separate directory first and
-verify the databases with `sqlite3 DATABASE 'PRAGMA quick_check;'`. For live
-recovery, stop T3 and its agent sessions, preserve the existing data, then restore
-the selected files with ownership `t3code:t3code`. Move aside the matching old
-SQLite `-wal` and `-shm` files before replacing a database. Start T3 and verify
-thread history and attachments before deleting the recovery files. Provider
-authentication must be provisioned separately on a replacement machine.
-
-The staging copy is deleted after each run, including failures. Check
-`journalctl -u restic-backups-t3code` for failures; there are no external alerts.
+T3 Code ran on Obelisk until 2026-12-11 and backed up its transcripts to the same
+repository under the `t3code` tag. Forgejo's prune is limited to its own staging
+path, so those snapshots stay until someone removes them. List them as root with
+`restic-forgejo snapshots --tag t3code`. The full stopped-service archive of
+`/srv/t3code` and the factory state is on M1 under
+`~/Backups/obelisk/t3-factory-removal-20261211/`.
 
 ## Credentials
 

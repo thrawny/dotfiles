@@ -2,8 +2,8 @@
 
 Home Manager manages the T3 Code package, its launch agent, and Tailscale Serve.
 The M1 opts in through `nix/hosts/thrawnym1/home.nix`; the service configuration
-lives in `nix/home/darwin/t3code.nix`. It uses the same pinned nightly package
-input as Obelisk and updates through the dotfiles flake. Projects, history, and
+lives in `nix/home/darwin/t3code.nix`. It uses the pinned nightly package
+input and updates through the dotfiles flake. Projects, history, and
 pairing credentials live in `~/.t3/userdata`. It uses your Mac repositories and
 provider logins.
 
@@ -47,9 +47,6 @@ the app finds the server's lock on `~/.t3`, shows an error and quits.
 Pair the app with each server through **Add environment**:
 
 - This Mac: run `t3 pair` and paste the `http://127.0.0.1:4773/pair#token=…` URL.
-- Obelisk: run `ssh obelisk sudo -u t3code t3 pair --base-dir /srv/t3code/.t3code`.
-  In the printed URL, replace `http://127.0.0.1:3773` with
-  `https://t3code.tailf85bba.ts.net`, then paste it.
 
 Don't add this Mac as an SSH environment, because the app would start a second
 server in `~/.t3`. The model default, shortcuts and Monokai theme are server

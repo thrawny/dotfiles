@@ -8,8 +8,8 @@ Read current diagnostics, checking their timestamp; stale findings are not healt
 Routine checks use supported doctor --lint --json, never bare Doctor or
 --non-interactive. A warning is not permission for a blind repair.
 
-Jonas explicitly authorizes nightly OpenClaw and T3 maintenance on BOTH M1 and
-Obelisk, supported OpenClaw database migrations, and the agent's scoped dotfiles
+Jonas explicitly authorizes nightly OpenClaw maintenance on BOTH M1 and Obelisk,
+T3 maintenance on M1, supported OpenClaw database migrations, and the agent's scoped dotfiles
 commit/push. This is an agent-owned job: missing authority, access, disk headroom,
 compatibility, an undocumented operation, or active work means defer with a durable
 reason. Ask Jonas only for a concrete missing decision outside existing authority.
@@ -28,7 +28,7 @@ Before any change:
 1. Choose a fresh private evidence_directory beneath
    ~/.local/state/nightly-app-update/runs/agent-<UTC-timestamp>; never reuse a
    historical rollout directory. In its plan define the explicit approved target
-   list (M1/OpenClaw, Obelisk/OpenClaw, M1/T3, Obelisk/T3 as applicable), selected
+   list (M1/OpenClaw, Obelisk/OpenClaw, M1/T3 as applicable), selected
    versions and built runtime/config paths yourself; no caller injects these values.
    Record the plan with UTC timestamps, source SHA,
    old/new versions, actual process commands, launchd/systemd definitions, current

@@ -60,8 +60,6 @@ in
 
   # Root-run staging must leave the floor intact too. Budgets include the
   # source data plus 1 GiB for database dumps, metadata and concurrent writes.
-  systemd.services.restic-backups-t3code.serviceConfig.ExecCondition =
-    "${lib.getExe guard} check --copy-path /srv/t3code/.t3code/userdata --copy-path /srv/t3code/.codex/sessions --copy-path /srv/t3code/.codex/archived_sessions --copy-path /srv/t3code/.claude/projects --copy-path /srv/t3code/.codex/state_5.sqlite";
   systemd.services.restic-backups-forgejo.serviceConfig.ExecCondition =
     "${lib.getExe guard} check --copy-path /var/lib/forgejo --copy-path /var/lib/postgresql";
 }

@@ -1,14 +1,12 @@
 {
   config,
   lib,
-  llm-agents,
   pkgs,
   self,
   ...
 }:
 let
   inherit (config.dotfiles) username;
-  llmPkgs = llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
   nvim = self.packages.${pkgs.stdenv.hostPlatform.system}.nvim;
   # Aliases point at the existing configured package, without wrapping it again.
   nvimAliases = pkgs.runCommand "neovim-aliases" { } ''
@@ -25,7 +23,6 @@ in
     ../../modules/forgejo.nix
     ../../modules/forgejo-runner.nix
     ../../modules/agents.nix
-    ../../modules/t3code.nix
     ./backup.nix
     ./storage.nix
     ./hardware-configuration.nix
@@ -40,7 +37,7 @@ in
     tailnetDomain = "tailf85bba.ts.net";
   };
 
-  # Keep Herdr's user runtime directory available after the last SSH disconnect.
+  # Keep zmx sessions and user units running after the last SSH disconnect.
   users.users.thrawny.linger = true;
   users.users.thrawny.hashedPasswordFile = "/etc/user-password";
   users.users.thrawny.openssh.authorizedKeys.keys = [
@@ -88,18 +85,6 @@ in
     VISUAL = "nvim";
   };
 
-  # T3 Code starts its agents and terminals with a separate systemd PATH.
-  systemd.services.t3code = {
-    path = [
-      nvim
-      nvimAliases
-    ];
-    environment = {
-      EDITOR = "nvim";
-      VISUAL = "nvim";
-    };
-  };
-
   boot.loader.grub = {
     enable = true;
     efiSupport = true;
@@ -108,10 +93,7 @@ in
 
   home-manager.users.${username} = { containerAssets, ... }: {
     imports = [
-      ../../home/shared/agent-skills.nix
-      ../../home/shared/ai-tools.nix
       ../../home/shared/direnv.nix
-      ../../home/shared/herdr.nix
       ../../home/shared/theme.nix
       ../../home/shared/bash.nix
       ../../home/shared/zsh.nix
@@ -121,24 +103,15 @@ in
     ];
 
     programs.home-manager.enable = true;
-    dotfiles.privateAgentSkills.enable = true;
 
     home = {
       stateVersion = "24.05";
       inherit username;
       homeDirectory = "/home/${username}";
       packages = with pkgs; [
-        llmPkgs.claude-code
-        llmPkgs.codex
-        llmPkgs.pi
-        # Runtimes for the shared agent hooks, extensions, and package installs.
-        bun
         jq
         just
-        nodejs_24
-        pnpm_11
         python3
-        uv
         ncurses
         (lib.hiPrio ghostty.terminfo)
       ];

@@ -1,4 +1,4 @@
-Run the nightly agent check for OpenClaw AND T3 on BOTH M1 and Obelisk, using
+Run the nightly agent check for OpenClaw on BOTH M1 and Obelisk, and for T3 on M1, using
 claudeAgent/claude-opus-5-5 with effort=medium. This visible T3 run owns the decision
 and any rollout through verification. There is no independent recurring release
 updater. Do not launch a parallel daily job or call the retired --scheduled runner.
@@ -19,7 +19,7 @@ read-only assessment may continue, but do not guess or replay held mutations.
 Keep private evidence directories0700/files0600 and never retain raw credentials,
 auth profiles, tokens or private channel/approver identifiers.
 
-For EACH of M1/OpenClaw, Obelisk/OpenClaw, M1/T3 and Obelisk/T3, inspect supported
+For EACH of M1/OpenClaw, Obelisk/OpenClaw and M1/T3, inspect supported
 available releases, official release notes/migration requirements and relevant
 known issues. Record source links/timestamps, installed/candidate versions and a
 reasoned SKIP, DEFER or UPDATE decision. A newer release alone is not a reason to
