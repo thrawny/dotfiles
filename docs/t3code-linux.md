@@ -35,10 +35,12 @@ For app credentials shared across worktrees, see [app credential setup](t3-app-s
 [M1 desktop app](t3code-mac.md#desktop-app). Home Manager writes
 `localEnvironmentEnabled: false` to `~/.t3/userdata/desktop-settings.json`, so the
 app starts no backend of its own and connects only to paired servers. Keep
-**Settings → Environments → Local environment** turned off. Pair the app with the
-local server through `t3 pair`, then with any other servers you use. Pairings stay
-in the app's encrypted connection catalog, `~/.t3/userdata/connection-catalog.json`,
-not in this public repository.
+**Settings → Environments → Local environment** turned off: if you turn it on, the
+app finds the server's lock on `~/.t3`, shows an error and quits. Don't add the Z13
+as an SSH environment either, because the app would start a second server in
+`~/.t3`. Pair the app with the local server through `t3 pair`, then with any other
+servers you use. Pairings stay in the app's encrypted connection catalog, not in
+this public repository.
 
 The app treats the paired server whose `environment-id` is in its own T3 home as
 its local environment, and adopts that server's default theme. A desktop app with
