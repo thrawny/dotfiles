@@ -149,7 +149,6 @@ PluginComponent {
                 DDropdown {
                     width: parent.width
                     dropdownWidth: parent.width
-                    showLabel: false
                     options: ["Indefinitely", "For a duration", "Until a time", "While an app runs", "While a PID runs", "While a file downloads"]
                     optionValues: ["indefinite", "duration", "until", "process", "pid", "file"]
                     currentValue: popout.mode
@@ -187,7 +186,8 @@ PluginComponent {
                     onToggled: checked => popout.lidClosed = checked
                 }
 
-                Row {
+                Flow {
+                    width: parent.width
                     spacing: Theme.spacingS
 
                     DButton {
@@ -245,7 +245,8 @@ PluginComponent {
                     }
                 }
 
-                Row {
+                Flow {
+                    width: parent.width
                     spacing: Theme.spacingS
 
                     DButton {
