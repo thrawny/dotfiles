@@ -292,6 +292,11 @@ let
 in
 lib.mkMerge [
   {
+    # agent-browser's Chromium needs fonts to render page text.
+    fonts = {
+      fontconfig.enable = true;
+      packages = [ pkgs.dejavu_fonts ];
+    };
     users.manageLingering = true;
     systemd.services.openclaw = {
       # Rootless Podman needs the setuid newuidmap/newgidmap wrappers.

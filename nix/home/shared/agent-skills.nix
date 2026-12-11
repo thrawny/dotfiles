@@ -20,7 +20,7 @@ let
           ]
       )
       # The rex skill drives the Rex CLI, which only Rex hosts install.
-      # Obelisk imports this module without rex.nix, so the option may be absent.
+      # A host that imports this module without rex.nix lacks the option.
       ++ lib.optional (!(config.dotfiles.rex.enable or false)) "rex"
     );
 in
