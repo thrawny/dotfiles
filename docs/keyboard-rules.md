@@ -55,7 +55,6 @@ Ghostty's macOS Minimize, Zoom Split and Hide Ghostty menu shortcuts are disable
 
 These are follow-up work, not approved exceptions. Recording them does not authorize changing bindings as part of an unrelated task.
 
-- Hyprland uses Super+L to toggle the workspace layout. A WM layout action belongs on an Alt-based chord. Until it moves, Herdr's Cmd+L next-tab binding only works on macOS.
 - Linux xremap translates Alt+Super+I to Ctrl+Shift+I for developer tools outside Ghostty. This conflicts with WM ownership of Alt+Cmd.
 - Ghostty removes selected default bindings rather than clearing them all. Audit the effective defaults on both platforms, including native menu shortcuts, before claiming it only handles transport, selection, clipboard, and zoom.
 
