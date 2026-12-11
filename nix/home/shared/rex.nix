@@ -93,8 +93,9 @@ in
     xdg.configFile."rex-rune/shortcuts.json" = lib.mkIf cfg.client.enable {
       source = configSource "rex-rune/shortcuts.json";
     };
-    # Opens the client at login. Closing its window ends the service until the
-    # next login; the sessions stay on the server.
+    # Hyprland's autostart opens the client at login. A WantedBy target would
+    # make every Home Manager switch reopen a closed window. Closing it ends
+    # the service until the next login; the sessions stay on the server.
     systemd.user.services.rex-rune = lib.mkIf cfg.client.enable {
       Unit = {
         Description = "Rex Rune, a Rex client";
@@ -110,7 +111,6 @@ in
         Restart = "on-failure";
         RestartSec = 5;
       };
-      Install.WantedBy = [ "graphical-session.target" ];
     };
 
     # Mutable, so `rex config reload` applies an edit without a switch.

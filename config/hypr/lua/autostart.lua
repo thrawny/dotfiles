@@ -7,6 +7,8 @@ hl.on("hyprland.start", function()
 	hl.exec_cmd("swayosd-server")
 	-- Starts the chosen shell: custom Quickshell with mako, or Dux.
 	hl.exec_cmd("desktop-shell start")
+	-- Rex Rune, where the host's Home Manager config installs its unit.
+	hl.exec_cmd("systemctl --user cat rex-rune.service >/dev/null 2>&1 && systemctl --user start rex-rune.service")
 
 	hl.dispatch(hl.dsp.exec_cmd("ghostty +new-window --working-directory=" .. home .. "/dotfiles", {
 		workspace = "3",
