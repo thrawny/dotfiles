@@ -149,6 +149,8 @@ in
           showOnLastDisplay = true;
           attachToScreenEdge = true;
           squareCorners = true;
+          # Dux's default is 2, a 38px bar; 0 makes it 36px.
+          innerPadding = 0;
           leftWidgets = [
             "launcherButton"
             # Names only, such as "web"; an unnamed workspace shows its number.
