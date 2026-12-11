@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Run one desktop shell: the custom Quickshell config, Noctalia or Dux.
-#   desktop-shell use <custom|noctalia|dux>   switch now and remember the choice
-#   desktop-shell start                       start the remembered shell (Hyprland autostart)
+# Run one desktop shell: the custom Quickshell config, Noctalia, Dux or Wayle.
+#   desktop-shell use <custom|noctalia|dux|wayle>  switch now and remember the choice
+#   desktop-shell start                             start the remembered shell (Hyprland autostart)
 #   desktop-shell current | launcher | projects
 # Without a remembered choice, the Home Manager option dotfiles.desktopShell decides.
 set -euo pipefail
@@ -21,7 +21,8 @@ unit() {
 	custom) echo dotfiles-shell.service ;;
 	noctalia) echo noctalia.service ;;
 	dux) echo dms.service ;;
-	*) echo "desktop-shell: unknown shell '$1' (custom, noctalia, dux)" >&2 && exit 2 ;;
+	wayle) echo wayle.service ;;
+	*) echo "desktop-shell: unknown shell '$1' (custom, noctalia, dux, wayle)" >&2 && exit 2 ;;
 	esac
 }
 
@@ -29,7 +30,7 @@ start() {
 	local shell unit_name
 	shell=$(current)
 	unit_name=$(unit "$shell")
-	systemctl --user stop dotfiles-shell.service dotfiles-picker.service noctalia.service dms.service 2>/dev/null || true
+	systemctl --user stop dotfiles-shell.service dotfiles-picker.service noctalia.service dms.service wayle.service 2>/dev/null || true
 	if [ "$shell" = custom ]; then
 		# mako is the custom shell's notification daemon.
 		systemctl --user unmask --runtime mako.service
@@ -42,7 +43,8 @@ start() {
 		systemctl --user stop mako.service
 		pkill -x mako || true
 		systemctl --user start "$unit_name"
-		# The custom shell's launcher without its bar, for Alt+P projects.
+		# The custom shell's launcher without its bar: Alt+P projects, and
+		# Super+Space under Wayle, which has no launcher.
 		systemctl --user start dotfiles-picker.service
 	fi
 }
@@ -58,7 +60,7 @@ start) start ;;
 current) current ;;
 launcher)
 	case "$(current)" in
-	custom) quickshell ipc -c dotfiles call launcher toggle ;;
+	custom | wayle) quickshell ipc -c dotfiles call launcher toggle ;;
 	noctalia) noctalia msg panel-toggle launcher ;;
 	dux) dms ipc call launcher toggle ;;
 	esac

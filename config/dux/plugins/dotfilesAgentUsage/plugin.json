@@ -1,0 +1,13 @@
+{
+    "id": "dotfilesAgentUsage",
+    "name": "Agent usage",
+    "description": "The custom shell's quota buttons: Claude and Codex session and weekly usage from quotabar. Click opens quotabar's popup.",
+    "version": "0.1.0",
+    "author": "dotfiles",
+    "type": "widget",
+    "capabilities": ["dankbar-widget"],
+    "component": "./AgentUsageWidget.qml",
+    "icon": "speed",
+    "dependencies": ["quotabar"],
+    "permissions": ["process"]
+}

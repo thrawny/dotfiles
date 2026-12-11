@@ -1,5 +1,5 @@
-# Noctalia and Dux, installed beside the custom Quickshell config while Jonas
-# tries them. bin/desktop-shell starts one of the three and switches at runtime;
+# Noctalia, Dux and Wayle, installed beside the custom Quickshell config while Jonas
+# tries them. bin/desktop-shell starts one of the four and switches at runtime;
 # dotfiles.desktopShell only picks the one a fresh login starts.
 {
   config,
@@ -80,6 +80,56 @@ let
     };
   };
   duxThemeFile = pkgs.writeText "dux-monokai.json" (builtins.toJSON duxTheme);
+
+  # The provider logos for the agent-usage widgets, coloured like the custom
+  # bar's quota buttons.
+  quotaColors = theme.applications.quotabar;
+  quotaLogos = pkgs.runCommand "quota-logos" { } ''
+    mkdir $out
+    sed 's/currentColor/${quotaColors.claudeIcon}/' ${../../../shell/assets/claude.svg} > $out/claude.svg
+    sed 's/currentColor/${quotaColors.codexIcon}/' ${../../../shell/assets/openai.svg} > $out/openai.svg
+  '';
+  withLogos =
+    name: plugins: widget:
+    pkgs.runCommand name { } ''
+      cp -r ${plugins} $out
+      chmod -R u+w $out
+      cp ${quotaLogos}/*.svg $out/${widget}/
+    '';
+  noctaliaPlugins = withLogos "noctalia-plugins" ../../../config/noctalia/plugins "agent-usage";
+  duxPlugins = withLogos "dux-plugins" ../../../config/dux/plugins "dotfilesAgentUsage";
+  duxPluginIds = builtins.attrNames (builtins.readDir ../../../config/dux/plugins);
+
+  # Wayle's custom modules show symbolic icons from its own icon folder.
+  wayleIcons = pkgs.runCommand "wayle-icons" { } ''
+    export XDG_DATA_HOME=$out XDG_CONFIG_HOME=$TMPDIR HOME=$TMPDIR
+    # wayle builds its HTTP client before parsing the command.
+    export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
+    ${lib.getExe' pkgs.wayle "wayle"} icons import ${../../../shell/assets/claude.svg} claude
+    ${lib.getExe' pkgs.wayle "wayle"} icons import ${../../../shell/assets/openai.svg} openai
+  '';
+  jq = lib.getExe pkgs.jq;
+  agentUsageModule = provider: icon: color: {
+    id = provider;
+    command = "quotabar snapshot | ${jq} -c --arg provider ${provider} -f ${../../../config/wayle/agent-usage.jq}";
+    interval-ms = 30000;
+    icon-name = icon;
+    icon-color = color;
+    icon-bg-color = "transparent";
+    label-color = "fg-default";
+    left-click = "quotabar popup";
+  };
+
+  # Dux runs `dms` and `qs` from PATH.
+  duxStart = pkgs.writeShellScript "dux-shell" ''
+    export PATH="${
+      lib.makeBinPath [
+        pkgs.dux-shell
+        pkgs.quickshell
+      ]
+    }''${PATH:+:$PATH}"
+    exec ${lib.getExe pkgs.dux-shell} run --session
+  '';
 in
 {
   options.dotfiles.desktopShell = lib.mkOption {
@@ -87,11 +137,12 @@ in
       "custom"
       "noctalia"
       "dux"
+      "wayle"
     ];
     default = "custom";
     description = ''
       Desktop shell a login starts when `desktop-shell use` has not picked one:
-      the custom Quickshell config in shell/, Noctalia, or Dux.
+      the custom Quickshell config in shell/, Noctalia, Dux or Wayle.
     '';
   };
 
@@ -126,10 +177,14 @@ in
           {
             name = "dotfiles";
             kind = "path";
-            location = "${../../../config/noctalia/plugins}";
+            location = "${noctaliaPlugins}";
           }
         ];
-        plugins.enabled = [ "dotfiles/keepawake" ];
+        plugins.enabled = [
+          "dotfiles/keepawake"
+          "dotfiles/agent-usage"
+          "dotfiles/projects"
+        ];
         # wpaperd draws the wallpaper.
         wallpaper.enabled = false;
         # swayosd shows volume and brightness from the media keys.
@@ -153,6 +208,14 @@ in
         widget.volume.show_label = false;
         # The custom bar's coffee cup, from config/noctalia/plugins.
         widget.keepawake.type = "dotfiles/keepawake:widget";
+        widget.agent-claude = {
+          type = "dotfiles/agent-usage:widget";
+          provider = "claude";
+        };
+        widget.agent-codex = {
+          type = "dotfiles/agent-usage:widget";
+          provider = "codex";
+        };
         # Closer to the custom bar: its font and height, full width, no
         # shadows, blur or animations.
         shell = {
@@ -178,6 +241,8 @@ in
           center = [ "clock" ];
           # The control center holds Bluetooth and the session actions.
           end = [
+            "agent-claude"
+            "agent-codex"
             "tray"
             "keepawake"
             "notifications"
@@ -207,7 +272,7 @@ in
         BusName = "org.freedesktop.Notifications";
         NotifyAccess = "main";
         Environment = [ "QS_DISABLE_CRASH_HANDLER=1" ];
-        ExecStart = "${lib.getExe pkgs.dux-shell} run --session";
+        ExecStart = "${duxStart}";
         ExecReload = "${pkgs.coreutils}/bin/kill -USR1 $MAINPID";
         Restart = "on-failure";
         RestartForceExitStatus = "TEMPFAIL";
@@ -218,7 +283,8 @@ in
       };
     };
     # Dux merges config.d/*.json under settings.json, which stays writable for
-    # its settings window.
+    # its settings window. A key set here replaces the settings.json value
+    # whole, so barConfigs here freezes the bar layout.
     xdg.configFile."dms/config.d/dotfiles.json".text = builtins.toJSON {
       currentThemeName = "custom";
       customThemeFile = "${duxThemeFile}";
@@ -228,6 +294,186 @@ in
       runUserMatugenTemplates = false;
       osdVolumeEnabled = false;
       osdBrightnessEnabled = false;
+      # wpaperd draws the wallpaper.
+      screenPreferences.wallpaper = [ ];
+      # hyprlock stays the locker. Dux would otherwise take the session lock
+      # that hypridle's hyprlock holds, and crash.
+      loginctlLockIntegration = false;
+      customPowerActionLock = "pidof hyprlock || hyprlock";
+      # Closer to the custom bar: its font, 24-hour clock, no motion or
+      # elevation.
+      fontFamily = "CaskaydiaMono Nerd Font";
+      monoFontFamily = "CaskaydiaMono Nerd Font";
+      fontWeight = 700;
+      clockFormat = "24h";
+      clockDateFormat = "yyyy-MM-dd";
+      reduceMotion = true;
+      barElevationEnabled = false;
+      modalElevationEnabled = false;
+      # Dux fills the keys a bar leaves out from its defaults.
+      barConfigs = [
+        {
+          id = "default";
+          name = "Main Bar";
+          enabled = true;
+          visible = true;
+          position = 0;
+          screenPreferences = [ "all" ];
+          showOnLastDisplay = true;
+          attachToScreenEdge = true;
+          squareCorners = true;
+          leftWidgets = [
+            "launcherButton"
+            # Labels such as "1: web".
+            {
+              id = "workspaceSwitcher";
+              enabled = true;
+              showWorkspaceIndex = true;
+              showWorkspaceName = true;
+            }
+          ];
+          centerWidgets = [ "clock" ];
+          # The control center holds network, volume and Bluetooth.
+          rightWidgets = [
+            "dotfilesAgentUsage"
+            "systemTray"
+            "dotfilesKeepawake"
+            "notificationButton"
+            "battery"
+            "controlCenterButton"
+          ];
+        }
+      ];
+    };
+    # The keep-awake, agent-usage and projects plugins from config/dux/plugins.
+    # Linked file by file, so plugins installed from Dux's store still fit.
+    xdg.configFile."dms/plugins" = {
+      source = duxPlugins;
+      recursive = true;
+    };
+    # Dux keeps plugin state in a writable file; enable ours without
+    # dropping what its settings window wrote.
+    home.activation.enableDuxPlugins = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      settings="${config.xdg.configHome}/dms/plugin_settings.json"
+      mkdir -p "$(dirname "$settings")"
+      [ -s "$settings" ] || echo '{}' > "$settings"
+      ${lib.getExe pkgs.jq} '${
+        lib.concatMapStringsSep " | " (id: ".${id}.enabled = true") duxPluginIds
+      }' "$settings" > "$settings.tmp"
+      mv "$settings.tmp" "$settings"
+    '';
+
+    # Wayle has no launcher, so Super+Space and Alt+P use the custom shell's
+    # through dotfiles-picker.service.
+    services.wayle = {
+      enable = true;
+      settings = {
+        general = {
+          font-sans = "CaskaydiaMono Nerd Font";
+          font-mono = "CaskaydiaMono Nerd Font";
+        };
+        styling = {
+          theme-provider = "wayle";
+          palette = {
+            bg = c.background;
+            inherit (c) surface;
+            elevated = c.selection;
+            fg = c.foreground;
+            fg-muted = c.muted;
+            primary = c.accent;
+            red = c.error;
+            yellow = c.warning;
+            green = c.success;
+            blue = theme.syntax.type;
+          };
+        };
+        # wpaperd draws the wallpaper and swayosd shows the media keys.
+        wallpaper.engine-enabled = false;
+        osd.enabled = false;
+        bar = {
+          button-variant = "basic";
+          button-bg-opacity = 0;
+          button-label-weight = "bold";
+          dropdown-shadow = false;
+          layout = [
+            {
+              monitor = "*";
+              left = [ "hyprland-workspaces" ];
+              center = [ "clock" ];
+              right = [
+                "custom-claude"
+                "custom-codex"
+                "systray"
+                "custom-keepawake"
+                "notifications"
+                "network"
+                "volume"
+                "battery"
+                "dashboard"
+              ];
+            }
+          ];
+        };
+        modules = {
+          hyprland-workspaces = {
+            label-use-name = true;
+            show-special = false;
+            active-color = "accent";
+          };
+          clock = {
+            format = "%H:%M · %Y-%m-%d";
+            icon-show = false;
+            label-color = "fg-default";
+          };
+          # One colour for the status icons; the defaults give each its own.
+          notifications = {
+            label-show = false;
+            icon-color = "fg-default";
+          };
+          network = {
+            label-show = false;
+            icon-color = "fg-default";
+          };
+          volume = {
+            label-show = false;
+            icon-color = "fg-default";
+          };
+          battery = {
+            icon-color = "fg-default";
+            label-color = "fg-default";
+          };
+          dashboard = {
+            icon-color = "fg-default";
+            dropdown-lock-command = "pidof hyprlock || hyprlock";
+          };
+          custom = [
+            (agentUsageModule "claude" "cm-claude-symbolic" quotaColors.claudeIcon)
+            (agentUsageModule "codex" "cm-openai-symbolic" quotaColors.codexIcon)
+            {
+              id = "keepawake";
+              command = "keepawake status | ${jq} -c -f ${../../../config/wayle/keepawake.jq}";
+              interval-ms = 5000;
+              label-show = false;
+              icon-map = {
+                on = "tb-coffee-symbolic";
+                off = "tb-coffee-off-symbolic";
+              };
+              # index.scss mutes the cup while nothing keeps the machine awake.
+              icon-color = "accent";
+              icon-bg-color = "transparent";
+              # The battery floor refuses a toggle; say why.
+              left-click = ''out=$(keepawake toggle 2>&1) || notify-send "Keep awake" "$out"'';
+              on-action = "keepawake status | ${jq} -c -f ${../../../config/wayle/keepawake.jq}";
+            }
+          ];
+        };
+      };
+    };
+    systemd.user.services.wayle.Install.WantedBy = lib.mkForce [ ];
+    xdg.configFile."wayle/styles/index.scss".source = ../../../config/wayle/index.scss;
+    xdg.dataFile."wayle/icons" = {
+      source = "${wayleIcons}/wayle/icons";
+      recursive = true;
     };
   };
 }

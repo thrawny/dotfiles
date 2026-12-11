@@ -1,0 +1,13 @@
+{
+    "id": "dotfilesKeepawake",
+    "name": "Keep awake",
+    "description": "The custom shell's coffee cup: lit while keepawake holds the machine awake. Click toggles a manual session.",
+    "version": "0.1.0",
+    "author": "dotfiles",
+    "type": "widget",
+    "capabilities": ["dankbar-widget"],
+    "component": "./KeepawakeWidget.qml",
+    "icon": "coffee",
+    "dependencies": ["keepawake"],
+    "permissions": ["process"]
+}

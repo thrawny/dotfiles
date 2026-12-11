@@ -1,0 +1,11 @@
+{
+  "settings": {
+    "provider": {
+      "label": "Provider",
+      "options": {
+        "claude": "Claude",
+        "codex": "Codex"
+      }
+    }
+  }
+}

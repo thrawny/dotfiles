@@ -12,24 +12,31 @@ that `desktop-shell` has chosen on login. From the repository root:
 just shell::use       # Use Quickshell now
 ```
 
-## Try Noctalia or Dux
+## Try Noctalia, Dux or Wayle
 
-Two community shells, [Noctalia](https://github.com/noctalia-dev/noctalia) and
-[Dux](https://github.com/duxlabs-dev/dux-shell), are installed beside this one
-while Jonas picks a replacement. `desktop-shell` switches between the three at
+Three other shells, [Noctalia](https://github.com/noctalia-dev/noctalia),
+[Dux](https://github.com/duxlabs-dev/dux-shell) and
+[Wayle](https://github.com/wayle-rs/wayle), are installed beside this one
+while Jonas picks a replacement. `desktop-shell` switches between the four at
 once and remembers the choice for the next login:
 
 ```sh
-desktop-shell use noctalia   # or dux, or custom for this shell
+desktop-shell use noctalia   # or dux, wayle, or custom for this shell
 desktop-shell current
 ```
 
 The Home Manager option `dotfiles.desktopShell` picks the shell a login starts
 until `desktop-shell use` has run. The z13 sets it to `noctalia`.
-Super+Space opens the active shell's launcher. Alt+P opens projects only in
-this shell. Noctalia and Dux show notifications and clipboard history
-themselves; mako runs only with this shell. swayosd shows volume and brightness
-in all three.
+
+Each of them shows workspace names, the agent usage and the keep-awake cup.
+Noctalia and Dux take them as plugins from `config/noctalia/plugins` and
+`config/dux/plugins`. Wayle runs the filters in `config/wayle` as custom modules.
+Super+Space opens Noctalia's or Dux's own launcher, where `/p` in Noctalia and
+`@` in Dux list projects. Wayle has no launcher. Beside any of the three,
+`dotfiles-picker.service` runs this shell without its bar, so Alt+P opens the
+projects picker below, worktrees included, and Super+Space opens this launcher
+under Wayle. They show notifications themselves; mako runs only with this
+shell. swayosd shows volume and brightness in all four.
 
 ## Use
 

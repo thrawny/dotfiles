@@ -1,0 +1,14 @@
+{
+    "id": "dotfilesProjects",
+    "name": "Projects",
+    "description": "Type @ in the launcher to open a project workspace, as the custom shell's Alt+P picker does.",
+    "version": "0.1.0",
+    "author": "dotfiles",
+    "type": "launcher",
+    "capabilities": ["projects"],
+    "component": "./ProjectsLauncher.qml",
+    "trigger": "@",
+    "icon": "folder_code",
+    "dependencies": ["project-picker", "hyprland-project"],
+    "permissions": ["process"]
+}
