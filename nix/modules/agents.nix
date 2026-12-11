@@ -31,14 +31,11 @@ let
           ln -s ../../../.. "$codex_root/node_modules/openclaw"
         '';
     });
-  openclawPluginPackages = map (id: openclawPkgs.${"openclaw-runtime-plugin-${id}"}) [
-    "discord"
-  ];
   zmxPkg = zmx.packages.${system}.zmx-main;
   openclaw = import ./openclaw.nix {
     inherit config lib pkgs;
     codexPackage = llmPkgs.codex;
-    inherit openclawPackage openclawPluginPackages;
+    inherit openclawPackage;
   };
   # Run administrative commands as the service user with the same config,
   # credentials and tools. Never source the systemd EnvironmentFile as shell code.

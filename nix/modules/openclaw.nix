@@ -3,7 +3,6 @@
   config,
   lib,
   openclawPackage,
-  openclawPluginPackages,
   pkgs,
 }:
 let
@@ -18,7 +17,6 @@ let
   uiRoot = "/var/lib/openclaw-ui/${builtins.baseNameOf (toString openclawPackage)}";
   runtimePlugins = [
     "codex"
-    "discord"
     "memory-core"
     "openai"
     "skill-workshop"
@@ -158,16 +156,8 @@ let
           accountId = "default";
         };
       }
-      {
-        agentId = "main";
-        match = {
-          channel = "discord";
-          accountId = "default";
-        };
-      }
     ];
     plugins = {
-      load.paths = map toString openclawPluginPackages;
       entries = {
         openai.enabled = true;
         codex = {
@@ -177,7 +167,6 @@ let
             homeScope = "user";
           };
         };
-        discord.enabled = true;
         telegram.enabled = true;
         canvas.enabled = false;
         skill-workshop.config.autonomous.mode = "off";
@@ -222,61 +211,9 @@ let
           id = "TELEGRAM_BOT_TOKEN";
         };
       };
-      discord = {
-        enabled = true;
-        token = {
-          source = "file";
-          provider = "discord";
-          id = "/DISCORD_BOT_TOKEN";
-        };
-        dmPolicy = "allowlist";
-        allowFrom = [ "231780291440672768" ];
-        groupPolicy = "allowlist";
-        guilds."777231847595573249" = {
-          requireMention = false;
-          users = [ "231780291440672768" ];
-          channels = {
-            "777231848123924561" = {
-              enabled = true;
-              requireMention = true;
-              users = [ "231780291440672768" ];
-            };
-            "1510629338264113252" = {
-              enabled = true;
-              requireMention = true;
-              users = [ "231780291440672768" ];
-              includeThreadStarter = true;
-              autoThread = true;
-              autoThreadName = "message";
-              autoArchiveDuration = 1440;
-            };
-            "1512036786870685696" = {
-              enabled = true;
-              requireMention = false;
-              users = [ "231780291440672768" ];
-              includeThreadStarter = true;
-            };
-            "*" = {
-              enabled = true;
-              requireMention = true;
-              users = [ "231780291440672768" ];
-              includeThreadStarter = true;
-            };
-          };
-        };
-        thread.inheritParent = true;
-        streaming.mode = "partial";
-      };
     };
-    secrets.providers.discord = {
-      source = "file";
-      path = "${stateDir}/secrets/discord.json";
-      mode = "json";
-    };
-    commands = {
-      ownerAllowFrom = [ "discord:231780291440672768" ];
-      restart = false;
-    };
+    # No channel sender is an owner, so Telegram turns run without owner authority.
+    commands.restart = false;
   };
 
   configFile = json.generate "openclaw.json" openclawConfig;

@@ -60,8 +60,8 @@ source in this repo. Its M1 section must keep these rules:
 - Run `sonos watch` only with a `--duration` from 1s to 60s; `0` never exits.
 
 The gateway denies `nodes` to turns whose sender is a known non-owner. The
-config named by `OPENCLAW_CONFIG_PATH` in `/srv/agents/openclaw/env` lists only
-a Discord ID in `commands.ownerAllowFrom`, so every Telegram turn, group or DM,
+config named by `OPENCLAW_CONFIG_PATH` in `/srv/agents/openclaw/env` lists no
+`commands.ownerAllowFrom` owner, so every Telegram turn, group or DM,
 is non-owner. A CLI agent probe runs as the owner and passes, so it does not
 show this. Codex reads `AGENTS.md` only when its thread starts, so after
 changing those instructions send `/reset soft` in the shared group, then

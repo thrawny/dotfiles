@@ -102,9 +102,8 @@ Scoped rollout, only for the approved targets explicitly recorded in your plan:
   verified group/approvers, node identity/pairing, Sonos policies, and workspace
   guidance. Preserve Hermes durable system.control masks and absence of its Serve
   endpoint. Do not reconcile scoped overrides to an unrelated system generation.
-- OpenClaw's gateway package bundles the Codex runtime plugin. Its separately
-  packaged official Discord plugin must match the new first-party package set.
-  Build any required matching plugin/config artifacts off-host from these exact
+- OpenClaw's gateway package bundles the Codex runtime plugin, and no separate
+  plugin package is loaded. Build any required matching plugin/config artifacts off-host from these exact
   locked inputs, never install runtime plugins. Derive a new immutable scoped
   config from the LIVE scoped config, changing only release-required app/plugin/UI
   paths/schema fields. Keep Codex and every unrelated setting unchanged; compare

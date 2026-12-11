@@ -93,16 +93,16 @@ overrides and that drop-in so they do not mask the new generation.
 - `/srv/agents/openclaw/env` supplies the gateway and Telegram tokens, other
   provider and GitHub API keys, the `OPENCLAW_CONFIG_PATH` and
   `OPENCLAW_INCLUDE_ROOTS` overrides, and private group and approver
-  identifiers. Edit single lines; never regenerate it from this list. Discord
-  uses the existing private JSON token file referenced by the Nix config.
+  identifiers. Edit single lines; never regenerate it from this list.
 - Credentials are required for configured channels. Startup no longer silently
   disables channels when credentials are missing.
 - Bundle the official Codex plugin into the gateway so its reserved harness hooks
   share the gateway SDK and registry. nix-openclaw stopped packaging it at
   OpenClaw 2026.12.2, so it comes from `thrawny-pkgs` (`openclaw-codex-plugin`);
   see the thrawny-pkgs section of [nix/AGENTS.md](../../AGENTS.md) before updating
-  either input. Load Discord through its Nix store path; OpenAI, Telegram,
-  memory-core and Skill Workshop remain bundled. Do not use runtime plugin installs.
+  either input. OpenAI, Telegram, memory-core and Skill Workshop are bundled.
+  Telegram is the only channel; Discord was removed on 2026-12-11. Do not use
+  runtime plugin installs.
 - Chat defaults are Sol 6.2 with low reasoning. Autonomous skill reviews are
   disabled in Nix. Recurring heartbeat is a disabled automation job in the
   gateway's state, not a Nix setting, since OpenClaw 2026.12. Memory dreaming
