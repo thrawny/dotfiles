@@ -66,6 +66,9 @@ Cmd means left Super on Linux and Command on macOS. Native Ctrl shortcuts remain
 | Cmd+M / Cmd+Shift+M | Next / previous workspace focus |
 | Cmd+Enter | Split the focused terminal right |
 | Cmd+Shift+Enter | Split the focused terminal down; otherwise new thread in the current project |
+| Cmd+Shift+. / Cmd+Shift+, | Raise / lower the composer's effort |
+| Cmd+Shift+H | On a new thread, switch to the next host. On macOS it replaces the host picker shortcut |
+| Cmd+W | Close the focused terminal, else the right-panel tab, else settle the thread and go to the next one. On a settled thread it un-settles. On Linux, Ctrl+W does the same |
 
 See [keyboard rules](keyboard-rules.md) for modifier ownership and reserved keys.
 

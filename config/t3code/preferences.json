@@ -207,6 +207,41 @@
       "key": "escape",
       "command": "thread.stop",
       "when": "!terminalFocus && !modelPickerOpen"
+    },
+    {
+      "key": "meta+shift+.",
+      "command": "composer.increaseEffort",
+      "when": "!terminalFocus"
+    },
+    {
+      "key": "meta+shift+,",
+      "command": "composer.decreaseEffort",
+      "when": "!terminalFocus"
+    },
+    {
+      "key": "meta+shift+h",
+      "command": "composer.cycleHost",
+      "when": "!terminalFocus"
+    },
+    {
+      "key": "mod+w",
+      "command": "terminal.close",
+      "when": "terminalFocus"
+    },
+    {
+      "key": "mod+w",
+      "command": "rightPanel.close",
+      "when": "!terminalFocus && rightPanelOpen"
+    },
+    {
+      "key": "mod+w",
+      "command": "thread.settle",
+      "when": "!terminalFocus && !rightPanelOpen"
+    },
+    {
+      "key": "mod+shift+s",
+      "command": "thread.settle",
+      "when": "!terminalFocus"
     }
   ]
 }
