@@ -2590,6 +2590,9 @@ def test_watch_leaves_news_for_the_driver_session(
 ):
     monkeypatch.setattr(moto, "CLAUDE_HOME", tmp_path / "claude")
     moto.write_driver(pane_id="w1:p1", session="s1")
+    transcript = moto.session_dir(str(moto.MOTO_HOME)) / "s1.jsonl"
+    transcript.parent.mkdir(parents=True)
+    transcript.write_text(json.dumps({"type": "user"}) + "\n")
     with moto.tasks_for_update() as tasks:
         tasks["abc-1"] = task(report={"kind": "question", "text": "which?", "at": 1})
     with patch.object(moto, "live_agents", return_value=live("done", 1)):
@@ -2602,15 +2605,40 @@ def test_watch_leaves_news_for_the_driver_session(
         }
         assert moto.watch("s1")["lines"] == ["abc-1 question: which?"]
         # The driver moved to the background under a new session id.
-        transcript = moto.session_dir(str(moto.MOTO_HOME)) / "s1.jsonl"
-        transcript.parent.mkdir(parents=True)
         moved = {"type": "continued-in", "continuedInSessionId": "s2"}
         transcript.write_text(json.dumps(moved) + "\n")
         with moto.tasks_for_update() as tasks:
             tasks["abc-1"]["report"] = {"kind": "done", "text": "ok", "at": 2}
         assert moto.watch("s2")["lines"] == ["abc-1 done: ok"]
         assert moto.read_driver()["session"] == "s2"
+        (transcript.parent / "s2.jsonl").write_text(json.dumps({"type": "user"}) + "\n")
         assert moto.watch("s1")["other_driver"] == "s2"
+
+
+def test_watch_takes_the_record_from_a_session_that_never_ran_a_turn(
+    moto: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(moto, "CLAUDE_HOME", tmp_path / "claude")
+    # A spare session Claude started ahead of time wrote the record.
+    moto.write_driver(pane_id="w1:p1", session="spare")
+    with moto.tasks_for_update() as tasks:
+        tasks["abc-1"] = task(report={"kind": "question", "text": "which?", "at": 1})
+    with patch.object(moto, "live_agents", return_value=live("done", 1)):
+        assert moto.watch("real")["lines"] == ["abc-1 question: which?"]
+    assert moto.read_driver()["session"] == "real"
+
+
+def test_watch_keeps_the_record_of_a_session_with_a_transcript(
+    moto: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(moto, "CLAUDE_HOME", tmp_path / "claude")
+    moto.write_driver(pane_id="w1:p1", session="s1")
+    transcript = moto.session_dir(str(moto.MOTO_HOME)) / "s1.jsonl"
+    transcript.parent.mkdir(parents=True)
+    transcript.write_text(json.dumps({"type": "user"}) + "\n")
+    with patch.object(moto, "live_agents", return_value=live("done", 1)):
+        assert moto.watch("s0")["other_driver"] == "s1"
+    assert moto.read_driver()["session"] == "s1"
 
 
 def test_watch_hands_a_job_note_over_once(moto: ModuleType, jobs_home: Path):

@@ -400,11 +400,16 @@ def other_driver(session: str | None) -> str | None:
     moved to the background keeps its own copy running. Its passes would take
     the driver's lines into a session nobody reads. A session the recorded one
     continued in, which continuations finds, is the driver and takes the record.
+    So is a caller when the recorded session has no transcript: it never ran a
+    turn, as with a spare session Claude starts ahead of time, and nobody talks
+    to it.
     """
     driver = read_driver().get("session")
     if not session or not driver or session == driver:
         return None
-    if session in continuations(str(driver)):
+    if session in continuations(str(driver)) or (
+        session_path(str(MOTO_HOME), str(driver)) is None
+    ):
         write_driver(session=session)
         return None
     return str(driver)
