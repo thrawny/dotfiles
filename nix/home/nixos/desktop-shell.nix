@@ -151,11 +151,11 @@ in
           squareCorners = true;
           leftWidgets = [
             "launcherButton"
-            # Labels such as "1: web".
+            # Names only, such as "web"; an unnamed workspace shows its number.
             {
               id = "workspaceSwitcher";
               enabled = true;
-              showWorkspaceIndex = true;
+              showWorkspaceIndex = false;
               showWorkspaceName = true;
             }
           ];
