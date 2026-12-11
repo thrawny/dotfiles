@@ -101,9 +101,12 @@ def home_relative(path: str) -> str:
 
 
 def exec_session(host: str) -> str:
+    """A session on host for moto's short-lived blocks and copies. A server
+    with none gets a background session, since rex cp needs one too."""
     listing = json.loads(rex_at(host, "ls", "--json")).get("sessions") or []
     if not listing:
-        raise MotoError(f"{host} has no Rex session to run a command in")
+        started = json.loads(rex_at(host, "new", EXEC_SESSIONS[0], "--json"))
+        return started["session_id"]
     for label in EXEC_SESSIONS:
         for session in listing:
             if session.get("label") == label:
@@ -125,6 +128,8 @@ def exec_on(
     Its files live in /tmp, and each run clears the ones older runs left.
     """
     name = f"/tmp/moto-exec-{uuid.uuid4().hex}"
+    # Before any copy, which needs a session on host too.
+    session = exec_session(host)
     with tempfile.TemporaryDirectory(prefix="moto-exec-") as local:
         source = "< /dev/null"
         if stdin is not None:
@@ -147,7 +152,7 @@ def exec_on(
             host,
             "run",
             "-s",
-            exec_session(host),
+            session,
             "--focus=false",
             "--wait",
             "--label",
