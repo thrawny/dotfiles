@@ -1,6 +1,10 @@
 local python_project = require("config.python_project")
 
 return {
+  -- python_project.lua finds the uv environment; nix/lib/nvim-package.nix also
+  -- leaves venv-selector out of the build.
+  { "linux-cultist/venv-selector.nvim", enabled = false },
+
   {
     "mfussenegger/nvim-lint",
     opts = function(_, opts)
@@ -27,7 +31,6 @@ return {
     opts = {
       servers = {
         ty = {
-          mason = false,
           cmd = { "ty", "server" },
           root_markers = {
             { "ty.toml", "pyproject.toml", "mypy.ini", ".mypy.ini", "setup.py", "setup.cfg", "requirements.txt" },

@@ -9,7 +9,7 @@ return {
       -- Neovim 0.12 enables native CodeLens independently of LazyVim's option.
       vim.lsp.codelens.enable(false)
 
-      -- Prevent LSP from attaching to non-file URI schemes (diffview://, fugitive://, etc.)
+      -- Prevent LSP from attaching to non-file URI schemes (codediff://, etc.)
       -- and to read-only Nix store sources. This avoids noisy diagnostics from
       -- buffers that are outside the editable project/workspace.
       vim.api.nvim_create_autocmd("LspAttach", {
@@ -88,8 +88,6 @@ return {
       inlay_hints = { enabled = false },
       codelens = { enabled = false },
       servers = {
-        -- Disable <leader>co (organize imports) in diffview buffers so it doesn't
-        -- conflict with diffview's conflict_choose("ours") binding
         ["*"] = {
           -- On quit, SIGTERM servers that ignore "shutdown" for a second.
           -- Without it, gopls stuck in a staticcheck analysis outlives Neovim
@@ -98,15 +96,6 @@ return {
           keys = {
             { "<leader>cc", false, mode = { "n", "x" } },
             { "<leader>cC", false },
-            {
-              "<leader>co",
-              LazyVim.lsp.action["source.organizeImports"],
-              desc = "Organize Imports",
-              has = "codeAction",
-              enabled = function()
-                return not vim.api.nvim_buf_get_name(0):match("^diffview://")
-              end,
-            },
           },
         },
         taplo = {
@@ -115,12 +104,6 @@ return {
             local root = vim.fs.root(bufnr, { ".taplo.toml", "taplo.toml", ".git" })
             cb(root or vim.fs.dirname(fname))
           end,
-        },
-        ty = {
-          mason = false,
-        },
-        ruff = {
-          mason = false,
         },
       },
     },

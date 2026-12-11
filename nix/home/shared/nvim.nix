@@ -3,7 +3,6 @@
   nvim-auto-save,
   nvim-baml-syntax,
   nvim-codediff,
-  nvim-git-conflict,
   nvim-monokai-pro,
   pkgs,
   ...
@@ -15,7 +14,6 @@ let
       nvim-auto-save
       nvim-baml-syntax
       nvim-codediff
-      nvim-git-conflict
       nvim-monokai-pro
       pkgs
       ;

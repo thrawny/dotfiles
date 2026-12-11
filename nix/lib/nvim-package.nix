@@ -3,7 +3,6 @@
   nvim-auto-save,
   nvim-baml-syntax,
   nvim-codediff,
-  nvim-git-conflict,
   nvim-monokai-pro,
   pkgs,
 }:
@@ -19,8 +18,23 @@ let
       extraPackages = [ ];
     }
   ) lazyNvim.plugins;
+  # Bundled LazyVim plugins that lua/plugins/ disables with `enabled = false`.
+  # Removing them from every extras bucket keeps them out of the closure.
+  droppedPlugins = [
+    "catppuccin"
+    "tokyonight.nvim"
+    "venv-selector.nvim"
+  ];
+  lazyVimWithoutDropped = pluginsWithoutBundledTools.LazyVim // {
+    extras = builtins.mapAttrs (
+      _name: bucket:
+      if builtins.isAttrs bucket then builtins.removeAttrs bucket droppedPlugins else bucket
+    ) pluginsWithoutBundledTools.LazyVim.extras;
+  };
   leanLazyNvim = lazyNvim // {
-    plugins = pluginsWithoutBundledTools;
+    plugins = pluginsWithoutBundledTools // {
+      LazyVim = lazyVimWithoutDropped;
+    };
   };
   themeLib = import ./theme.nix { inherit (pkgs) lib; };
   themeJson = pkgs.writeText "dotfiles-theme.json" (
@@ -72,13 +86,10 @@ lazyNvim.LazyVim.override {
     "lazyvim.plugins.extras.lang.json"
     "lazyvim.plugins.extras.lang.yaml"
     "lazyvim.plugins.extras.lang.toml"
-    "lazyvim.plugins.extras.lang.markdown"
     "lazyvim.plugins.extras.lang.terraform"
     "lazyvim.plugins.extras.lang.git"
     "lazyvim.plugins.extras.lang.typescript"
     "lazyvim.plugins.extras.lang.rust"
-    "lazyvim.plugins.extras.ui.edgy"
-    "lazyvim.plugins.extras.lang.sql"
     "lazyvim.plugins.extras.lang.typescript.biome"
     "lazyvim.plugins.extras.lang.nix"
     "lazyvim.plugins.extras.lang.helm"
@@ -91,8 +102,9 @@ lazyNvim.LazyVim.override {
       dir = toString bamlPlugin;
     }
     (pluginSpec "codediff.nvim" nvim-codediff)
-    (pluginSpec "git-conflict.nvim" nvim-git-conflict)
     (pluginSpec "monokai-pro.nvim" nvim-monokai-pro)
+    # lua/plugins/markdown.lua configures it in place of the markdown extra.
+    leanLazyNvim.plugins."render-markdown.nvim".spec
     {
       name = "vim-surround";
       dir = toString pkgs.vimPlugins.vim-surround;

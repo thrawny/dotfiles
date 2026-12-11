@@ -179,16 +179,10 @@ return {
         win = {
           input = {
             keys = {
-              ["<c-g>"] = false,
               -- Hidden/ignored toggles on ctrl keys; the default alt-h/alt-i
               -- never reach nvim (grabbed by the window manager)
               ["<c-y>"] = { "toggle_hidden", mode = { "i", "n" } },
               ["<c-o>"] = { "toggle_ignored", mode = { "i", "n" } },
-            },
-          },
-          list = {
-            keys = {
-              ["<c-g>"] = false,
             },
           },
         },

@@ -9,9 +9,6 @@ vim.g.maplocalleader = ","
 -- Use the Nix-installed ty language server for Python
 vim.g.lazyvim_python_lsp = "ty"
 
--- Disable AI completion integration; no AI plugins are configured.
-vim.g.ai_cmp = false
-
 -- Use absolute line numbers only and disable UI animations
 vim.opt.number = true
 vim.opt.relativenumber = false
@@ -22,9 +19,6 @@ vim.opt.wrap = true
 vim.opt.linebreak = true
 vim.opt.breakindent = true
 
--- Auto-reload files when changed externally
-vim.opt.autoread = true
-
 -- Disable swap files (autosave handles crash recovery)
 vim.opt.swapfile = false
 
@@ -34,9 +28,6 @@ vim.opt.list = false
 -- Open files with all folds expanded
 vim.opt.foldlevel = 99
 
--- Enable 24-bit RGB color (required for terminal colors to work properly)
-vim.opt.termguicolors = true
-
 -- Disable automatic system clipboard sync
 -- Use <space>y and <space>p for explicit system clipboard operations instead
 vim.opt.clipboard = ""
@@ -44,8 +35,8 @@ vim.opt.clipboard = ""
 -- Filetype detection
 vim.filetype.add({
   filename = {
+    -- Neovim's own filename rule ("env") would beat the pattern below.
     [".env"] = "sh",
-    [".secrets"] = "sh",
   },
   pattern = {
     -- Extensionless PEP 723 scripts use uv rather than python in their shebang.

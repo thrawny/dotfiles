@@ -52,17 +52,13 @@ return {
             ["@variable"] = { fg = white },
             ["@variable.member"] = { fg = purple },
             ["@variable.parameter"] = { fg = orange, italic = false },
-            ["@parameter"] = { fg = white },
 
             -- Properties/fields in purple (like Darcula)
             ["@property"] = { fg = purple },
-            ["@field"] = { fg = purple },
 
             -- Functions in yellow/gold (like Darcula)
             ["@function"] = { fg = yellow },
             ["@function.call"] = { fg = yellow },
-            ["@method"] = { fg = yellow },
-            ["@method.call"] = { fg = yellow },
             ["@function.method.call"] = { fg = yellow },
             ["@function.method"] = { fg = yellow },
 
@@ -98,8 +94,6 @@ return {
             ["@variable.python"] = { fg = white },
             ["@variable.member.python"] = { fg = white },
             ["@variable.parameter.python"] = { fg = white },
-            ["@field.python"] = { fg = white },
-            ["@property.python"] = { fg = white },
             ["@constant.python"] = { fg = purple },
             ["@constant.builtin.python"] = { fg = purple },
             ["@function.python"] = { fg = yellow },
@@ -117,7 +111,6 @@ return {
             ["@string.python"] = { fg = yellow },
             ["@module.python"] = { fg = white },
             ["@attribute.python"] = { fg = yellow },
-            ["@decorator.python"] = { fg = yellow },
             ["@constructor.python"] = { fg = cyan },
 
             -- TypeScript/JavaScript constants in purple
@@ -128,14 +121,10 @@ return {
             ["@variable.rust"] = { fg = white },
             ["@variable.member.rust"] = { fg = white },
             ["@variable.parameter.rust"] = { fg = white },
-            ["@field.rust"] = { fg = white },
-            ["@property.rust"] = { fg = white },
             ["@constant.rust"] = { fg = purple },
             ["@constant.builtin.rust"] = { fg = purple },
             ["@function.rust"] = { fg = yellow },
             ["@function.call.rust"] = { fg = yellow },
-            ["@function.method.rust"] = { fg = yellow },
-            ["@function.method.call.rust"] = { fg = yellow },
             ["@function.macro.rust"] = { fg = yellow },
             ["@type.rust"] = { fg = cyan },
             ["@type.builtin.rust"] = { fg = cyan },
@@ -147,7 +136,6 @@ return {
             ["@punctuation.delimiter.rust"] = { fg = white },
             ["@operator.rust"] = { fg = pink },
             ["@module.rust"] = { fg = white },
-            ["@namespace.rust"] = { fg = white },
 
             -- Colorblind-friendly diffs (avoid red/green contrast)
             DiffAdd = { bg = bg, fg = diff.added.foreground },
@@ -207,4 +195,9 @@ return {
       colorscheme = "monokai-pro",
     },
   },
+
+  -- LazyVim's bundled colorschemes go unused; nix/lib/nvim-package.nix also
+  -- leaves them out of the build.
+  { "catppuccin/nvim", name = "catppuccin", enabled = false },
+  { "folke/tokyonight.nvim", enabled = false },
 }
