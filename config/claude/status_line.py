@@ -203,9 +203,15 @@ def get_context_from_input(data: dict) -> tuple[int, float] | None:
     if "context_window" in data:
         cw = data["context_window"]
         api_percentage = cw.get("used_percentage")
-        window_size = cw.get("context_window_size", 200_000)
-        if api_percentage is not None:
-            tokens = int(window_size * api_percentage / 100)
+        usage = cw.get("current_usage")
+        # used_percentage is against the auto-compact window, not
+        # context_window_size, so read the token count from current_usage.
+        if api_percentage is not None and isinstance(usage, dict):
+            tokens = (
+                usage.get("input_tokens", 0)
+                + usage.get("cache_creation_input_tokens", 0)
+                + usage.get("cache_read_input_tokens", 0)
+            )
             return (tokens, api_percentage)
     return None
 
@@ -245,19 +251,6 @@ def get_context_from_transcript(
     return None
 
 
-def get_compact_window() -> int | None:
-    """The autoCompactWindow from Claude's settings, if one is set."""
-    config_dir = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
-    try:
-        with open(os.path.join(config_dir, "settings.json")) as f:
-            window = json.load(f).get("autoCompactWindow")
-    except (OSError, ValueError, AttributeError):
-        return None
-    if isinstance(window, int) and not isinstance(window, bool) and window > 0:
-        return window
-    return None
-
-
 def main() -> None:
     data = json.load(sys.stdin)
 
@@ -277,12 +270,9 @@ def main() -> None:
     parts = [model_part]
 
     if context_info:
+        # Claude Code reports the percentage against the effective auto-compact
+        # window, which can differ per model.
         tokens, percentage = context_info
-        # Percentage is against the auto-compact window when one is configured,
-        # not the model's full context window.
-        compact_window = get_compact_window()
-        if compact_window:
-            percentage = min(100, tokens / compact_window * 100)
         text = f"{format_tokens(tokens)} {percentage:.0f}%"
         if percentage >= 90:
             parts.append(f"{BOLD}{fg(RED)}{BOLT} {text}{RESET}")
