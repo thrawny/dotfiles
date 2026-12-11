@@ -35,7 +35,10 @@ hl.config({
 		border_size = 2,
 		["col.active_border"] = "rgba(f92672ee)",
 		["col.inactive_border"] = "rgba(3a3a3aaa)",
-		resize_on_border = false,
+		-- Drag a window border to resize it, no modifier needed.
+		resize_on_border = true,
+		extend_border_grab_area = 15,
+		hover_icon_on_border = true,
 		allow_tearing = false,
 	},
 
