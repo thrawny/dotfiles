@@ -114,8 +114,6 @@ in
 
   # Desktop-specific packages
   environment.systemPackages = with pkgs; [
-    mangohud # Gaming performance overlay (FPS, temps, etc.)
-    nvtopPackages.nvidia # GPU monitoring (htop for NVIDIA GPU)
     pkgsi686Linux.gperftools # 32-bit tcmalloc for Source engine games (HL2, TF2, etc.)
   ];
 

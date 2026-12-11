@@ -3,6 +3,7 @@
 {
   imports = [
     ../../home/darwin/default.nix
+    ../../home/darwin/omniwm.nix
     ./gita.nix
     ./herdr.nix
   ];

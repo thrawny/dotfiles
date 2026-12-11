@@ -38,15 +38,11 @@ let
 
   desktopPackages = with pkgs; [
     brightnessctl
-    fastfetch
     gnome-themes-extra
     keyd
     nautilus
-    networkmanagerapplet
-    pamixer
     pavucontrol
     playerctl
-    powertop
     spotify
     wl-clipboard
     wtype

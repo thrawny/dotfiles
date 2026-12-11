@@ -25,7 +25,6 @@ in
     k9s
     awscli2
     kubectl134
-    kind
     kustomize
     kubernetes-helm
   ];
