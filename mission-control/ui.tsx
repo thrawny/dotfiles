@@ -100,11 +100,7 @@ export function goBack() {
 	else navigate(listHref.current);
 }
 
-// One more comment line.
-// And another.
 export function lines(n: number) {
-	// Thousands show as 1.2k, and nothing below zero.
-	if (n <= 0) return "0";
 	return n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n);
 }
 
