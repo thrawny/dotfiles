@@ -5,7 +5,6 @@
     ../../home/darwin/default.nix
     ../../home/darwin/omniwm.nix
     ./gita.nix
-    ./herdr.nix
   ];
 
   # terraform is BUSL-licensed. Setting nixpkgs.config makes Home Manager
@@ -16,10 +15,9 @@
   # ~/.claude/settings.json alone.
   dotfiles.claude.manageSettings = false;
 
-  dotfiles.agentSkills.herdrTui = true;
-  dotfiles.herdrApp.enable = true;
-  # Rex is the main multiplexer here, with Herdr kept beside it to fall back
-  # on. The Rex app itself is installed by hand and updates itself.
+  # Rex is the only multiplexer here. The Rex app itself is installed by hand
+  # and updates itself.
+  dotfiles.herdr.enable = false;
   dotfiles.rex.enable = true;
 
   # Dev servers here run in Rex tabs, not zmx. Pi keeps zmx-pi, its own
