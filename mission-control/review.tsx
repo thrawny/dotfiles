@@ -31,6 +31,7 @@ import {
 	Conversation,
 	type Draft,
 	liveActions,
+	lostDrafts,
 	placeThreads,
 	rowKey,
 	type Talk,
@@ -729,6 +730,10 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 		[data?.files, threads],
 	);
 	const openThreads = threads.filter((thread) => !thread.resolved).length;
+	// The comment boxes the diff has no row for any more.
+	const strayDrafts = talk.on
+		? lostDrafts(data?.files ?? [], talk.ui.drafts.values())
+		: [];
 
 	const key = `${repo}#${number}`;
 	const view = api.view;
@@ -1061,7 +1066,13 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 							header={
 								<>
 									<Description html={data.bodyHTML} />
-									{talk.on && <Conversation talk={talk} loose={placed.loose} />}
+									{talk.on && (
+										<Conversation
+											talk={talk}
+											loose={placed.loose}
+											drafts={strayDrafts}
+										/>
+									)}
 								</>
 							}
 							// Threads sit on lines of files, which the line diff shows.
@@ -1069,7 +1080,9 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 							threads={placed.byPath}
 							conversation={
 								talk.on
-									? (talk.data?.timeline.length ?? 0) + placed.loose.length
+									? (talk.data?.timeline.length ?? 0) +
+										placed.loose.length +
+										strayDrafts.length
 									: null
 							}
 							focus={focus}
@@ -2155,7 +2168,7 @@ function Diff({
 			path: file.path,
 			text: open?.text ?? "",
 			posting: false,
-			error: open?.error ?? null,
+			error: null,
 			...place,
 			commitId: talk.headSha,
 			focus: true,

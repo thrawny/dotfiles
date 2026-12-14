@@ -16,7 +16,15 @@ import {
 	type ThreadComment,
 	type TimelineEntry,
 } from "./model.ts";
-import { ago, count, el, openLinksInNewTabs, save, saved } from "./ui.tsx";
+import {
+	ago,
+	count,
+	el,
+	openLinksInNewTabs,
+	save,
+	saved,
+	takesText,
+} from "./ui.tsx";
 
 // A comment being written on a file or on lines of its diff.
 export type Draft = {
@@ -220,8 +228,9 @@ export function useTalk(
 			return "posted";
 		} catch (error) {
 			box.error = (error as Error).message;
-			// The box was drawn again while it posted, without the cursor.
-			box.focus = true;
+			// The box was drawn again while it posted, without the cursor. It
+			// takes the cursor back, unless the reviewer writes elsewhere by now.
+			if (!typingElsewhere(box)) box.focus = true;
 			return "refused";
 		} finally {
 			box.posting = false;
@@ -333,6 +342,21 @@ export function placeThreads(files: PRFile[], threads: Thread[]) {
 	return { byPath, loose };
 }
 
+// The comments being written whose row the diff no longer has: a file that
+// is gone from it, or lines that new commits moved out of it. The diff
+// cannot show their boxes, so the conversation does.
+export function lostDrafts(files: PRFile[], drafts: Iterable<Draft>): Draft[] {
+	const filesByPath = new Map(files.map((file) => [file.path, file]));
+	return [...drafts].filter((draft) => {
+		const file = filesByPath.get(draft.path);
+		if (!file?.patch || file.status === "removed") return true;
+		return (
+			draft.line !== 0 &&
+			rowOf(patchRows(file.patch), { side: draft.side, line: draft.line }) < 0
+		);
+	});
+}
+
 // The row a thread sits under: its last line, or line 0 for a file's own.
 export const threadRow = (thread: Thread) =>
 	thread.subject === "file" || thread.line === null
@@ -404,6 +428,14 @@ const inputs = new WeakMap<object, HTMLTextAreaElement>();
 let lastFocused: object | null = null;
 let watchingPresses = false;
 
+// Whether the cursor is in a field other than a box's own, which keeps it.
+function typingElsewhere(box: object) {
+	let at = document.activeElement;
+	// The field in focus can be inside a shadow root, as in the file tree.
+	while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+	return at !== inputs.get(box) && takesText(at);
+}
+
 function watchPresses() {
 	if (watchingPresses) return;
 	watchingPresses = true;
@@ -470,10 +502,7 @@ function composer(
 	// A box drawn again keeps the cursor it had, also when its old textarea
 	// is gone from the page already: keys typed outside a box are the
 	// review's shortcuts.
-	const at = document.activeElement;
-	const had =
-		lastFocused === box &&
-		(!at || at === document.body || at === inputs.get(box));
+	const had = lastFocused === box && !typingElsewhere(box);
 	inputs.set(box, input);
 	// A box that is posting takes no cursor. It asks for it if refused.
 	if ((box.focus || had) && !box.posting) {
@@ -602,10 +631,17 @@ export function threadBox(
 	return box;
 }
 
-function draftBox(draft: Draft, actions: TalkActions): HTMLElement {
+// `loose` is a box the diff has no row for, listed under the conversation
+// with its file.
+function draftBox(
+	draft: Draft,
+	actions: TalkActions,
+	loose = false,
+): HTMLElement {
 	const box = el("section", "thread draft", "");
 	const { anchor } = draft;
 	const head = el("div", "thread-head", "");
+	if (loose) head.append(el("span", "thread-path", draft.path));
 	head.append(
 		el(
 			"span",
@@ -711,25 +747,41 @@ function Entry({ entry }: { entry: TimelineEntry }) {
 	);
 }
 
-// A thread the diff does not show, drawn as in the diff.
-function LooseThread({ thread, talk }: { thread: Thread; talk: Talk }) {
+// A thread or a comment box the diff does not show, drawn as in the diff.
+// It is drawn again only when its look changed: every load brings new
+// thread objects, and a new draw takes the cursor out of an open box.
+function Loose({
+	talk,
+	look,
+	draw,
+}: {
+	talk: Talk;
+	look: string;
+	draw: (actions: TalkActions) => HTMLElement;
+}) {
 	const host = useRef<HTMLDivElement>(null);
-	const look = talkLook([thread], null, talk.ui);
 	const now = useRef<TalkActions | null>(talk.actions);
 	now.current = talk.actions;
 	const actions = useMemo(() => liveActions(now), []);
-	// Drawn again only when something in it changed: every load brings new
-	// thread objects, and a new draw takes the cursor out of an open box.
 	useEffect(() => {
-		host.current?.replaceChildren(threadBox(thread, talk.ui, actions, true));
+		host.current?.replaceChildren(draw(actions));
 	}, [look]);
 	return <div class="talk" ref={host} />;
 }
 
 // The pull request's own conversation, under the description: its comments
 // and its reviews with their summaries, oldest first, then the threads the
-// diff does not show.
-export function Conversation({ talk, loose }: { talk: Talk; loose: Thread[] }) {
+// diff does not show. `drafts` are the comments being written that it does
+// not show either.
+export function Conversation({
+	talk,
+	loose,
+	drafts,
+}: {
+	talk: Talk;
+	loose: Thread[];
+	drafts: Draft[];
+}) {
 	const { data } = talk;
 	// The threads wait until the page shows the commit their lines are on.
 	const behind = !!data && !!talk.headSha && data.headSha !== talk.headSha;
@@ -764,7 +816,32 @@ export function Conversation({ talk, loose }: { talk: Talk; loose: Thread[] }) {
 							{count(loose.length, "thread")} outside the diff
 						</h3>
 						{loose.map((thread) => (
-							<LooseThread key={thread.id} thread={thread} talk={talk} />
+							<Loose
+								key={thread.id}
+								talk={talk}
+								look={talkLook([thread], null, talk.ui)}
+								draw={(actions) => threadBox(thread, talk.ui, actions, true)}
+							/>
+						))}
+					</>
+				)}
+				{drafts.length > 0 && (
+					<>
+						<h3>
+							{count(drafts.length, "comment")} not posted, on lines the diff no
+							longer has
+						</h3>
+						<p class="muted">
+							Copy the text, pick the lines again in the diff and paste it
+							there.
+						</p>
+						{drafts.map((draft) => (
+							<Loose
+								key={rowKey(draft.path, draft.side, draft.line)}
+								talk={talk}
+								look={talkLook([], draft, talk.ui)}
+								draw={(actions) => draftBox(draft, actions, true)}
+							/>
 						))}
 					</>
 				)}

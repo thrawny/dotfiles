@@ -66,12 +66,16 @@ export function useQueue(): QueueItem[] {
 // keys work after a click on one.
 const NOT_TEXT = new Set(["checkbox", "radio", "button", "submit", "reset"]);
 
-export function isTyping(event: KeyboardEvent) {
-	const target = event.composedPath()[0] as HTMLElement | undefined;
-	if (!target) return false;
+// Whether an element takes keys as text.
+export function takesText(target: Element | null | undefined) {
+	if (!(target instanceof HTMLElement)) return false;
 	if (target.isContentEditable) return true;
 	if (target instanceof HTMLInputElement) return !NOT_TEXT.has(target.type);
 	return ["TEXTAREA", "SELECT"].includes(target.tagName);
+}
+
+export function isTyping(event: KeyboardEvent) {
+	return takesText(event.composedPath()[0] as Element | undefined);
 }
 
 // Opens a review page in the background, so a switch to it is instant. The
