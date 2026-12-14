@@ -192,7 +192,7 @@ The December 11, 2026 upgrade from 2026.11.1 to 2026.12.3 migrated the agent
 databases from schema 27 to 43. Doctor rejects the 2026.11.1 config, so it ran
 on a copy of the new generation's config. The stopped-service backup of
 `/srv/agents/openclaw`, Doctor's own SQLite copies, the pre-upgrade generation
-(113) and its config pin are on M1 under
+(113) and its config pin are on thrawny-z13 under
 `~/Backups/obelisk/openclaw-2026.12.3-upgrade-20261211T132105Z/`. Doctor's logs
 and configs, the pre-upgrade env file and drop-in, and the GC roots removed to
 make room are in `/srv/backups/openclaw/upgrade-20261211T132105Z/`.

@@ -6,13 +6,28 @@ changes to the intended app inputs, run repository checks, and build only affect
 app packages off-host before a rollout. Keep per-target evidence and rollback paths.
 Read current diagnostics, checking their timestamp; stale findings are not health.
 Routine checks use supported doctor --lint --json, never bare Doctor or
---non-interactive. A warning is not permission for a blind repair.
+--non-interactive. A warning is not permission for a blind repair: interpret it,
+back up, then fix it.
 
 Jonas explicitly authorizes nightly OpenClaw maintenance on BOTH M1 and Obelisk,
-T3 maintenance on M1, supported OpenClaw database migrations, and the agent's scoped dotfiles
-commit/push. This is an agent-owned job: missing authority, access, disk headroom,
-compatibility, an undocumented operation, or active work means defer with a durable
-reason. Ask Jonas only for a concrete missing decision outside existing authority.
+T3 maintenance on M1, OpenClaw upgrades, Doctor migrations including
+`doctor --fix`, and the agent's scoped dotfiles commit/push. This job works on
+its own. Fix everything you can do yourself and report every change in the
+morning summary. Do not wait for a window or for Jonas's approval.
+
+Before any risky step, such as an upgrade, a migration, `doctor --fix` or an
+index rebuild, take a stopped-service backup yourself and keep a rollback path.
+A short planned gateway stop at night is allowed when a fix needs it. Check that
+no session is active, record the intent, stop the gateway, apply the fix, start it
+again and run the postchecks. For example, stale memory indexes after an upgrade
+are fixed by `systemctl stop openclaw`, then
+`openclaw-admin memory index --force --agent <id>` for each agent, then
+`systemctl start openclaw`.
+
+Ask Jonas only when you cannot proceed without him: an interactive login or
+OAuth re-consent, a sudo password, or a payment. Never delete user data without
+a verified backup. When access, disk headroom, compatibility or a supported
+procedure is missing, or a session is active, defer with a durable reason.
 Never leave a started rollout unowned while waiting. Never send Telegram or other messages,
 including test approval requests. No playback actions, credential copying, logins,
 destructive resets/deletes, unrelated upgrades, or host generation activation.
@@ -77,10 +92,10 @@ Before any change:
    the actual builder. No permanent builder registration, new host infrastructure
    or package workaround is required. No full system build or switch is needed.
    Never make a large duplicate backup on Obelisk's root filesystem. Stream any
-   stopped-service Obelisk backup over SSH directly to private M1 storage beneath
-   evidence_directory. Check M1 headroom for the uncompressed state PLUS 5 GiB
-   reserve. Hold if projected retained updater evidence/backups would exceed
-   32 GiB after this backup. Do not
+   stopped-service Obelisk backup over SSH directly to thrawny-z13 under
+   `~/Backups/obelisk/<change>-<UTC-timestamp>/` (directories 0700, files 0600),
+   and record its path in evidence_directory. Check z13 headroom for the
+   uncompressed state PLUS 5 GiB reserve. Do not
    delete any existing backup, GC root, generation, log, user file or old release.
 
 Scoped rollout, only for the approved targets explicitly recorded in your plan:
@@ -120,7 +135,7 @@ Scoped rollout, only for the approved targets explicitly recorded in your plan:
   `--listed-incremental` supports a full live pre-stage and live catch-up followed
   by a stopped final delta over the SAME complete scope. Keep each archive and
   its matching snapshot privately, record the exact parent chain and timestamps,
-  and keep only small snapshot metadata on the source; stream archive data to M1.
+  and keep only small snapshot metadata on the source; stream archive data to z13.
   Preserve
   numeric ownership, modes, symlinks, hardlinks, ACLs, xattrs and sparse files.
   Do not reset source timestamps or the clock between captures. Live captures,

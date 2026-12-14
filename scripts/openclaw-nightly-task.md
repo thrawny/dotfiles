@@ -52,17 +52,18 @@ source changes with repository checks and permitted direct-main commit/push,
 preserving unrelated work and recording exact source/runtime identities.
 
 Interpret findings before changing anything. Never use bare Doctor or
-doctor --non-interactive for routine checks, or copy credentials. Do not blindly
-run --fix, refresh auth, index, probe a model or restart just because a check warns;
-justified supported maintenance must follow the safety contract below.
-Routine supported maintenance is authorized only when current evidence justifies
-it and affected sessions are idle/cooperatively suspended with terminals preserved.
+doctor --non-interactive for routine checks, or copy credentials. Then fix
+each finding, using `doctor --fix`, an index rebuild or a restart
+when that is the supported repair, after the backup the safety contract below
+requires. Do not refresh auth or probe a paid model.
+Disruptive maintenance needs affected sessions idle or cooperatively suspended
+with terminals preserved.
 Recheck active/unknown sessions immediately before every disruptive operation.
 Use supported cooperative suspension; never kill a session to obtain idleness.
-For any justified migration follow the full matching stopped-service backup,
+For any upgrade or migration follow the full matching stopped-service backup,
 runtime/config/state provenance and postcheck contract in the operations docs and
-release-upgrade task. Stream backups to M1, measure fresh disk headroom and retain
-existing provenance. Never duplicate multi-GB state on Obelisk or delete backups.
+release-upgrade task. Stream backups to thrawny-z13 under ~/Backups/obelisk/,
+measure fresh disk headroom and retain existing provenance. Never duplicate multi-GB state on Obelisk or delete backups.
 The schema24-to25 migration already happened; historical logs do not authorize
 replaying it. Record mutation intent before execution and actual result after;
 an uncertain result holds further mutations for reconciliation.
@@ -93,10 +94,16 @@ completed. Separate selected-auth validity from Codex runtime-route readiness,
 and optional offline nodes from the paired M1. Never claim a deferred upgrade
 updated anything or that a scheduled future run has succeeded. Do not wait for a
 reply without purpose; defer safely when procedure, capacity or idleness is missing.
-Ask Jonas only when a concrete missing decision falls outside existing authority.
+This job works on its own. Fix everything you can do yourself, including
+OpenClaw upgrades, Doctor migrations and index rebuilds, and report every change.
+Before a risky step, take the stopped-service backup yourself and keep a rollback
+path; a short planned gateway stop at night is allowed. Ask Jonas only when you
+cannot proceed without him: an interactive login or OAuth re-consent, a sudo
+password, or a payment. Never delete user data without a verified backup.
 
 End the run by calling t3_thread_organize with action "settle" and no threadId;
 it settles this thread when the turn ends. Skip it only when the run leaves
-something Jonas must act on: a failed check, a decision waiting for him, or a
-request for his input. Routine upgrade deferrals with a recorded reason do not
-count. When you skip it, leave the thread unsettled and say why in the summary.
+something Jonas must act on: a failed check you could not fix, or a login, sudo
+password or payment only he can give. A run that fixed a problem and ends healthy
+settles. Routine upgrade deferrals with a recorded reason do not count. When you
+skip it, leave the thread unsettled and say why in the summary.

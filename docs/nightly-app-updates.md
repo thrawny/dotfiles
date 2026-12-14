@@ -22,11 +22,13 @@ proves its binding, not the success of a future nightly execution.
 ## Agent decisions and rollout ownership
 
 The agent uses `scripts/nightly-app-update-task.md` as its rollout safety contract.
-It may perform justified supported maintenance and updates within existing
-operator authority, with repository checks and scoped direct-main commit/push.
+It works on its own: it fixes what it can, including OpenClaw upgrades, Doctor
+migrations and index rebuilds, with repository checks and scoped direct-main
+commit/push. It takes a stopped-service backup before each risky step.
 It records release evidence, source/runtime/config identities, mutation intent,
 results, matching backup provenance and the recovery boundary privately. It asks
-for input only when a concrete missing decision falls outside that authority.
+Jonas only when it cannot proceed without him: an interactive login or OAuth
+re-consent, a sudo password, or a payment. The morning summary lists every change.
 
 The agent stays responsible after deployment: it checks exact installed versions
 and config/store bindings, appropriate service/node/channel/auth/index health,
@@ -51,11 +53,12 @@ For emulation failures, the rollout contract permits the unchanged derivation on
 an existing approved native Linux host, with runtime checks and closure identity
 verification preserved.
 Backups must match the stopped service's runtime/config/state, preserve symlinks,
-and be verified before replacement. Stream Obelisk backups to private M1 storage,
-not another multi-gigabyte copy on its root filesystem. Measure current headroom;
-retain at least 2 GiB on Obelisk after closure/UI copy and 5 GiB on M1 after backup.
-Retained maintenance evidence/backups have a 32 GiB admission cap; defer rather
-than deleting existing backups or GC roots. Preserve scoped config/include/env,
+and be verified before replacement. Stream Obelisk backups to
+`~/Backups/obelisk/` on thrawny-z13, not another multi-gigabyte copy on
+Obelisk's root filesystem. Measure current headroom;
+retain at least 2 GiB on Obelisk after closure/UI copy and 5 GiB on z13 after backup.
+Defer rather than deleting existing backups or GC roots.
+Preserve scoped config/include/env,
 per-agent auth order/selection, private groups/approvers, pinned live Codex,
 keyword memory, M1 pairing/Sonos policies and Hermes retirement masks. No full
 system/Home Manager activation, app self-updaters or unsolicited Telegram sends.
