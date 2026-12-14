@@ -161,9 +161,10 @@ in
               showWorkspaceIndex = false;
               showWorkspaceName = true;
               # Dux paints urgent workspaces in the theme's error colour, the
-              # same pink as the selected one. Use the custom bar's urgent blue.
+              # same pink as the selected one. Use Monokai's blue instead. The
+              # custom bar's darker urgentBg is dimmer than Dux's idle pills.
               workspaceUrgentColorMode = "custom";
-              workspaceUrgentCustomColor = theme.applications.waybar.urgentBg;
+              workspaceUrgentCustomColor = theme.syntax.type;
             }
           ];
           centerWidgets = [ "clock" ];
