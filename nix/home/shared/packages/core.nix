@@ -39,7 +39,6 @@
     # Document / image tools
     poppler-utils
     imagemagick
-    yt-dlp
 
     # Git
     gh
