@@ -101,6 +101,8 @@ export function goBack() {
 }
 
 export function lines(n: number) {
+	// Thousands show as 1.2k.
+	if (n < 0) return "0";
 	return n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n);
 }
 
@@ -127,7 +129,8 @@ export const REVIEW_MARK = {
 };
 
 export function jiraHref(base: string, key: string) {
-	return `${base.replace(/\/$/, "")}/${key}`;
+	const root = base.replace(/\/$/, "");
+	return `${root}/${key}`;
 }
 
 // The badge colour for the review bot's newest review.
