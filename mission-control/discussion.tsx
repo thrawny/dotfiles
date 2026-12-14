@@ -258,6 +258,9 @@ export function useTalk(
 				anchor: draft.anchor,
 			});
 			if (posted) ui.drafts.delete(rowKey(draft.path, draft.side, draft.line));
+			// A refusal may mean new commits: the load brings the page up to
+			// them, and the lines can be picked again in the new diff.
+			else void load();
 			return posted;
 		},
 	};
@@ -431,6 +434,8 @@ function commentBox(comment: ThreadComment): HTMLElement {
 	}
 	const link = el("a", "talk-link", "↗") as HTMLAnchorElement;
 	link.href = comment.url;
+	link.target = "_blank";
+	link.rel = "noopener";
 	link.title = "Open on GitHub";
 	head.append(
 		el("b", "", comment.author.login),
@@ -616,7 +621,13 @@ function Entry({ entry }: { entry: TimelineEntry }) {
 					{count(entry.lineComments, "comment")} on the diff
 				</span>
 			)}
-			<a class="talk-link" href={entry.url} title="Open on GitHub">
+			<a
+				class="talk-link"
+				href={entry.url}
+				target="_blank"
+				rel="noopener"
+				title="Open on GitHub"
+			>
 				↗
 			</a>
 		</>
@@ -643,9 +654,11 @@ function LooseThread({ thread, talk }: { thread: Thread; talk: Talk }) {
 	const now = useRef<TalkActions | null>(talk.actions);
 	now.current = talk.actions;
 	const actions = useMemo(() => liveActions(now), []);
+	// Drawn again only when something in it changed: every load brings new
+	// thread objects, and a new draw takes the cursor out of an open box.
 	useEffect(() => {
 		host.current?.replaceChildren(threadBox(thread, talk.ui, actions, true));
-	}, [thread, look]);
+	}, [look]);
 	return <div class="talk" ref={host} />;
 }
 

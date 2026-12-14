@@ -257,6 +257,10 @@ type SiteNote = {
 
 const siteKey = (id: string, symbol: SymbolSites) => `${id}\n${symbol.name}`;
 
+// One list for "no threads", so the items are not made again on every draw
+// while the discussion is off.
+const NO_THREADS: Thread[] = [];
+
 // What a row under a line holds: the call sites of a declaration, or the
 // review comments on the line.
 type Note = SiteNote | TalkNote;
@@ -715,7 +719,9 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 	// A thread's lines are those of the discussion's head commit, so threads
 	// are placed only in the diff of that commit.
 	const threads =
-		talk.data && talk.data.headSha === data?.headSha ? talk.data.threads : [];
+		talk.data && talk.data.headSha === data?.headSha
+			? talk.data.threads
+			: NO_THREADS;
 	const placed = useMemo(
 		() => placeThreads(data?.files ?? [], threads),
 		[data?.files, threads],
@@ -2091,6 +2097,17 @@ function Diff({
 			},
 		});
 	};
+	// Threads and comment boxes sit on a file's lines. A Markdown file that
+	// shows rendered, one file at a time, has none, so all files show again.
+	const leaveRendered = (id: string) => {
+		const file = byId.get(id)?.file;
+		if (
+			oneFile &&
+			rendersAsMarkdown(file) &&
+			(newFileText(file) !== null || renderedPaths.has(file.path))
+		)
+			setOneFile(false);
+	};
 	// Opens a box to write a comment in: on the lines picked, or on the file
 	// without any. A box already on that row takes the cursor again.
 	const startDraft = (id: string, range: SelectedLineRange | null) => {
@@ -2137,6 +2154,7 @@ function Diff({
 			opened: (open?.opened ?? 0) + 1,
 		});
 		expand(id);
+		leaveRendered(id);
 		talk.redraw();
 	};
 	const startDraftRef = useRef(startDraft);
@@ -2176,15 +2194,25 @@ function Diff({
 			return [...found.values()].sort((a, b) => a.at - b.at);
 		});
 	}, [entries, threads, !!talk]);
-	// The stop the keys last went to, or -1 after a jump to a file.
-	const stopAt = useRef(-1);
+	// The stop the keys last went to, or null after a jump to a file.
+	const lastStop = useRef<Stop | null>(null);
 	// The stop to scroll to once the viewer has its file open.
 	const pendingStop = useRef<Stop | null>(null);
 	const [nudge, setNudge] = useState(0);
 	const goToThread = (step: 1 | -1) => {
 		if (stops.length === 0) return;
-		let index = (stopAt.current + step + stops.length) % stops.length;
-		if (stopAt.current < 0) {
+		// By the row, not by its place in the list: a load can add a thread.
+		const last = lastStop.current;
+		const at = last
+			? stops.findIndex(
+					(stop) =>
+						stop.id === last.id &&
+						stop.side === last.side &&
+						stop.line === last.line,
+				)
+			: -1;
+		let index = (at + step + stops.length) % stops.length;
+		if (at < 0) {
 			// The first thread from the current file on, or the last one up to it.
 			const order = stops.map((stop) =>
 				entries.findIndex((e) => e.id === stop.id),
@@ -2198,9 +2226,10 @@ function Diff({
 					: order.filter((at) => at <= current).length - 1;
 			if (index < 0) index = stops.length - 1;
 		}
-		stopAt.current = index;
 		const stop = stops[index];
+		lastStop.current = stop;
 		pendingStop.current = stop;
+		leaveRendered(stop.id);
 		setCollapsed((prev) => {
 			if (!prev.has(stop.id)) return prev;
 			const next = new Set(prev);
@@ -2640,7 +2669,7 @@ function Diff({
 			});
 			opened.current = null;
 		}
-		if (left) {
+		if (left && !stop) {
 			// Back to all files, at the file that was shown.
 			jumpedAt.current = Date.now();
 			const entry = entries[current];
@@ -2728,7 +2757,7 @@ function Diff({
 
 	const jump = (index: number) => {
 		// The thread keys start again from the file jumped to.
-		stopAt.current = -1;
+		lastStop.current = null;
 		if (oneFile) {
 			// The viewer shows the new file when the items change.
 			if (index >= entries.length) return;

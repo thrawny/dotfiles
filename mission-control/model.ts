@@ -658,7 +658,7 @@ export function checkCommentWrite(w: PageWrite): CommentVerdict {
 	if (commitId !== w.headSha)
 		return refuse(
 			409,
-			"the pull request has new commits; copy your text and reload the page",
+			"the pull request has new commits; pick the lines again in the new diff",
 		);
 	return { ok: true, comment: { kind, body, commitId, path, anchor } };
 }
@@ -745,7 +745,8 @@ export type Thread = {
 	startLine: number | null;
 	startSide: DiffSide | null;
 	originalLine: number | null;
-	// The REST id of the first comment, which a reply names.
+	// The REST id of the first comment, which a reply names. Null when the
+	// thread takes no reply from here.
 	replyTo: number | null;
 	comments: ThreadComment[];
 };
@@ -798,7 +799,12 @@ export function toThread(raw: RawThread): Thread {
 		startLine: raw.startLine,
 		startSide: raw.startDiffSide,
 		originalLine: raw.originalLine,
-		replyTo: raw.comments.nodes[0]?.databaseId ?? null,
+		// A thread that starts in a review not yet submitted is answered on
+		// GitHub, in that review.
+		replyTo:
+			raw.comments.nodes[0]?.state === "PENDING"
+				? null
+				: (raw.comments.nodes[0]?.databaseId ?? null),
 		comments: raw.comments.nodes.map((c) => ({
 			id: c.id,
 			author: toAuthor(c.author),
