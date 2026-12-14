@@ -1,6 +1,7 @@
 {
   "model": "claude-opus-5-5",
   "outputStyle": "Concise",
+  "cleanupPeriodDays": 36500,
   "env": {
     "CLAUDE_CODE_TMPDIR": "/tmp/claude",
     "CLAUDE_CODE_CERT_STORE": "bundled",
