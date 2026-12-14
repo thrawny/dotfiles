@@ -711,13 +711,16 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 	}, [data, active]);
 
 	// The review comments and the conversation, while their switch is on.
-	const talk = useTalk(repo, number, data, active);
+	const talk = useTalk(repo, number, data, active, load);
+	// A thread's lines are those of the discussion's head commit, so threads
+	// are placed only in the diff of that commit.
+	const threads =
+		talk.data && talk.data.headSha === data?.headSha ? talk.data.threads : [];
 	const placed = useMemo(
-		() => placeThreads(data?.files ?? [], talk.data?.threads ?? []),
-		[data?.files, talk.data],
+		() => placeThreads(data?.files ?? [], threads),
+		[data?.files, threads],
 	);
-	const openThreads =
-		talk.data?.threads.filter((thread) => !thread.resolved).length ?? 0;
+	const openThreads = threads.filter((thread) => !thread.resolved).length;
 
 	const key = `${repo}#${number}`;
 	const view = api.view;
@@ -1390,6 +1393,10 @@ function Verdict({
 		if (!active) return;
 		const onKey = (event: KeyboardEvent) => {
 			if (event.key === "Escape") {
+				// A box in the discussion deals with its own Escape.
+				const target = event.composedPath()[0];
+				if (target instanceof Element && target.closest(".talk-compose"))
+					return;
 				if (armed) setArmed(null);
 				else if (boxOpen) setBoxOpen(false);
 				else return;
@@ -2110,46 +2117,34 @@ function Diff({
 			const anchor = whole ?? lineAnchor(rows, to, to);
 			if (anchor?.subject !== "line") return;
 			place = { side: anchor.side, line: anchor.line, anchor, cut: !whole };
-			markLines(
-				id,
-				{
-					line: anchor.startLine ?? anchor.line,
-					side: anchor.startSide ?? anchor.side,
-				},
-				anchor,
-			);
+			// The box names its lines. Lines left marked would keep the + on
+			// their last line, and the next press on it would extend them.
+			viewer.current?.clearSelectedLines();
 		}
 		const key = rowKey(file.path, place.side, place.line);
 		const open = talk.ui.drafts.get(key);
-		if (open) Object.assign(open, place, { focus: true });
-		else
-			talk.ui.drafts.set(key, {
-				path: file.path,
-				...place,
-				text: "",
-				posting: false,
-				error: null,
-				focus: true,
-			});
+		if (open?.posting) return;
+		// A new object, so the row is drawn again: with the lines it is on
+		// now, and with the cursor in it.
+		talk.ui.drafts.set(key, {
+			path: file.path,
+			text: open?.text ?? "",
+			posting: false,
+			error: open?.error ?? null,
+			...place,
+			commitId: talk.headSha,
+			focus: true,
+			opened: (open?.opened ?? 0) + 1,
+		});
 		expand(id);
 		talk.redraw();
 	};
 	const startDraftRef = useRef(startDraft);
 	startDraftRef.current = startDraft;
-	// A box that closes, posted or not, leaves its lines unmarked.
 	const talkActions = useRef<TalkActions | null>(null);
 	const rowActions = useMemo(() => liveActions(talkActions), []);
 	talkActions.current = talk && {
 		...talk.actions,
-		dropDraft: (draft) => {
-			talk.actions.dropDraft(draft);
-			viewer.current?.clearSelectedLines();
-		},
-		sendDraft: async (draft) => {
-			const posted = await talk.actions.sendDraft(draft);
-			if (posted) viewer.current?.clearSelectedLines();
-			return posted;
-		},
 		showLines: (thread) => {
 			if (thread.line !== null)
 				markLines(
@@ -2294,8 +2289,10 @@ function Diff({
 			...(talkRef.current && {
 				enableGutterUtility: true,
 				enableLineSelection: true,
+				// The viewer marks the lines it took once this returns, so the
+				// box opens after that and unmarks them.
 				onGutterUtilityClick: (range: SelectedLineRange, context: Context) =>
-					startDraftRef.current(context.item.id, range),
+					queueMicrotask(() => startDraftRef.current(context.item.id, range)),
 			}),
 			// The call sites of a declaration, or the review comments on a
 			// line, in a row under it.

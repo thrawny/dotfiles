@@ -25,6 +25,8 @@ export type Draft = {
 	side: DiffSide;
 	line: number;
 	anchor: CommentAnchor;
+	// The head commit whose diff the lines were picked in.
+	commitId: string;
 	text: string;
 	posting: boolean;
 	error: string | null;
@@ -32,6 +34,8 @@ export type Draft = {
 	cut: boolean;
 	// The box takes the cursor the next time it is drawn.
 	focus: boolean;
+	// Counts each time the box is asked for, so its row is drawn again.
+	opened: number;
 };
 
 type Reply = {
@@ -88,6 +92,8 @@ export function liveActions(now: { current: TalkActions | null }): TalkActions {
 export type Talk = {
 	on: boolean;
 	toggle: () => void;
+	// The head commit of the pull request as the page shows it.
+	headSha: string;
 	data: Discussion | null;
 	loading: boolean;
 	error: string | null;
@@ -106,12 +112,13 @@ type Loaded = {
 
 // The discussion of one pull request. `pr` is the pull request as it last
 // loaded: the discussion loads again whenever it does, as after a review or
-// when the page shows again.
+// when the page shows again. `reloadPr` loads the pull request again.
 export function useTalk(
 	repo: string,
 	number: number,
 	pr: Loaded | null,
 	active: boolean,
+	reloadPr: () => Promise<unknown>,
 ): Talk {
 	// The reviewer's choice holds for every pull request.
 	const [on, setOn] = useState(() => saved("mc-discussion") === "1");
@@ -129,6 +136,8 @@ export function useTalk(
 	const redraw = () => setTick((n) => n + 1);
 	// Only the newest answer counts.
 	const asked = useRef(0);
+	// The head commit the page was last found behind.
+	const behind = useRef("");
 	const load = async () => {
 		const mine = ++asked.current;
 		setState((old) => ({ ...old, loading: true, error: null }));
@@ -136,8 +145,18 @@ export function useTalk(
 			const res = await fetch(`/api/pr/${repo}/${number}/discussion`);
 			const json = (await res.json()) as Discussion & { error?: string };
 			if (!res.ok) throw new Error(json.error ?? `HTTP ${res.status}`);
+			if (mine !== asked.current) return;
+			// The threads' lines are the newest commit's. A page that shows an
+			// older one loads the pull request again, once for each new commit,
+			// and that loads the discussion again.
+			const stale =
+				!!pr && json.headSha !== pr.headSha && behind.current !== json.headSha;
+			setState({ data: json, loading: stale, error: null });
+			if (!stale) return;
+			behind.current = json.headSha;
+			await reloadPr();
 			if (mine === asked.current)
-				setState({ data: json, loading: false, error: null });
+				setState((old) => ({ ...old, loading: false }));
 		} catch (error) {
 			if (mine === asked.current)
 				setState((old) => ({
@@ -234,7 +253,7 @@ export function useTalk(
 			const posted = await send(draft, {
 				kind: "thread",
 				body: draft.text,
-				commitId: pr?.headSha ?? "",
+				commitId: draft.commitId,
 				path: draft.path,
 				anchor: draft.anchor,
 			});
@@ -249,6 +268,7 @@ export function useTalk(
 			save("mc-discussion", on ? "0" : "1");
 			setOn(!on);
 		},
+		headSha: pr?.headSha ?? "",
 		...state,
 		ui,
 		tick,
@@ -290,6 +310,14 @@ export const threadRow = (thread: Thread) =>
 		? { side: "RIGHT" as DiffSide, line: 0 }
 		: { side: thread.side, line: thread.line };
 
+// A short number for a text, to tell when a comment was edited.
+function hash(text: string) {
+	let sum = 5381;
+	for (let i = 0; i < text.length; i++)
+		sum = (Math.imul(sum, 33) ^ text.charCodeAt(i)) >>> 0;
+	return sum;
+}
+
 // What a redraw of a row depends on, so a row with nothing new stays as it
 // is, with the cursor in its box.
 export function talkLook(threads: Thread[], draft: Draft | null, ui: TalkUi) {
@@ -298,14 +326,20 @@ export function talkLook(threads: Thread[], draft: Draft | null, ui: TalkUi) {
 		return [
 			thread.id,
 			thread.resolved,
+			thread.outdated,
+			thread.startLine,
+			thread.line,
 			ui.folds.get(thread.id),
 			thread.comments
-				.map((c) => `${c.id}${c.pending}${c.bodyHTML.length}`)
+				.map((c) => `${c.id}${c.pending}${hash(c.bodyHTML)}`)
 				.join(),
 			reply ? `${reply.posting}${reply.error}` : "",
 		].join(":");
 	});
-	if (draft) parts.push(`draft:${draft.posting}:${draft.error}:${draft.cut}`);
+	if (draft)
+		parts.push(
+			`draft:${draft.opened}:${draft.posting}:${draft.error}:${draft.cut}`,
+		);
 	return parts.join("|");
 }
 
@@ -620,6 +654,8 @@ function LooseThread({ thread, talk }: { thread: Thread; talk: Talk }) {
 // diff does not show.
 export function Conversation({ talk, loose }: { talk: Talk; loose: Thread[] }) {
 	const { data } = talk;
+	// The threads wait until the page shows the commit their lines are on.
+	const behind = !!data && !!talk.headSha && data.headSha !== talk.headSha;
 	return (
 		<section class="conversation">
 			<div class="conversation-column">
@@ -629,6 +665,12 @@ export function Conversation({ talk, loose }: { talk: Talk; loose: Thread[] }) {
 				</h2>
 				{talk.error && (
 					<p class="error">Could not load the discussion: {talk.error}</p>
+				)}
+				{behind && !talk.loading && (
+					<p class="error">
+						The pull request has new commits. Reload the page to see the
+						comments on the diff.
+					</p>
 				)}
 				{data && data.timeline.length === 0 && loose.length === 0 && (
 					<p class="muted">No comments or reviews.</p>

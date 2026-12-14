@@ -580,12 +580,16 @@ async function prDiscussion(repo: string, numberText: string) {
 		return Response.json({ error: "Bad pull request" }, { status: 400 });
 	const secret = token();
 	const gh = client(secret);
-	const [raw, threads, entries] = await Promise.all([
-		lookUp(secret, repo, number),
+	// First, since GitHub answers a question about a missing pull request
+	// with an error.
+	const raw = await lookUp(secret, repo, number);
+	if (!raw)
+		return Response.json({ error: "Pull request not found" }, { status: 404 });
+	const [threads, entries] = await Promise.all([
 		reviewThreads(gh, org, repo, number),
 		timeline(gh, org, repo, number),
 	]);
-	if (!raw || !entries)
+	if (!entries)
 		return Response.json({ error: "Pull request not found" }, { status: 404 });
 	const discussion: Discussion = {
 		headSha: raw.headRefOid,
