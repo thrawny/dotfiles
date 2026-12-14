@@ -13,8 +13,7 @@ let
   llmPkgs = llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
   preferences = import ../../lib/t3code-preferences.nix {
     inherit pkgs;
-    # The desktop app uses the terminal's font everywhere.
-    font = lib.head (lib.toList config.programs.ghostty.settings.font-family);
+    inherit (cfg) font;
   };
   desktopClient = import ../../lib/t3code-desktop-client.nix { inherit lib pkgs; };
   providerWithDirenv =
@@ -53,6 +52,13 @@ in
       type = lib.types.port;
       default = 4773;
       description = "Loopback port for the T3 Code server.";
+    };
+    font = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      # The desktop app uses the terminal's font everywhere.
+      default = lib.head (lib.toList config.programs.ghostty.settings.font-family);
+      defaultText = lib.literalExpression "the first Ghostty font-family";
+      description = "Font the desktop app uses everywhere. Null keeps the fonts chosen in the app.";
     };
   };
 

@@ -220,6 +220,8 @@ in
       "moto-wrap"
     ];
     dotfiles.t3code.enable = true;
+    # Jonas reads the app more easily in its default fonts, chosen in the app.
+    dotfiles.t3code.font = null;
     dotfiles.desktopShell = "dux";
     programs.ghostty.settings.font-size = 11;
 
