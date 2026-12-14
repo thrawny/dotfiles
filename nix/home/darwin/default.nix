@@ -24,6 +24,19 @@
     package = null;
   };
 
+  # Determinate's daemon has no `nix.gc` of its own, so a weekly user agent
+  # expires Home Manager generations and then collects the store, both after
+  # 14 days. The NixOS hosts do the same through `nix.gc` in modules/default.nix.
+  services.home-manager.autoExpire = {
+    enable = true;
+    frequency = "weekly";
+    timestamp = "-14 days";
+    store = {
+      cleanup = true;
+      options = "--delete-older-than 14d";
+    };
+  };
+
   # Force XDG paths on macOS (apps default to ~/Library/Application Support/ otherwise)
   xdg.enable = true;
 
