@@ -269,8 +269,10 @@ type Note = SiteNote | TalkNote;
 const viewerSide = (side: DiffSide) =>
 	side === "LEFT" ? ("deletions" as const) : ("additions" as const);
 
-// A row of the diff with an open thread, for the keys that go through them.
-type Stop = { id: string; side: DiffSide; line: number };
+// A row of the diff to scroll to: one with an open thread, for the keys
+// that go through them, or one with a new comment box. `near` scrolls only
+// as far as it takes to show a line.
+type Stop = { id: string; side: DiffSide; line: number; near?: boolean };
 
 // Call sites in a row of one file, as one piece of its text.
 type Snippet = Omit<CallSite, "line"> & { hits: number[] };
@@ -2109,8 +2111,14 @@ function Diff({
 			setOneFile(false);
 	};
 	// Opens a box to write a comment in: on the lines picked, or on the file
-	// without any. A box already on that row takes the cursor again.
-	const startDraft = (id: string, range: SelectedLineRange | null) => {
+	// without any. A box already on that row takes the cursor again. `reveal`
+	// scrolls to lines that may be off screen, as the c key's can be. A
+	// file's own box is at its top, which is scrolled to.
+	const startDraft = (
+		id: string,
+		range: SelectedLineRange | null,
+		reveal = false,
+	) => {
 		const entry = byId.get(id);
 		const file = entry?.file;
 		if (!talk || !entry || !file || staysShut(entry)) return;
@@ -2155,6 +2163,13 @@ function Diff({
 		});
 		expand(id);
 		leaveRendered(id);
+		if (!range || reveal)
+			pendingStop.current = {
+				id,
+				side: place.side,
+				line: place.line,
+				near: true,
+			};
 		talk.redraw();
 	};
 	const startDraftRef = useRef(startDraft);
@@ -2641,7 +2656,7 @@ function Diff({
 						items.find((item) => item.id === stop.id)?.type === "diff"
 							? viewerSide(stop.side)
 							: undefined,
-					align: "center",
+					align: stop.near ? "nearest" : "center",
 					behavior: "instant",
 				});
 		};
@@ -2855,7 +2870,7 @@ function Diff({
 			else if (event.key === "c" && talk) {
 				// On the lines marked, else on the current file.
 				const marked = viewer.current?.getSelectedLines();
-				if (marked) startDraft(marked.id, marked.range);
+				if (marked) startDraft(marked.id, marked.range, true);
 				else if (entries[current]) startDraft(entries[current].id, null);
 				else return;
 			} else if ((event.key === "t" || event.key === "T") && talk)

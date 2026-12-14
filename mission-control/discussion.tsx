@@ -152,6 +152,8 @@ export function useTalk(
 			// The threads' lines are the newest commit's. A page that shows an
 			// older one loads the pull request again, once for each new commit,
 			// and that loads the discussion again.
+			// A page that is in step may fall behind again.
+			if (json.headSha === pr?.headSha) behind.current = "";
 			const stale =
 				!!pr && json.headSha !== pr.headSha && behind.current !== json.headSha;
 			setState({ data: json, loading: stale, error: null });
@@ -198,7 +200,12 @@ export function useTalk(
 	// again. A refusal stays in the box with the text. An empty box, or one
 	// that is posting, sends nothing.
 	const send = async (
-		box: { text: string; posting: boolean; error: string | null },
+		box: {
+			text: string;
+			posting: boolean;
+			error: string | null;
+			focus: boolean;
+		},
 		comment: CommentRequest,
 		posted: () => void,
 	): Promise<"posted" | "refused" | "nothing"> => {
@@ -213,11 +220,20 @@ export function useTalk(
 			return "posted";
 		} catch (error) {
 			box.error = (error as Error).message;
+			// The box was drawn again while it posted, without the cursor.
+			box.focus = true;
 			return "refused";
 		} finally {
 			box.posting = false;
 			redraw();
 		}
+	};
+
+	// Loads the discussion, and the pull request when it has new commits,
+	// also when that was tried before.
+	const reload = () => {
+		behind.current = "";
+		void load();
 	};
 
 	const actions: TalkActions = {
@@ -269,7 +285,7 @@ export function useTalk(
 			);
 			// A refusal may mean new commits: the load brings the page up to
 			// them, and the lines can be picked again in the new diff.
-			if (result === "refused") void load();
+			if (result === "refused") reload();
 			return result === "posted";
 		},
 	};
@@ -285,10 +301,7 @@ export function useTalk(
 		ui,
 		tick,
 		redraw,
-		reload: () => {
-			behind.current = "";
-			void load();
-		},
+		reload,
 		actions,
 	};
 }
@@ -372,14 +385,36 @@ function linesText(
 const textOf = (html: string) =>
 	new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
 
-// The cursor goes into a box once the viewer has put its row on the page.
-function focusSoon(input: HTMLTextAreaElement, tries = 10) {
+// The cursor goes into a box once the viewer has put its row on the page,
+// which can take a few frames.
+function focusSoon(input: HTMLTextAreaElement, tries = 20) {
 	requestAnimationFrame(() => {
-		if (input.isConnected) {
-			input.focus();
+		input.focus();
+		if (document.activeElement === input)
 			input.setSelectionRange(input.value.length, input.value.length);
-		} else if (tries > 0) focusSoon(input, tries - 1);
+		else if (tries > 0) focusSoon(input, tries - 1);
 	});
+}
+
+// The textarea each box was last drawn with, and the box the cursor was
+// last in, until the reviewer took it out: with Escape or Tab, or with a
+// press elsewhere. A blur does not tell, since the viewer blurs a row it
+// draws again.
+const inputs = new WeakMap<object, HTMLTextAreaElement>();
+let lastFocused: object | null = null;
+let watchingPresses = false;
+
+function watchPresses() {
+	if (watchingPresses) return;
+	watchingPresses = true;
+	document.addEventListener(
+		"pointerdown",
+		(event) => {
+			if (lastFocused && event.composedPath()[0] !== inputs.get(lastFocused))
+				lastFocused = null;
+		},
+		true,
+	);
 }
 
 // A box to write a comment in. Command or Control with Enter posts it.
@@ -419,15 +454,29 @@ function composer(
 		} else if (event.key === "Escape") {
 			event.preventDefault();
 			event.stopPropagation();
+			lastFocused = null;
 			if (input.value.trim()) input.blur();
 			else on.drop();
-		}
+		} else if (event.key === "Tab") lastFocused = null;
 	};
 	const row = el("div", "row", "");
 	if (box.error) row.append(el("span", "refused", box.error));
 	row.append(drop, send);
 	form.append(input, row);
-	if (box.focus) {
+	watchPresses();
+	input.onfocus = () => {
+		lastFocused = box;
+	};
+	// A box drawn again keeps the cursor it had, also when its old textarea
+	// is gone from the page already: keys typed outside a box are the
+	// review's shortcuts.
+	const at = document.activeElement;
+	const had =
+		lastFocused === box &&
+		(!at || at === document.body || at === inputs.get(box));
+	inputs.set(box, input);
+	// A box that is posting takes no cursor. It asks for it if refused.
+	if ((box.focus || had) && !box.posting) {
 		box.focus = false;
 		focusSoon(input);
 	}
