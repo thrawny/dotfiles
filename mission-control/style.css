@@ -1370,3 +1370,9 @@ body.review-mode {
 	background: none;
 	margin-bottom: 0.4rem;
 }
+.conversation .link {
+	border: 0;
+	background: none;
+	padding: 0;
+	color: var(--accent);
+}

@@ -356,7 +356,7 @@ query($org: String!, $repo: String!, $number: Int!, $after: String) {
       pageInfo { hasNextPage endCursor }
       nodes {
         id isResolved isOutdated path subjectType
-        line startLine originalLine diffSide startDiffSide
+        line startLine originalLine originalStartLine diffSide startDiffSide
         comments(first: 50) {
           nodes { id databaseId state createdAt url bodyHTML ${AUTHOR} }
         }

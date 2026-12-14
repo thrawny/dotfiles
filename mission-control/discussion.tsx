@@ -101,6 +101,9 @@ export type Talk = {
 	// Counts up when a row has to be drawn again.
 	tick: number;
 	redraw: () => void;
+	// Loads the discussion again, and the pull request when it has new
+	// commits, also after that failed before.
+	reload: () => void;
 	actions: TalkActions;
 };
 
@@ -191,22 +194,26 @@ export function useTalk(
 		if (!res.ok) throw new Error(json.error ?? `HTTP ${res.status}`);
 	};
 	// Posts what a box holds, then loads the threads, so the comment shows
-	// where the box was. A refusal stays in the box with the text.
+	// where the box was. `posted` puts the box away before the row is drawn
+	// again. A refusal stays in the box with the text. An empty box, or one
+	// that is posting, sends nothing.
 	const send = async (
 		box: { text: string; posting: boolean; error: string | null },
 		comment: CommentRequest,
-	) => {
-		if (box.posting || !box.text.trim()) return false;
+		posted: () => void,
+	): Promise<"posted" | "refused" | "nothing"> => {
+		if (box.posting || !box.text.trim()) return "nothing";
 		box.posting = true;
 		box.error = null;
 		redraw();
 		try {
 			await post(comment);
 			await load();
-			return true;
+			posted();
+			return "posted";
 		} catch (error) {
 			box.error = (error as Error).message;
-			return false;
+			return "refused";
 		} finally {
 			box.posting = false;
 			redraw();
@@ -238,30 +245,32 @@ export function useTalk(
 		sendReply: async (thread) => {
 			const reply = ui.replies.get(thread.id);
 			if (!reply || thread.replyTo === null) return;
-			const posted = await send(reply, {
-				kind: "reply",
-				body: reply.text,
-				inReplyTo: thread.replyTo,
-			});
-			if (posted) ui.replies.delete(thread.id);
+			await send(
+				reply,
+				{ kind: "reply", body: reply.text, inReplyTo: thread.replyTo },
+				() => ui.replies.delete(thread.id),
+			);
 		},
 		dropDraft: (draft) => {
 			ui.drafts.delete(rowKey(draft.path, draft.side, draft.line));
 			redraw();
 		},
 		sendDraft: async (draft) => {
-			const posted = await send(draft, {
-				kind: "thread",
-				body: draft.text,
-				commitId: draft.commitId,
-				path: draft.path,
-				anchor: draft.anchor,
-			});
-			if (posted) ui.drafts.delete(rowKey(draft.path, draft.side, draft.line));
+			const result = await send(
+				draft,
+				{
+					kind: "thread",
+					body: draft.text,
+					commitId: draft.commitId,
+					path: draft.path,
+					anchor: draft.anchor,
+				},
+				() => ui.drafts.delete(rowKey(draft.path, draft.side, draft.line)),
+			);
 			// A refusal may mean new commits: the load brings the page up to
 			// them, and the lines can be picked again in the new diff.
-			else void load();
-			return posted;
+			if (result === "refused") void load();
+			return result === "posted";
 		},
 	};
 
@@ -276,6 +285,10 @@ export function useTalk(
 		ui,
 		tick,
 		redraw,
+		reload: () => {
+			behind.current = "";
+			void load();
+		},
 		actions,
 	};
 }
@@ -482,7 +495,9 @@ export function threadBox(
 	const lines =
 		thread.subject === "file"
 			? "File"
-			: linesText(thread.line ?? thread.originalLine, thread.startLine);
+			: thread.line === null
+				? linesText(thread.originalLine, thread.originalStartLine)
+				: linesText(thread.line, thread.startLine);
 	if (loose) fold.append(el("span", "thread-path", thread.path));
 	const where = el("button", "thread-where", lines) as HTMLButtonElement;
 	where.type = "button";
@@ -681,8 +696,11 @@ export function Conversation({ talk, loose }: { talk: Talk; loose: Thread[] }) {
 				)}
 				{behind && !talk.loading && (
 					<p class="error">
-						The pull request has new commits. Reload the page to see the
-						comments on the diff.
+						The pull request has new commits that this page could not load, so
+						the comments on the diff wait.{" "}
+						<button type="button" class="link" onClick={talk.reload}>
+							Load them
+						</button>
 					</p>
 				)}
 				{data && data.timeline.length === 0 && loose.length === 0 && (

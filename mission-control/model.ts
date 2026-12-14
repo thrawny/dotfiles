@@ -679,6 +679,7 @@ export type RawThread = {
 	line: number | null;
 	startLine: number | null;
 	originalLine: number | null;
+	originalStartLine: number | null;
 	diffSide: DiffSide;
 	startDiffSide: DiffSide | null;
 	comments: {
@@ -732,8 +733,8 @@ export type ThreadComment = {
 };
 
 // A thread of review comments on a file or on lines of its diff. `line` is
-// null when the lines are no longer in the diff. The line it was written on
-// is then in `originalLine`.
+// null when the lines are no longer in the diff. The lines it was written
+// on are then `originalStartLine` to `originalLine`.
 export type Thread = {
 	id: string;
 	path: string;
@@ -745,6 +746,7 @@ export type Thread = {
 	startLine: number | null;
 	startSide: DiffSide | null;
 	originalLine: number | null;
+	originalStartLine: number | null;
 	// The REST id of the first comment, which a reply names. Null when the
 	// thread takes no reply from here.
 	replyTo: number | null;
@@ -799,6 +801,7 @@ export function toThread(raw: RawThread): Thread {
 		startLine: raw.startLine,
 		startSide: raw.startDiffSide,
 		originalLine: raw.originalLine,
+		originalStartLine: raw.originalStartLine,
 		// A thread that starts in a review not yet submitted is answered on
 		// GitHub, in that review.
 		replyTo:
