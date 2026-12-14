@@ -454,7 +454,9 @@ export function fileTotals(files: PRFile[]) {
 export const REVIEW_EVENTS = ["APPROVE", "REQUEST_CHANGES", "COMMENT"] as const;
 export type ReviewEvent = (typeof REVIEW_EVENTS)[number];
 
-export type ReviewWrite = {
+// What every write from the page carries, and what the server holds to
+// check it against.
+export type PageWrite = {
 	// What the page sent.
 	contentType: string | null;
 	origin: string | null;
@@ -469,26 +471,39 @@ export type ReviewWrite = {
 	headSha: string;
 };
 
+export type ReviewWrite = PageWrite;
+
+type Refusal = { ok: false; status: number; reason: string };
+
 export type ReviewVerdict =
 	| { ok: true; event: ReviewEvent; body: string; commitId: string }
-	| { ok: false; status: number; reason: string };
+	| Refusal;
 
-// Whether the page may post this review. Only the page itself may write:
-// it holds the startup token and runs on an allowed origin. The review goes
-// on a team member's PR, never the viewer's own, and only on the commit the
-// viewer read.
-export function checkReviewWrite(w: ReviewWrite): ReviewVerdict {
-	const refuse = (status: number, reason: string): ReviewVerdict => ({
-		ok: false,
-		status,
-		reason,
-	});
+const refuse = (status: number, reason: string): Refusal => ({
+	ok: false,
+	status,
+	reason,
+});
+
+const sameLogin = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+// Only the page itself may write: it holds the startup token, runs on an
+// allowed origin and sends JSON, which a page on another site cannot.
+function checkPage(w: PageWrite): Refusal | null {
 	if (!w.token || w.token !== w.expectedToken)
 		return refuse(403, "bad or missing token");
 	if (!w.origin || !w.allowedOrigins.includes(w.origin))
 		return refuse(403, "origin not allowed");
 	if (!w.contentType?.toLowerCase().startsWith("application/json"))
 		return refuse(415, "body must be JSON");
+	return null;
+}
+
+// Whether the page may post this review. The review goes on a team member's
+// PR, never the viewer's own, and only on the commit the viewer read.
+export function checkReviewWrite(w: ReviewWrite): ReviewVerdict {
+	const refused = checkPage(w);
+	if (refused) return refused;
 	const request = (w.request ?? {}) as Record<string, unknown>;
 	const { event, body, commitId } = request;
 	if (!REVIEW_EVENTS.includes(event as ReviewEvent))
@@ -498,12 +513,339 @@ export function checkReviewWrite(w: ReviewWrite): ReviewVerdict {
 		return refuse(400, "a comment or change request needs a body");
 	if (typeof commitId !== "string" || !commitId)
 		return refuse(400, "missing commit");
-	const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-	if (!w.members.some((m) => same(m, w.author)))
+	if (!w.members.some((m) => sameLogin(m, w.author)))
 		return refuse(403, "not a team pull request");
-	if (same(w.author, w.viewer))
+	if (sameLogin(w.author, w.viewer))
 		return refuse(403, "cannot review your own pull request");
 	if (commitId !== w.headSha)
 		return refuse(409, "the pull request has new commits; reload the page");
 	return { ok: true, event: event as ReviewEvent, body, commitId };
+}
+
+// A side of a diff, as GitHub names it: LEFT is the base, RIGHT the head.
+export type DiffSide = "LEFT" | "RIGHT";
+
+// A row of a unified diff: its hunk, and the line it is on each side. A
+// removed line has no head line, an added line no base line.
+export type PatchRow = { hunk: number; old: number | null; new: number | null };
+
+// The rows of a file's patch, in the order the diff shows them.
+export function patchRows(patch: string): PatchRow[] {
+	const rows: PatchRow[] = [];
+	const lines = patch.split("\n");
+	// A patch that ends in a newline has no row after it.
+	if (lines.at(-1) === "") lines.pop();
+	let hunk = -1;
+	let old = 0;
+	let head = 0;
+	for (const text of lines) {
+		const header = text.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
+		if (header) {
+			hunk++;
+			old = Number(header[1]);
+			head = Number(header[2]);
+		} else if (hunk < 0 || text.startsWith("\\")) {
+			/* Text before the first hunk, or "\ No newline at end of file". */
+		} else if (text.startsWith("-")) rows.push({ hunk, old: old++, new: null });
+		else if (text.startsWith("+")) rows.push({ hunk, old: null, new: head++ });
+		else rows.push({ hunk, old: old++, new: head++ });
+	}
+	return rows;
+}
+
+export type LineRef = { side: DiffSide; line: number };
+
+// The row a line of one side is on, or -1 when the diff does not show it.
+export function rowOf(rows: PatchRow[], ref: LineRef): number {
+	return rows.findIndex((row) =>
+		ref.side === "LEFT" ? row.old === ref.line : row.new === ref.line,
+	);
+}
+
+// Where a comment sits: on a whole file, or on a line or a range of lines of
+// its diff. A range ends at `line` and starts at `startLine`.
+export type CommentAnchor =
+	| { subject: "file" }
+	| {
+			subject: "line";
+			line: number;
+			side: DiffSide;
+			startLine?: number;
+			startSide?: DiffSide;
+	  };
+
+// The anchor for the rows between two lines of a diff, whichever was picked
+// first. GitHub takes a range within one hunk only, so null when the ends
+// are in two hunks, or when the diff does not show one of them.
+export function lineAnchor(
+	rows: PatchRow[],
+	from: LineRef,
+	to: LineRef,
+): CommentAnchor | null {
+	const a = rowOf(rows, from);
+	const b = rowOf(rows, to);
+	if (a < 0 || b < 0 || rows[a].hunk !== rows[b].hunk) return null;
+	const [start, end] = a <= b ? [from, to] : [to, from];
+	if (a === b) return { subject: "line", line: end.line, side: end.side };
+	return {
+		subject: "line",
+		line: end.line,
+		side: end.side,
+		startLine: start.line,
+		startSide: start.side,
+	};
+}
+
+// A comment the page asks to post: a new thread on a file or on lines of
+// its diff, or a reply to a thread, named by the REST id of its first
+// comment.
+export type CommentRequest =
+	| {
+			kind: "thread";
+			body: string;
+			commitId: string;
+			path: string;
+			anchor: CommentAnchor;
+	  }
+	| { kind: "reply"; body: string; inReplyTo: number };
+
+export type CommentVerdict = { ok: true; comment: CommentRequest } | Refusal;
+
+const isLineNumber = (value: unknown): value is number =>
+	Number.isSafeInteger(value) && (value as number) > 0;
+const isSide = (value: unknown): value is DiffSide =>
+	value === "LEFT" || value === "RIGHT";
+
+function readAnchor(value: unknown): CommentAnchor | null {
+	const anchor = (value ?? {}) as Record<string, unknown>;
+	if (anchor.subject === "file") return { subject: "file" };
+	if (anchor.subject !== "line") return null;
+	const { line, side, startLine, startSide } = anchor;
+	if (!isLineNumber(line) || !isSide(side)) return null;
+	if (startLine === undefined && startSide === undefined)
+		return { subject: "line", line, side };
+	if (!isLineNumber(startLine) || !isSide(startSide)) return null;
+	return { subject: "line", line, side, startLine, startSide };
+}
+
+// Whether the page may post this comment. A comment goes on a team member's
+// PR or on the viewer's own. A new thread goes only on the commit the viewer
+// read, since its lines are that commit's. A reply has no lines.
+export function checkCommentWrite(w: PageWrite): CommentVerdict {
+	const refused = checkPage(w);
+	if (refused) return refused;
+	const request = (w.request ?? {}) as Record<string, unknown>;
+	const { kind, body } = request;
+	if (typeof body !== "string" || !body.trim())
+		return refuse(400, "a comment needs a body");
+	if (
+		!sameLogin(w.author, w.viewer) &&
+		!w.members.some((m) => sameLogin(m, w.author))
+	)
+		return refuse(403, "not a team pull request");
+	if (kind === "reply") {
+		const { inReplyTo } = request;
+		if (!isLineNumber(inReplyTo)) return refuse(400, "missing thread");
+		return { ok: true, comment: { kind, body, inReplyTo } };
+	}
+	if (kind !== "thread") return refuse(400, "unknown kind of comment");
+	const { commitId, path } = request;
+	if (typeof path !== "string" || !path) return refuse(400, "missing file");
+	const anchor = readAnchor(request.anchor);
+	if (!anchor) return refuse(400, "bad lines");
+	if (typeof commitId !== "string" || !commitId)
+		return refuse(400, "missing commit");
+	if (commitId !== w.headSha)
+		return refuse(
+			409,
+			"the pull request has new commits; copy your text and reload the page",
+		);
+	return { ok: true, comment: { kind, body, commitId, path, anchor } };
+}
+
+// Who wrote a comment, as GitHub's GraphQL API names them.
+export type RawActor = {
+	__typename: string;
+	login: string;
+	avatarUrl: string;
+} | null;
+
+export type RawThread = {
+	id: string;
+	isResolved: boolean;
+	isOutdated: boolean;
+	path: string;
+	subjectType: "LINE" | "FILE";
+	line: number | null;
+	startLine: number | null;
+	originalLine: number | null;
+	diffSide: DiffSide;
+	startDiffSide: DiffSide | null;
+	comments: {
+		nodes: {
+			id: string;
+			databaseId: number | null;
+			state: string;
+			createdAt: string;
+			url: string;
+			bodyHTML: string;
+			author: RawActor;
+		}[];
+	};
+};
+
+export type RawTimeline = {
+	comments: {
+		nodes: {
+			id: string;
+			createdAt: string;
+			url: string;
+			bodyHTML: string;
+			isMinimized: boolean;
+			author: RawActor;
+		}[];
+	};
+	reviews: {
+		nodes: {
+			id: string;
+			state: string;
+			submittedAt: string | null;
+			createdAt: string;
+			url: string;
+			bodyHTML: string;
+			author: RawActor;
+			comments: { totalCount: number };
+		}[];
+	};
+};
+
+export type Author = { login: string; avatarUrl: string; bot: boolean };
+
+export type ThreadComment = {
+	id: string;
+	author: Author;
+	bodyHTML: string;
+	createdAt: string;
+	url: string;
+	// Part of a review the viewer started on GitHub and has not submitted.
+	pending: boolean;
+};
+
+// A thread of review comments on a file or on lines of its diff. `line` is
+// null when the lines are no longer in the diff. The line it was written on
+// is then in `originalLine`.
+export type Thread = {
+	id: string;
+	path: string;
+	resolved: boolean;
+	outdated: boolean;
+	subject: "line" | "file";
+	line: number | null;
+	side: DiffSide;
+	startLine: number | null;
+	startSide: DiffSide | null;
+	originalLine: number | null;
+	// The REST id of the first comment, which a reply names.
+	replyTo: number | null;
+	comments: ThreadComment[];
+};
+
+export type ReviewState =
+	| "APPROVED"
+	| "CHANGES_REQUESTED"
+	| "COMMENTED"
+	| "DISMISSED";
+
+// An entry of the pull request's conversation: a comment, or a review with
+// its summary.
+export type TimelineEntry = {
+	id: string;
+	// The review's verdict, or null for a comment.
+	state: ReviewState | null;
+	author: Author;
+	bodyHTML: string;
+	at: string;
+	url: string;
+	// Starts closed: a bot wrote it, or someone hid it on GitHub.
+	folded: boolean;
+	// The comments the review left on the diff.
+	lineComments: number;
+};
+
+export type Discussion = {
+	headSha: string;
+	threads: Thread[];
+	timeline: TimelineEntry[];
+};
+
+function toAuthor(raw: RawActor): Author {
+	return {
+		login: raw?.login ?? "ghost",
+		avatarUrl: raw?.avatarUrl ?? "",
+		bot: raw?.__typename === "Bot",
+	};
+}
+
+export function toThread(raw: RawThread): Thread {
+	return {
+		id: raw.id,
+		path: raw.path,
+		resolved: raw.isResolved,
+		outdated: raw.isOutdated,
+		subject: raw.subjectType === "FILE" ? "file" : "line",
+		line: raw.line,
+		side: raw.diffSide,
+		startLine: raw.startLine,
+		startSide: raw.startDiffSide,
+		originalLine: raw.originalLine,
+		replyTo: raw.comments.nodes[0]?.databaseId ?? null,
+		comments: raw.comments.nodes.map((c) => ({
+			id: c.id,
+			author: toAuthor(c.author),
+			bodyHTML: c.bodyHTML,
+			createdAt: c.createdAt,
+			url: c.url,
+			pending: c.state === "PENDING",
+		})),
+	};
+}
+
+// The conversation, oldest first. A review that only carries comments on the
+// diff is left out: those show in the diff. So is a review not yet submitted.
+export function toTimeline(raw: RawTimeline): TimelineEntry[] {
+	const comments = raw.comments.nodes.map((c): TimelineEntry => {
+		const author = toAuthor(c.author);
+		return {
+			id: c.id,
+			state: null,
+			author,
+			bodyHTML: c.bodyHTML,
+			at: c.createdAt,
+			url: c.url,
+			folded: author.bot || c.isMinimized,
+			lineComments: 0,
+		};
+	});
+	const reviews = raw.reviews.nodes
+		.filter(
+			(r) =>
+				r.state !== "PENDING" &&
+				(r.state !== "COMMENTED" || r.bodyHTML.trim() !== ""),
+		)
+		.map((r): TimelineEntry => {
+			const author = toAuthor(r.author);
+			return {
+				id: r.id,
+				state: r.state as ReviewState,
+				author,
+				bodyHTML: r.bodyHTML,
+				at: r.submittedAt ?? r.createdAt,
+				url: r.url,
+				folded: author.bot,
+				lineComments: r.comments.totalCount,
+			};
+		});
+	return [...comments, ...reviews].sort(
+		(a, b) => Date.parse(a.at) - Date.parse(b.at),
+	);
 }

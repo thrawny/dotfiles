@@ -1,12 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import {
 	botReviewState,
+	type CommentAnchor,
+	type CommentRequest,
+	checkCommentWrite,
 	checkReviewWrite,
 	GENERATED_GLOBS,
 	isGenerated,
 	jiraKey,
+	lineAnchor,
 	matchesGlob,
 	parseGitattributes,
+	patchRows,
 	type RawPR,
 	type ReviewWrite,
 	toPR,
@@ -277,5 +282,125 @@ describe("checkReviewWrite", () => {
 	});
 	test("refuses when the head moved since the page loaded", () => {
 		expect(status(write({ headSha: "def" }))).toBe(409);
+	});
+});
+
+describe("lineAnchor", () => {
+	// Head lines 10 to 13 in the first hunk, with base line 11 removed and
+	// head line 11 added, then a second hunk at line 40.
+	const rows = patchRows(
+		[
+			"@@ -10,3 +10,4 @@ func a() {",
+			" ten",
+			"-old eleven",
+			"+new eleven",
+			"+twelve",
+			" thirteen",
+			"\\ No newline at end of file",
+			"@@ -40,2 +41,2 @@",
+			" forty-one",
+			"-gone",
+			"+forty-two",
+		].join("\n"),
+	);
+	test("one line is a comment on that line of its side", () => {
+		const removed = { side: "LEFT", line: 11 } as const;
+		expect(lineAnchor(rows, removed, removed)).toEqual({
+			subject: "line",
+			line: 11,
+			side: "LEFT",
+		});
+	});
+	test("a range runs down the diff, whichever end was picked first", () => {
+		const anchor: CommentAnchor = {
+			subject: "line",
+			startLine: 11,
+			startSide: "LEFT",
+			line: 13,
+			side: "RIGHT",
+		};
+		const removed = { side: "LEFT", line: 11 } as const;
+		const context = { side: "RIGHT", line: 13 } as const;
+		expect(lineAnchor(rows, removed, context)).toEqual(anchor);
+		expect(lineAnchor(rows, context, removed)).toEqual(anchor);
+	});
+	test("no anchor across two hunks, or on a line the diff leaves out", () => {
+		const first = { side: "RIGHT", line: 12 } as const;
+		expect(lineAnchor(rows, first, { side: "RIGHT", line: 42 })).toBeNull();
+		expect(lineAnchor(rows, first, { side: "RIGHT", line: 20 })).toBeNull();
+		// The second hunk's removed line is base line 41, not head line 41.
+		expect(
+			lineAnchor(rows, { side: "LEFT", line: 41 }, { side: "RIGHT", line: 42 }),
+		).toEqual({
+			subject: "line",
+			startLine: 41,
+			startSide: "LEFT",
+			line: 42,
+			side: "RIGHT",
+		});
+	});
+});
+
+describe("checkCommentWrite", () => {
+	const thread: CommentRequest = {
+		kind: "thread",
+		body: "Why?",
+		commitId: "abc",
+		path: "a.ts",
+		anchor: { subject: "line", line: 3, side: "RIGHT" },
+	};
+	const write = (patch: Partial<ReviewWrite> = {}): ReviewWrite => ({
+		contentType: "application/json",
+		origin: "https://mc.localhost:1355",
+		token: "secret",
+		request: thread,
+		expectedToken: "secret",
+		allowedOrigins: ["https://mc.localhost:1355"],
+		viewer: "bob",
+		members: ["Alice", "bob"],
+		author: "alice",
+		headSha: "abc",
+		...patch,
+	});
+	const status = (w: ReviewWrite) => {
+		const verdict = checkCommentWrite(w);
+		return verdict.ok ? 200 : verdict.status;
+	};
+	test("a thread on a teammate's head commit passes as it was sent", () => {
+		expect(checkCommentWrite(write())).toEqual({ ok: true, comment: thread });
+	});
+	test("only the page may write", () => {
+		expect(status(write({ token: "guess" }))).toBe(403);
+		expect(status(write({ origin: "https://evil.example" }))).toBe(403);
+		expect(status(write({ contentType: "text/plain" }))).toBe(415);
+	});
+	test("on the viewer's own PR, but not on one outside the team", () => {
+		expect(status(write({ author: "BOB", members: [] }))).toBe(200);
+		expect(status(write({ author: "mallory" }))).toBe(403);
+	});
+	test("a thread needs a body, a file and lines of the diff", () => {
+		const req = (patch: object) =>
+			status(write({ request: { ...thread, ...patch } }));
+		expect(req({ body: " " })).toBe(400);
+		expect(req({ path: "" })).toBe(400);
+		expect(req({ anchor: { subject: "line", line: 0, side: "RIGHT" } })).toBe(
+			400,
+		);
+		expect(req({ anchor: { subject: "line", line: 3, side: "UP" } })).toBe(400);
+		expect(
+			req({
+				anchor: { subject: "line", line: 3, side: "RIGHT", startLine: 1 },
+			}),
+		).toBe(400);
+		expect(req({ anchor: { subject: "file" } })).toBe(200);
+		expect(req({ kind: "review" })).toBe(400);
+	});
+	test("a new thread refuses a moved head, a reply does not", () => {
+		expect(status(write({ headSha: "def" }))).toBe(409);
+		const reply: CommentRequest = { kind: "reply", body: "Done", inReplyTo: 7 };
+		expect(
+			checkCommentWrite(write({ headSha: "def", request: reply })),
+		).toEqual({ ok: true, comment: reply });
+		expect(status(write({ request: { ...reply, inReplyTo: "7" } }))).toBe(400);
 	});
 });

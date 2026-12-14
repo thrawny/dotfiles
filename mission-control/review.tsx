@@ -8,6 +8,7 @@ import {
 	getFiletypeFromFileName,
 	getSharedHighlighter,
 	processFile,
+	type SelectedLineRange,
 	type ThemedToken,
 } from "@pierre/diffs";
 import {
@@ -27,12 +28,31 @@ import type {
 	SymbolSites,
 } from "./api/languages.ts";
 import {
+	Conversation,
+	type Draft,
+	liveActions,
+	placeThreads,
+	rowKey,
+	type Talk,
+	type TalkActions,
+	type TalkNote,
+	talkLook,
+	talkRow,
+	threadRow,
+	useTalk,
+} from "./discussion.tsx";
+import {
+	type DiffSide,
 	fileTotals,
 	isMarkdown,
+	lineAnchor,
 	newFileText,
 	type PR,
 	type PRFile,
+	patchRows,
 	type ReviewEvent,
+	rowOf,
+	type Thread,
 } from "./model.ts";
 import {
 	Active,
@@ -40,6 +60,8 @@ import {
 	botClass,
 	botTitle,
 	CI_TEXT,
+	count,
+	el,
 	goBack,
 	isDark,
 	isTyping,
@@ -48,11 +70,14 @@ import {
 	lines,
 	markReviewed,
 	navigate,
+	openLinksInNewTabs,
 	preload,
 	prKey,
 	type QueueItem,
 	REVIEW_MARK,
 	reviewedHere,
+	save,
+	saved,
 	ThemeButton,
 	useQueue,
 } from "./ui.tsx";
@@ -232,6 +257,17 @@ type SiteNote = {
 
 const siteKey = (id: string, symbol: SymbolSites) => `${id}\n${symbol.name}`;
 
+// What a row under a line holds: the call sites of a declaration, or the
+// review comments on the line.
+type Note = SiteNote | TalkNote;
+
+// The viewer's name for a side of a diff.
+const viewerSide = (side: DiffSide) =>
+	side === "LEFT" ? ("deletions" as const) : ("additions" as const);
+
+// A row of the diff with an open thread, for the keys that go through them.
+type Stop = { id: string; side: DiffSide; line: number };
+
 // Call sites in a row of one file, as one piece of its text.
 type Snippet = Omit<CallSite, "line"> & { hits: number[] };
 
@@ -299,9 +335,6 @@ function editedIn(marks: Marks | undefined, first: number, last: number) {
 
 // The lines a call site shows above itself before the rest is asked for.
 const SITE_LINES_ABOVE = 4;
-
-const count = (n: number, one: string, many = `${one}s`) =>
-	`${n} ${n === 1 ? one : many}`;
 
 type SiteActions = {
 	toggle: (note: SiteNote) => void;
@@ -549,20 +582,6 @@ function showsLine(file: PRFile, side: "base" | "head", line: number) {
 	);
 }
 
-function saved(key: string) {
-	try {
-		return localStorage.getItem(key);
-	} catch {
-		return null;
-	}
-}
-
-function save(key: string, value: string) {
-	try {
-		localStorage.setItem(key, value);
-	} catch {}
-}
-
 type Mode = "diff" | "api";
 
 type SitesState = {
@@ -690,6 +709,15 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 			? `${data.pr.title} · ${repo}#${number}`
 			: `${repo}#${number}`;
 	}, [data, active]);
+
+	// The review comments and the conversation, while their switch is on.
+	const talk = useTalk(repo, number, data, active);
+	const placed = useMemo(
+		() => placeThreads(data?.files ?? [], talk.data?.threads ?? []),
+		[data?.files, talk.data],
+	);
+	const openThreads =
+		talk.data?.threads.filter((thread) => !thread.resolved).length ?? 0;
 
 	const key = `${repo}#${number}`;
 	const view = api.view;
@@ -821,7 +849,8 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 	}, [active, nextPath, !!data]);
 
 	// The keys are codediff.nvim's: a and s switch the view, C shows comments
-	// and P shows unexported declarations. n and p go through the queue.
+	// and P shows unexported declarations. n and p go through the queue, and
+	// d switches the discussion.
 	useEffect(() => {
 		if (!active) return;
 		const onKey = (event: KeyboardEvent) => {
@@ -831,6 +860,7 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 			else if (event.key === "p" && previous) goTo(previous);
 			else if ((event.key === "a" || event.key === "s") && modules.length > 0)
 				show(mode === "api" ? "diff" : "api");
+			else if (event.key === "d") talk.toggle();
 			else if (event.key === "C" && shown === "api") toggleComments();
 			else if (event.key === "P" && shown === "api") toggleUnexported();
 			else return;
@@ -876,6 +906,34 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 				title="Show one file at a time (f). Space or Tab goes to the next file, Shift goes back."
 			>
 				One file
+			</button>
+			<button
+				type="button"
+				class={talk.on ? "talk-toggle on" : "talk-toggle"}
+				aria-pressed={talk.on}
+				onClick={talk.toggle}
+				title={
+					talk.error
+						? `Could not load the discussion: ${talk.error}`
+						: "Show review comments in the line diff, with a + beside a line to write one, and the conversation under the description (d)"
+				}
+			>
+				Discussion
+				{talk.on && talk.loading ? (
+					<i class="spinner" />
+				) : talk.on && talk.error ? (
+					<span class="refused">!</span>
+				) : (
+					talk.on &&
+					openThreads > 0 && (
+						<span
+							class="count"
+							title={`${count(openThreads, "thread")} not resolved`}
+						>
+							{openThreads}
+						</span>
+					)
+				)}
 			</button>
 			{api.error && (
 				<span class="refused" title={api.error}>
@@ -989,7 +1047,20 @@ export function Review({ repo, number }: { repo: string; number: number }) {
 							prFiles={data.files}
 							prUrl={data.pr.url}
 							markdownUrl={`/api/pr/${repo}/${number}/markdown?head=${data.headSha}`}
-							header={<Description html={data.bodyHTML} />}
+							header={
+								<>
+									<Description html={data.bodyHTML} />
+									{talk.on && <Conversation talk={talk} loose={placed.loose} />}
+								</>
+							}
+							// Threads sit on lines of files, which the line diff shows.
+							talk={talk.on && shown === "diff" ? talk : null}
+							threads={placed.byPath}
+							conversation={
+								talk.on
+									? (talk.data?.timeline.length ?? 0) + placed.loose.length
+									: null
+							}
 							focus={focus}
 							onCurrent={(id) => {
 								currentId.current = id;
@@ -1031,10 +1102,13 @@ const KEYS: [string, string][] = [
 	["C, P", "Comments or unexported declarations, in the API view"],
 	["r", "Open or close the call sites of the current module"],
 	["R", "Call sites of every declaration, or of the changed ones"],
+	["d", "Discussion: review comments in the diff, and the conversation"],
+	["c", "Comment on the marked lines, or on the current file"],
+	["t, T", "Next or previous open thread"],
 	["n, p", "Next or previous pull request to review"],
 	["A, A", "Approve: the first press arms, the second posts"],
 	["Enter", "Post the armed approval"],
-	["Escape", "Cancel the approval, or close the comment box"],
+	["Escape", "Cancel the approval, close the comment box, or unmark lines"],
 	["g", "Back to the list"],
 	["?", "This list"],
 ];
@@ -1403,11 +1477,9 @@ function Verdict({
 function useNewTabLinks(html: string) {
 	const box = useRef<HTMLDivElement>(null);
 	useEffect(() => {
-		for (const link of box.current?.querySelectorAll("a[href]") ?? []) {
-			link.setAttribute("target", "_blank");
-			link.setAttribute("rel", "noopener");
-		}
-		if (box.current) renderDiagrams(box.current);
+		if (!box.current) return;
+		openLinksInNewTabs(box.current);
+		renderDiagrams(box.current);
 	}, [html]);
 	return box;
 }
@@ -1611,13 +1683,6 @@ function RenderedFile({
 	);
 }
 
-function el(tag: string, cls: string, text: string) {
-	const node = document.createElement(tag);
-	node.className = cls;
-	node.textContent = text;
-	return node;
-}
-
 // The tree's statuses for GitHub's file statuses, other than modified.
 const TREE_STATUS: Record<string, GitStatus> = {
 	added: "added",
@@ -1670,6 +1735,9 @@ function Diff({
 	allSites,
 	setAllSites,
 	wideSites,
+	talk,
+	threads,
+	conversation,
 }: {
 	entries: Entry[];
 	// Every file of the pull request, also in the API view.
@@ -1698,6 +1766,12 @@ function Diff({
 	setAllSites: (update: (old: Set<string>) => Set<string>) => void;
 	// The call sites that show every line they came with.
 	wideSites: Set<string>;
+	// The discussion, while its switch is on and the line diff shows.
+	talk: Talk | null;
+	// The threads the diff shows, by file.
+	threads: Map<string, Thread[]>;
+	// How many entries the conversation has, or null with the discussion off.
+	conversation: number | null;
 }) {
 	// The viewer measures this element and scrolls it with the files.
 	const headerHost = useMemo(() => document.createElement("div"), []);
@@ -1757,7 +1831,7 @@ function Diff({
 		return () => tree.cleanUp();
 	}, [tree]);
 	const root = useRef<HTMLDivElement>(null);
-	const viewer = useRef<CodeView<SiteNote> | null>(null);
+	const viewer = useRef<CodeView<Note> | null>(null);
 	// Generated files start collapsed, and so does a module whose API did not
 	// change. The item to open at a line starts open.
 	const [collapsed, setCollapsed] = useState(
@@ -1946,6 +2020,204 @@ function Diff({
 		}
 		return note;
 	};
+	// The viewer's callbacks read the discussion as it is now.
+	const talkRef = useRef(talk);
+	talkRef.current = talk;
+	const threadsRef = useRef(threads);
+	threadsRef.current = threads;
+	// A file's rows of review comments: the threads that end on a line, and
+	// the comment being written there. Line 0 is the file's own row.
+	type TalkGroup = TalkNote & { side: DiffSide; line: number; look: string };
+	const talkGroups = (entry: Entry): TalkGroup[] => {
+		if (!talk || !entry.file || staysShut(entry)) return [];
+		const groups = new Map<string, TalkGroup>();
+		const at = (side: DiffSide, line: number) => {
+			const key = `${side}:${line}`;
+			let group = groups.get(key);
+			if (!group) {
+				group = { side, line, threads: [], draft: null, look: "" };
+				groups.set(key, group);
+			}
+			return group;
+		};
+		for (const thread of threads.get(entry.id) ?? []) {
+			const row = threadRow(thread);
+			at(row.side, row.line).threads.push(thread);
+		}
+		for (const draft of talk.ui.drafts.values())
+			if (draft.path === entry.id) at(draft.side, draft.line).draft = draft;
+		for (const group of groups.values())
+			group.look = talkLook(group.threads, group.draft, talk.ui);
+		return [...groups.values()];
+	};
+	// A row is drawn again only when its note is another object, so a row
+	// with nothing new keeps its note, and the cursor in its box.
+	const talkNotes = useMemo(
+		() => new Map<string, { look: string; note: TalkNote }>(),
+		[],
+	);
+	const talkNoteOf = (id: string, group: TalkGroup): TalkNote => {
+		const key = rowKey(id, group.side, group.line);
+		const known = talkNotes.get(key);
+		if (known?.look === group.look && known.note.draft === group.draft)
+			return known.note;
+		const note = { threads: group.threads, draft: group.draft };
+		talkNotes.set(key, { look: group.look, note });
+		return note;
+	};
+	// Marks lines of a file. A file shown without diff markup has one side.
+	const markLines = (
+		id: string,
+		start: { line: number; side: DiffSide },
+		end: { line: number; side: DiffSide },
+	) => {
+		const entry = byId.get(id);
+		if (!entry) return;
+		const plain = plainText(entry) !== null;
+		viewer.current?.setSelectedLines({
+			id,
+			range: {
+				start: start.line,
+				side: plain ? undefined : viewerSide(start.side),
+				end: end.line,
+				endSide: plain ? undefined : viewerSide(end.side),
+			},
+		});
+	};
+	// Opens a box to write a comment in: on the lines picked, or on the file
+	// without any. A box already on that row takes the cursor again.
+	const startDraft = (id: string, range: SelectedLineRange | null) => {
+		const entry = byId.get(id);
+		const file = entry?.file;
+		if (!talk || !entry || !file || staysShut(entry)) return;
+		let place: Pick<Draft, "side" | "line" | "anchor" | "cut"> = {
+			side: "RIGHT",
+			line: 0,
+			anchor: { subject: "file" },
+			cut: false,
+		};
+		if (range) {
+			const ref = (line: number, side?: string) => ({
+				line,
+				side: (side === "deletions" ? "LEFT" : "RIGHT") as DiffSide,
+			});
+			const from = ref(range.start, range.side);
+			const to = ref(range.end, range.endSide ?? range.side);
+			const rows = patchRows(file.patch ?? "");
+			// GitHub takes the lines of one hunk. Lines picked across two leave
+			// the comment on the line the reviewer ended on.
+			const whole = lineAnchor(rows, from, to);
+			const anchor = whole ?? lineAnchor(rows, to, to);
+			if (anchor?.subject !== "line") return;
+			place = { side: anchor.side, line: anchor.line, anchor, cut: !whole };
+			markLines(
+				id,
+				{
+					line: anchor.startLine ?? anchor.line,
+					side: anchor.startSide ?? anchor.side,
+				},
+				anchor,
+			);
+		}
+		const key = rowKey(file.path, place.side, place.line);
+		const open = talk.ui.drafts.get(key);
+		if (open) Object.assign(open, place, { focus: true });
+		else
+			talk.ui.drafts.set(key, {
+				path: file.path,
+				...place,
+				text: "",
+				posting: false,
+				error: null,
+				focus: true,
+			});
+		expand(id);
+		talk.redraw();
+	};
+	const startDraftRef = useRef(startDraft);
+	startDraftRef.current = startDraft;
+	// A box that closes, posted or not, leaves its lines unmarked.
+	const talkActions = useRef<TalkActions | null>(null);
+	const rowActions = useMemo(() => liveActions(talkActions), []);
+	talkActions.current = talk && {
+		...talk.actions,
+		dropDraft: (draft) => {
+			talk.actions.dropDraft(draft);
+			viewer.current?.clearSelectedLines();
+		},
+		sendDraft: async (draft) => {
+			const posted = await talk.actions.sendDraft(draft);
+			if (posted) viewer.current?.clearSelectedLines();
+			return posted;
+		},
+		showLines: (thread) => {
+			if (thread.line !== null)
+				markLines(
+					thread.path,
+					{
+						line: thread.startLine ?? thread.line,
+						side: thread.startSide ?? thread.side,
+					},
+					{ line: thread.line, side: thread.side },
+				);
+		},
+	};
+	// The rows with a thread that is not resolved, in the diff's order.
+	const stops = useMemo(() => {
+		if (!talk) return [];
+		return entries.flatMap((entry): Stop[] => {
+			const open = (threads.get(entry.id) ?? []).filter((t) => !t.resolved);
+			if (open.length === 0 || !entry.file || staysShut(entry)) return [];
+			const rows = patchRows(entry.file.patch ?? "");
+			const found = new Map<string, Stop & { at: number }>();
+			for (const thread of open) {
+				const row = threadRow(thread);
+				found.set(`${row.side}:${row.line}`, {
+					id: entry.id,
+					...row,
+					at: row.line === 0 ? -1 : rowOf(rows, row),
+				});
+			}
+			return [...found.values()].sort((a, b) => a.at - b.at);
+		});
+	}, [entries, threads, !!talk]);
+	// The stop the keys last went to, or -1 after a jump to a file.
+	const stopAt = useRef(-1);
+	// The stop to scroll to once the viewer has its file open.
+	const pendingStop = useRef<Stop | null>(null);
+	const [nudge, setNudge] = useState(0);
+	const goToThread = (step: 1 | -1) => {
+		if (stops.length === 0) return;
+		let index = (stopAt.current + step + stops.length) % stops.length;
+		if (stopAt.current < 0) {
+			// The first thread from the current file on, or the last one up to it.
+			const order = stops.map((stop) =>
+				entries.findIndex((e) => e.id === stop.id),
+			);
+			index =
+				step > 0
+					? Math.max(
+							order.findIndex((at) => at >= current),
+							0,
+						)
+					: order.filter((at) => at <= current).length - 1;
+			if (index < 0) index = stops.length - 1;
+		}
+		stopAt.current = index;
+		const stop = stops[index];
+		pendingStop.current = stop;
+		setCollapsed((prev) => {
+			if (!prev.has(stop.id)) return prev;
+			const next = new Set(prev);
+			next.delete(stop.id);
+			return next;
+		});
+		jumpedAt.current = Date.now();
+		setCurrent(entries.findIndex((e) => e.id === stop.id));
+		onCurrentRef.current(stop.id);
+		setNudge((n) => n + 1);
+	};
+
 	// With one file shown, a new Markdown file shows rendered.
 	const shownFile = oneFile ? entries[current]?.file : undefined;
 	// A new Markdown file shows rendered. A changed one shows rendered once
@@ -1991,12 +2263,14 @@ function Diff({
 		});
 	toggleRef.current = toggle;
 
+	// Gives the viewer its options again, as when the discussion switches.
+	const syncOptions = useRef(() => {});
 	// One viewer for the page. Header pieces read the entry by the item's id.
 	useEffect(() => {
 		if (!root.current) return;
 		// Header callbacks get the item as context, file or diff alike.
 		type Context = { item: { id: string; collapsed?: boolean } };
-		const options = (): CodeViewOptions<SiteNote, undefined> => ({
+		const options = (): CodeViewOptions<Note, undefined> => ({
 			theme: { dark: "monokai", light: "github-light" },
 			themeType: isDark() ? "dark" : "light",
 			diffStyle: "unified",
@@ -2014,9 +2288,23 @@ function Diff({
 			// blocks the two-finger swipe back. Lines wrap, so it can go.
 			unsafeCSS: `[data-code]{overscroll-behavior-x:auto}[data-line],[data-no-newline],[data-gutter-buffer],[data-column-number]{--mix-light:0%;--mix-dark:0%}${hasModules ? "[data-column-number]{cursor:pointer}" : ""}`,
 			renderCodeViewHeader: () => headerHost,
-			// The call sites of a declaration, in a row under it.
-			renderAnnotation: (annotation: { metadata: SiteNote }) =>
-				siteRow(annotation.metadata, siteActions.current),
+			// With the discussion on, a + beside a line opens a comment on it, a
+			// drag from the + takes a range, and a click on a line number marks
+			// lines for the c key.
+			...(talkRef.current && {
+				enableGutterUtility: true,
+				enableLineSelection: true,
+				onGutterUtilityClick: (range: SelectedLineRange, context: Context) =>
+					startDraftRef.current(context.item.id, range),
+			}),
+			// The call sites of a declaration, or the review comments on a
+			// line, in a row under it.
+			renderAnnotation: (annotation: { metadata: Note }) => {
+				const note = annotation.metadata;
+				if (!("threads" in note)) return siteRow(note, siteActions.current);
+				const talk = talkRef.current;
+				return talk ? talkRow(note, talk.ui, rowActions) : undefined;
+			},
 			renderHeaderPrefix: (_diff: unknown, context: Context) => {
 				const entry = byId.get(context.item.id);
 				// A deleted file has nothing to expand.
@@ -2087,6 +2375,28 @@ function Diff({
 					return box;
 				}
 				const file = entry.file as PRFile;
+				if (talkRef.current && !staysShut(entry)) {
+					const here = threadsRef.current.get(entry.id) ?? [];
+					const open = here.filter((thread) => !thread.resolved).length;
+					if (here.length > 0) {
+						const tag = el(
+							"span",
+							open > 0 ? "talk-count open" : "talk-count",
+							count(here.length, "thread"),
+						);
+						tag.title = `${open} not resolved`;
+						box.append(tag);
+					}
+					const write = el(
+						"button",
+						"show-rendered",
+						"Comment",
+					) as HTMLButtonElement;
+					write.type = "button";
+					write.title = "Comment on the whole file (c, with no lines marked)";
+					write.onclick = () => startDraftRef.current(entry.id, null);
+					box.append(write);
+				}
 				if (file.status === "removed")
 					box.append(el("span", "removed", `deleted, ${file.deletions} lines`));
 				if (newFileText(file) !== null)
@@ -2141,6 +2451,7 @@ function Diff({
 
 		// Follow the page's light and dark switch.
 		const sync = () => view.setOptions(options());
+		syncOptions.current = sync;
 		const media = matchMedia("(prefers-color-scheme: dark)");
 		media.addEventListener("change", sync);
 		const observer = new MutationObserver(sync);
@@ -2179,6 +2490,14 @@ function Diff({
 		};
 	}, [entries]);
 
+	// The + beside a line and the marking of lines come and go with the
+	// discussion. Lines marked for a comment are unmarked when it goes.
+	const talkOn = !!talk;
+	useEffect(() => {
+		syncOptions.current();
+		if (!talkOn) viewer.current?.clearSelectedLines();
+	}, [talkOn]);
+
 	// Items carry the collapsed state; a changed state bumps the version.
 	const versions = useRef(new Map<string, number>());
 	const diffs = useMemo(
@@ -2212,7 +2531,7 @@ function Diff({
 				? entries.slice(current, current + 1)
 				: []
 			: entries;
-		const items = shownEntries.map((e): CodeViewItem<SiteNote> => {
+		const items = shownEntries.map((e): CodeViewItem<Note> => {
 			// A deleted file shows as its header line only.
 			const isCollapsed = collapsed.has(e.id) || staysShut(e);
 			const known = view.getItem(e.id);
@@ -2221,9 +2540,15 @@ function Diff({
 				metadata: noteOf(e.id, symbol, away),
 			}));
 			const whole = allSites.has(e.id) && declared.has(e.id);
+			const groups = talkGroups(e);
+			const talkRows = groups.map((group) => ({
+				side: viewerSide(group.side),
+				lineNumber: group.line,
+				metadata: talkNoteOf(e.id, group),
+			}));
 			// The header shows who uses the module, so it is drawn again once
-			// the call sites arrive.
-			const look = `${whole}:${declared.has(e.id)}:${rows.map((row) => `${row.lineNumber}${row.metadata.open}`).join()}`;
+			// the call sites arrive. A file's header counts its threads.
+			const look = `${whole}:${declared.has(e.id)}:${rows.map((row) => `${row.lineNumber}${row.metadata.open}`).join()}:${talkOn}:${(threads.get(e.id) ?? []).map((t) => t.resolved).join()}:${groups.map((group) => `${group.side}${group.line}=${group.look}`).join("|")}`;
 			let version = versions.current.get(e.id) ?? 0;
 			if (
 				known &&
@@ -2240,7 +2565,13 @@ function Diff({
 					id: e.id,
 					type: "file",
 					file: { name: e.id, contents: text, lang: e.module?.language },
-					annotations: rows,
+					annotations: [
+						...rows,
+						...talkRows.map(({ lineNumber, metadata }) => ({
+							lineNumber,
+							metadata,
+						})),
+					],
 					collapsed: isCollapsed,
 					version,
 				};
@@ -2253,12 +2584,41 @@ function Diff({
 				id: e.id,
 				type: "diff",
 				fileDiff,
-				annotations: rows.map((row) => ({ ...row, side: "additions" })),
+				annotations: [
+					...rows.map((row) => ({ ...row, side: "additions" as const })),
+					...talkRows,
+				],
 				collapsed: isCollapsed,
 				version,
 			};
 		});
 		view.setItems(items);
+		// The thread the keys went to, once its file is open.
+		const stop = pendingStop.current;
+		pendingStop.current = null;
+		const showStop = () => {
+			if (!stop) return;
+			jumpedAt.current = Date.now();
+			if (stop.line === 0)
+				view.scrollTo({
+					type: "item",
+					id: stop.id,
+					align: "start",
+					behavior: "instant",
+				});
+			else
+				view.scrollTo({
+					type: "line",
+					id: stop.id,
+					lineNumber: stop.line,
+					side:
+						items.find((item) => item.id === stop.id)?.type === "diff"
+							? viewerSide(stop.side)
+							: undefined,
+					align: "center",
+					behavior: "instant",
+				});
+		};
 		const left = wasOneFile.current && !oneFile;
 		wasOneFile.current = oneFile;
 		if (oneFile) {
@@ -2269,6 +2629,7 @@ function Diff({
 				view.scrollTo({ type: "position", position: 0, behavior: "instant" });
 			}
 			shownAlone.current = current;
+			showStop();
 			return;
 		}
 		shownAlone.current = null;
@@ -2293,6 +2654,7 @@ function Diff({
 			);
 			return;
 		}
+		showStop();
 		// The description takes the code's background in dark mode. The diff
 		// library sets that colour inside each file's shadow root, out of
 		// reach of the page's CSS, so it is copied out once a file renders.
@@ -2344,9 +2706,32 @@ function Diff({
 		declared,
 		openSites,
 		allSites,
+		talkOn,
+		talk?.tick,
+		threads,
+		nudge,
 	]);
 
+	// The conversation sits under the description, at the top of the diff.
+	const showConversation = () => {
+		if (oneFile) {
+			setCurrent(-1);
+			onCurrentRef.current(null);
+		}
+		// With one file shown, the description comes back into the page first.
+		const go = (tries: number) =>
+			requestAnimationFrame(() => {
+				const section = headerHost.querySelector(".conversation");
+				if (section && section.getBoundingClientRect().height > 0)
+					section.scrollIntoView({ block: "start" });
+				else if (tries > 0) go(tries - 1);
+			});
+		go(10);
+	};
+
 	const jump = (index: number) => {
+		// The thread keys start again from the file jumped to.
+		stopAt.current = -1;
 		if (oneFile) {
 			// The viewer shows the new file when the items change.
 			if (index >= entries.length) return;
@@ -2441,6 +2826,20 @@ function Diff({
 					showRendered(file.path, false);
 				else showRenderedRef.current(file.path);
 			} else if (event.key === "g") goBack();
+			else if (event.key === "c" && talk) {
+				// On the lines marked, else on the current file.
+				const marked = viewer.current?.getSelectedLines();
+				if (marked) startDraft(marked.id, marked.range);
+				else if (entries[current]) startDraft(entries[current].id, null);
+				else return;
+			} else if ((event.key === "t" || event.key === "T") && talk)
+				goToThread(event.key === "t" ? 1 : -1);
+			else if (
+				event.key === "Escape" &&
+				talk &&
+				viewer.current?.getSelectedLines()
+			)
+				viewer.current.clearSelectedLines();
 			else if (
 				(event.key === "r" || event.key === "R") &&
 				declared.has(entries[current]?.id)
@@ -2456,7 +2855,17 @@ function Diff({
 		// the file tree does, so the review keys work wherever focus is.
 		window.addEventListener("keydown", onKey, true);
 		return () => window.removeEventListener("keydown", onKey, true);
-	}, [current, entries, oneFile, active, declared, allSites, renderedPaths]);
+	}, [
+		current,
+		entries,
+		oneFile,
+		active,
+		declared,
+		allSites,
+		renderedPaths,
+		talk,
+		stops,
+	]);
 
 	return (
 		<div
@@ -2478,6 +2887,17 @@ function Diff({
 				>
 					Description
 				</button>
+				{conversation !== null && (
+					<button
+						type="button"
+						class="desc-row talk-row"
+						onClick={showConversation}
+						title="The pull request's comments and reviews, under the description"
+					>
+						Conversation
+						{conversation > 0 && <span class="count">{conversation}</span>}
+					</button>
+				)}
 				<nav class="file-list" ref={treeHost} />
 			</div>
 			<div class="diff-view" ref={root} hidden={!!renderedFile} />

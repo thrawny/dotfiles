@@ -100,6 +100,39 @@ export function goBack() {
 	else navigate(listHref.current);
 }
 
+export function el(tag: string, cls: string, text: string) {
+	const node = document.createElement(tag);
+	node.className = cls;
+	node.textContent = text;
+	return node;
+}
+
+export const count = (n: number, one: string, many = `${one}s`) =>
+	`${n} ${n === 1 ? one : many}`;
+
+// A choice the reviewer made, kept for the next visit.
+export function saved(key: string) {
+	try {
+		return localStorage.getItem(key);
+	} catch {
+		return null;
+	}
+}
+
+export function save(key: string, value: string) {
+	try {
+		localStorage.setItem(key, value);
+	} catch {}
+}
+
+// Links in HTML from GitHub open in a new tab.
+export function openLinksInNewTabs(box: HTMLElement) {
+	for (const link of box.querySelectorAll("a[href]")) {
+		link.setAttribute("target", "_blank");
+		link.setAttribute("rel", "noopener");
+	}
+}
+
 export function lines(n: number) {
 	return n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n);
 }

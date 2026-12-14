@@ -1,6 +1,12 @@
 // Reads the team's members and their open pull requests from GitHub.
 import { graphql } from "@octokit/graphql";
-import type { RawPR, ReviewEvent } from "./model.ts";
+import type {
+	CommentRequest,
+	RawPR,
+	RawThread,
+	RawTimeline,
+	ReviewEvent,
+} from "./model.ts";
 
 const REST = "https://api.github.com";
 // GitHub lists at most 3000 files of a pull request, 100 to a page.
@@ -255,41 +261,174 @@ export async function viewerLogin(gh: Client): Promise<string> {
 	return result.viewer.login;
 }
 
+// What GitHub answered to a write: its status, and its reason when it
+// refused.
+type Written = { status: number; state: string | null; message: string | null };
+
+async function write(
+	token: string,
+	path: string,
+	body: unknown,
+): Promise<Written> {
+	const res = await fetch(`${REST}${path}`, {
+		method: "POST",
+		headers: {
+			authorization: `token ${token}`,
+			accept: "application/vnd.github+json",
+			"content-type": "application/json",
+			"x-github-api-version": "2022-11-28",
+		},
+		body: JSON.stringify(body),
+	});
+	const json = (await res.json().catch(() => ({}))) as {
+		state?: string;
+		message?: string;
+		errors?: (string | { message?: string })[];
+	};
+	// A refused write names what was wrong in its errors, such as a line
+	// outside the diff.
+	const details = (json.errors ?? [])
+		.map((error) => (typeof error === "string" ? error : error.message))
+		.filter(Boolean);
+	return {
+		status: res.status,
+		state: json.state ?? null,
+		message: [json.message, ...details].filter(Boolean).join(": ") || null,
+	};
+}
+
 // Posts a review on the given commit. GitHub refuses it when the commit is
 // not in the pull request.
-export async function postReview(
+export function postReview(
 	token: string,
 	org: string,
 	repo: string,
 	number: number,
 	review: { event: ReviewEvent; body: string; commitId: string },
-): Promise<{ status: number; state: string | null; message: string | null }> {
-	const res = await fetch(
-		`${REST}/repos/${org}/${repo}/pulls/${number}/reviews`,
-		{
-			method: "POST",
-			headers: {
-				authorization: `token ${token}`,
-				accept: "application/vnd.github+json",
-				"content-type": "application/json",
-				"x-github-api-version": "2022-11-28",
-			},
-			body: JSON.stringify({
-				event: review.event,
-				body: review.body,
-				commit_id: review.commitId,
-			}),
-		},
-	);
-	const json = (await res.json().catch(() => ({}))) as {
-		state?: string;
-		message?: string;
-	};
-	return {
-		status: res.status,
-		state: json.state ?? null,
-		message: json.message ?? null,
-	};
+): Promise<Written> {
+	return write(token, `/repos/${org}/${repo}/pulls/${number}/reviews`, {
+		event: review.event,
+		body: review.body,
+		commit_id: review.commitId,
+	});
+}
+
+// Posts one review comment at once, outside a review: a new thread on a file
+// or on lines of its diff, or a reply to a thread. GitHub refuses lines the
+// diff does not show.
+export function postComment(
+	token: string,
+	org: string,
+	repo: string,
+	number: number,
+	comment: CommentRequest,
+): Promise<Written> {
+	const comments = `/repos/${org}/${repo}/pulls/${number}/comments`;
+	if (comment.kind === "reply")
+		return write(token, `${comments}/${comment.inReplyTo}/replies`, {
+			body: comment.body,
+		});
+	const { anchor } = comment;
+	return write(token, comments, {
+		body: comment.body,
+		commit_id: comment.commitId,
+		path: comment.path,
+		...(anchor.subject === "file"
+			? { subject_type: "file" }
+			: {
+					line: anchor.line,
+					side: anchor.side,
+					...(anchor.startLine !== undefined && {
+						start_line: anchor.startLine,
+						start_side: anchor.startSide,
+					}),
+				}),
+	});
+}
+
+const AUTHOR = "author { __typename login avatarUrl(size: 48) }";
+
+// The threads of review comments, 50 to a page.
+const THREADS_QUERY = `
+query($org: String!, $repo: String!, $number: Int!, $after: String) {
+  repository(owner: $org, name: $repo) { pullRequest(number: $number) {
+    reviewThreads(first: 50, after: $after) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        id isResolved isOutdated path subjectType
+        line startLine originalLine diffSide startDiffSide
+        comments(first: 50) {
+          nodes { id databaseId state createdAt url bodyHTML ${AUTHOR} }
+        }
+      }
+    }
+  } }
+}`;
+// A pull request with more threads than these pages hold shows the first.
+const THREAD_PAGES = 10;
+
+// The newest comments and reviews of the conversation. GitHub renders and
+// sanitizes the Markdown, as on its own page.
+const TIMELINE_QUERY = `
+query($org: String!, $repo: String!, $number: Int!) {
+  repository(owner: $org, name: $repo) { pullRequest(number: $number) {
+    comments(last: 50) {
+      nodes { id createdAt url bodyHTML isMinimized ${AUTHOR} }
+    }
+    reviews(last: 50) {
+      nodes {
+        id state submittedAt createdAt url bodyHTML ${AUTHOR}
+        comments { totalCount }
+      }
+    }
+  } }
+}`;
+
+type ThreadsPage = {
+	repository: {
+		pullRequest: {
+			reviewThreads: {
+				pageInfo: { hasNextPage: boolean; endCursor: string | null };
+				nodes: RawThread[];
+			};
+		} | null;
+	} | null;
+};
+
+export async function reviewThreads(
+	gh: Client,
+	org: string,
+	repo: string,
+	number: number,
+): Promise<RawThread[]> {
+	const threads: RawThread[] = [];
+	let after: string | null = null;
+	for (let page = 0; page < THREAD_PAGES; page++) {
+		const result: ThreadsPage = await gh<ThreadsPage>(THREADS_QUERY, {
+			org,
+			repo,
+			number,
+			after,
+		});
+		const found = result.repository?.pullRequest?.reviewThreads;
+		if (!found) break;
+		threads.push(...found.nodes);
+		after = found.pageInfo.hasNextPage ? found.pageInfo.endCursor : null;
+		if (!after) break;
+	}
+	return threads;
+}
+
+export async function timeline(
+	gh: Client,
+	org: string,
+	repo: string,
+	number: number,
+): Promise<RawTimeline | null> {
+	const result = await gh<{
+		repository: { pullRequest: RawTimeline | null } | null;
+	}>(TIMELINE_QUERY, { org, repo, number });
+	return result.repository?.pullRequest ?? null;
 }
 
 export function caseless(a: string, b: string) {

@@ -16,17 +16,22 @@ import {
 	mergeBase,
 	mergedPRs,
 	openPRs,
+	postComment,
 	postReview,
 	prFiles,
 	pullRequest,
 	renderMarkdown,
+	reviewThreads,
 	teamMembers,
+	timeline,
 	viewerLogin,
 } from "./github.ts";
 import index from "./index.html";
 import {
 	botName,
+	checkCommentWrite,
 	checkReviewWrite,
+	type Discussion,
 	isGenerated,
 	isMarkdown,
 	newFileText,
@@ -34,6 +39,8 @@ import {
 	type PRFile,
 	parseGitattributes,
 	toPR,
+	toThread,
+	toTimeline,
 } from "./model.ts";
 
 const CACHE_MS = 2 * 60 * 1000;
@@ -565,6 +572,79 @@ async function postPRReview(req: Request, repo: string, numberText: string) {
 	return Response.json({ state: result.state });
 }
 
+// The review comments on the diff and the conversation, read anew on every
+// request: the page asks only while its discussion is switched on.
+async function prDiscussion(repo: string, numberText: string) {
+	const number = prNumber(repo, numberText);
+	if (!number)
+		return Response.json({ error: "Bad pull request" }, { status: 400 });
+	const secret = token();
+	const gh = client(secret);
+	const [raw, threads, entries] = await Promise.all([
+		lookUp(secret, repo, number),
+		reviewThreads(gh, org, repo, number),
+		timeline(gh, org, repo, number),
+	]);
+	if (!raw || !entries)
+		return Response.json({ error: "Pull request not found" }, { status: 404 });
+	const discussion: Discussion = {
+		headSha: raw.headRefOid,
+		threads: threads.map(toThread),
+		timeline: toTimeline(entries),
+	};
+	return Response.json(discussion);
+}
+
+async function postPRComment(req: Request, repo: string, numberText: string) {
+	const number = prNumber(repo, numberText);
+	if (!number)
+		return Response.json({ error: "Bad pull request" }, { status: 400 });
+	let request: unknown = null;
+	try {
+		request = await req.json();
+	} catch {
+		/* checkCommentWrite refuses a missing request. */
+	}
+	const secret = token();
+	const gh = client(secret);
+	const [raw, me] = await Promise.all([
+		pullRequest(gh, org, repo, number),
+		whoAmI(),
+	]);
+	if (!raw)
+		return Response.json({ error: "Pull request not found" }, { status: 404 });
+	const author = raw.author?.login ?? "";
+	const verdict = checkCommentWrite({
+		contentType: req.headers.get("content-type"),
+		origin: req.headers.get("origin"),
+		token: req.headers.get("x-mission-control-token"),
+		request,
+		expectedToken: csrfToken,
+		allowedOrigins: pageOrigins(),
+		viewer: me,
+		// The viewer's own pull request needs no team to comment on.
+		members: caseless(author, me) === 0 ? [] : await teamList(gh),
+		author,
+		headSha: raw.headRefOid,
+	});
+	const where = `${repo}#${number}`;
+	if (!verdict.ok) {
+		console.log(`mission-control: comment ${where} refused: ${verdict.reason}`);
+		return Response.json({ error: verdict.reason }, { status: verdict.status });
+	}
+	const result = await postComment(secret, org, repo, number, verdict.comment);
+	const ok = result.status >= 200 && result.status < 300;
+	console.log(
+		`mission-control: comment ${where} ${verdict.comment.kind}: ${ok ? "posted" : `GitHub HTTP ${result.status}`}`,
+	);
+	if (!ok)
+		return Response.json(
+			{ error: result.message ?? `GitHub HTTP ${result.status}` },
+			{ status: 502 },
+		);
+	return Response.json({ ok: true });
+}
+
 // The page takes its colours from blueprint's palette in the dotfiles theme,
 // so it follows the same light and dark scheme as the explainers. The diff
 // view takes the theme's diff colours in dark mode and blueprint's add and
@@ -685,6 +765,30 @@ const server = Bun.serve({
 					);
 				}
 			},
+		},
+		"/api/pr/:repo/:number/comment": {
+			POST: async (req) => {
+				try {
+					return await postPRComment(req, req.params.repo, req.params.number);
+				} catch (error) {
+					console.error(`mission-control: ${(error as Error).message}`);
+					return Response.json(
+						{ error: (error as Error).message },
+						{ status: 502 },
+					);
+				}
+			},
+		},
+		"/api/pr/:repo/:number/discussion": async (req) => {
+			try {
+				return await prDiscussion(req.params.repo, req.params.number);
+			} catch (error) {
+				console.error(`mission-control: ${(error as Error).message}`);
+				return Response.json(
+					{ error: (error as Error).message },
+					{ status: 502 },
+				);
+			}
 		},
 		// Apart from the pull request itself, so the line diff never waits for
 		// it.

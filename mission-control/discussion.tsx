@@ -1,0 +1,652 @@
+// A pull request's discussion: the threads of review comments, as rows
+// under their lines in the diff, and the conversation, under the
+// description. One switch turns all of it on. While it is off, the page
+// asks GitHub for none of it.
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import {
+	type CommentAnchor,
+	type CommentRequest,
+	type DiffSide,
+	type Discussion,
+	type PatchRow,
+	type PRFile,
+	patchRows,
+	rowOf,
+	type Thread,
+	type ThreadComment,
+	type TimelineEntry,
+} from "./model.ts";
+import { ago, count, el, openLinksInNewTabs, save, saved } from "./ui.tsx";
+
+// A comment being written on a file or on lines of its diff.
+export type Draft = {
+	path: string;
+	// The row it sits under: a line of a side, or line 0 for the file.
+	side: DiffSide;
+	line: number;
+	anchor: CommentAnchor;
+	text: string;
+	posting: boolean;
+	error: string | null;
+	// The lines picked were in two hunks, so the comment is on one line.
+	cut: boolean;
+	// The box takes the cursor the next time it is drawn.
+	focus: boolean;
+};
+
+type Reply = {
+	text: string;
+	posting: boolean;
+	error: string | null;
+	focus: boolean;
+};
+
+// What the reviewer has open. It outlives a redraw of a row and a switch of
+// the view, so text being written stays.
+export type TalkUi = {
+	// By the row a draft sits under.
+	drafts: Map<string, Draft>;
+	// The open reply boxes, by thread.
+	replies: Map<string, Reply>;
+	// The threads the reviewer folded or unfolded, by thread.
+	folds: Map<string, boolean>;
+};
+
+export const rowKey = (path: string, side: DiffSide, line: number) =>
+	`${path}\n${side}:${line}`;
+
+export type TalkActions = {
+	viewer: string;
+	fold: (thread: Thread, folded: boolean) => void;
+	reply: (thread: Thread) => void;
+	dropReply: (thread: Thread) => void;
+	sendReply: (thread: Thread) => void;
+	dropDraft: (draft: Draft) => void;
+	// Whether the comment was posted.
+	sendDraft: (draft: Draft) => Promise<boolean>;
+	// Marks a thread's lines in the diff, where the diff shows them.
+	showLines?: (thread: Thread) => void;
+};
+
+// A row outlives the render that drew it, so its buttons look the actions
+// up when pressed: the pull request may have loaded again since.
+export function liveActions(now: { current: TalkActions | null }): TalkActions {
+	return {
+		get viewer() {
+			return now.current?.viewer ?? "";
+		},
+		fold: (thread, folded) => now.current?.fold(thread, folded),
+		reply: (thread) => now.current?.reply(thread),
+		dropReply: (thread) => now.current?.dropReply(thread),
+		sendReply: (thread) => now.current?.sendReply(thread),
+		dropDraft: (draft) => now.current?.dropDraft(draft),
+		sendDraft: async (draft) => (await now.current?.sendDraft(draft)) ?? false,
+		showLines: (thread) => now.current?.showLines?.(thread),
+	};
+}
+
+export type Talk = {
+	on: boolean;
+	toggle: () => void;
+	data: Discussion | null;
+	loading: boolean;
+	error: string | null;
+	ui: TalkUi;
+	// Counts up when a row has to be drawn again.
+	tick: number;
+	redraw: () => void;
+	actions: TalkActions;
+};
+
+type Loaded = {
+	headSha: string;
+	csrfToken: string;
+	viewer: string;
+};
+
+// The discussion of one pull request. `pr` is the pull request as it last
+// loaded: the discussion loads again whenever it does, as after a review or
+// when the page shows again.
+export function useTalk(
+	repo: string,
+	number: number,
+	pr: Loaded | null,
+	active: boolean,
+): Talk {
+	// The reviewer's choice holds for every pull request.
+	const [on, setOn] = useState(() => saved("mc-discussion") === "1");
+	const [state, setState] = useState<{
+		data: Discussion | null;
+		loading: boolean;
+		error: string | null;
+	}>({ data: null, loading: false, error: null });
+	const [tick, setTick] = useState(0);
+	const ui = useRef<TalkUi>({
+		drafts: new Map(),
+		replies: new Map(),
+		folds: new Map(),
+	}).current;
+	const redraw = () => setTick((n) => n + 1);
+	// Only the newest answer counts.
+	const asked = useRef(0);
+	const load = async () => {
+		const mine = ++asked.current;
+		setState((old) => ({ ...old, loading: true, error: null }));
+		try {
+			const res = await fetch(`/api/pr/${repo}/${number}/discussion`);
+			const json = (await res.json()) as Discussion & { error?: string };
+			if (!res.ok) throw new Error(json.error ?? `HTTP ${res.status}`);
+			if (mine === asked.current)
+				setState({ data: json, loading: false, error: null });
+		} catch (error) {
+			if (mine === asked.current)
+				setState((old) => ({
+					...old,
+					loading: false,
+					error: (error as Error).message,
+				}));
+		}
+	};
+	// A page opened in the background waits until it shows: the review page
+	// loads the pull request again then, which runs this.
+	const activeNow = useRef(active);
+	activeNow.current = active;
+	useEffect(() => {
+		if (on && pr && activeNow.current) load();
+	}, [on, pr]);
+	// A page that was in the background takes the choice made since.
+	useEffect(() => {
+		if (active) setOn(saved("mc-discussion") === "1");
+	}, [active]);
+
+	const post = async (comment: CommentRequest) => {
+		const res = await fetch(`/api/pr/${repo}/${number}/comment`, {
+			method: "POST",
+			headers: {
+				"content-type": "application/json",
+				"x-mission-control-token": pr?.csrfToken ?? "",
+			},
+			body: JSON.stringify(comment),
+		});
+		const json = (await res.json().catch(() => ({}))) as { error?: string };
+		if (!res.ok) throw new Error(json.error ?? `HTTP ${res.status}`);
+	};
+	// Posts what a box holds, then loads the threads, so the comment shows
+	// where the box was. A refusal stays in the box with the text.
+	const send = async (
+		box: { text: string; posting: boolean; error: string | null },
+		comment: CommentRequest,
+	) => {
+		if (box.posting || !box.text.trim()) return false;
+		box.posting = true;
+		box.error = null;
+		redraw();
+		try {
+			await post(comment);
+			await load();
+			return true;
+		} catch (error) {
+			box.error = (error as Error).message;
+			return false;
+		} finally {
+			box.posting = false;
+			redraw();
+		}
+	};
+
+	const actions: TalkActions = {
+		viewer: pr?.viewer ?? "",
+		fold: (thread, folded) => {
+			ui.folds.set(thread.id, folded);
+			redraw();
+		},
+		reply: (thread) => {
+			const open = ui.replies.get(thread.id);
+			if (open) open.focus = true;
+			else
+				ui.replies.set(thread.id, {
+					text: "",
+					posting: false,
+					error: null,
+					focus: true,
+				});
+			redraw();
+		},
+		dropReply: (thread) => {
+			ui.replies.delete(thread.id);
+			redraw();
+		},
+		sendReply: async (thread) => {
+			const reply = ui.replies.get(thread.id);
+			if (!reply || thread.replyTo === null) return;
+			const posted = await send(reply, {
+				kind: "reply",
+				body: reply.text,
+				inReplyTo: thread.replyTo,
+			});
+			if (posted) ui.replies.delete(thread.id);
+		},
+		dropDraft: (draft) => {
+			ui.drafts.delete(rowKey(draft.path, draft.side, draft.line));
+			redraw();
+		},
+		sendDraft: async (draft) => {
+			const posted = await send(draft, {
+				kind: "thread",
+				body: draft.text,
+				commitId: pr?.headSha ?? "",
+				path: draft.path,
+				anchor: draft.anchor,
+			});
+			if (posted) ui.drafts.delete(rowKey(draft.path, draft.side, draft.line));
+			return posted;
+		},
+	};
+
+	return {
+		on,
+		toggle: () => {
+			save("mc-discussion", on ? "0" : "1");
+			setOn(!on);
+		},
+		...state,
+		ui,
+		tick,
+		redraw,
+		actions,
+	};
+}
+
+// The threads the diff shows, by file, and the others: on lines that are no
+// longer in the diff, or in a file whose diff does not show.
+export function placeThreads(files: PRFile[], threads: Thread[]) {
+	const byPath = new Map<string, Thread[]>();
+	const loose: Thread[] = [];
+	const filesByPath = new Map(files.map((file) => [file.path, file]));
+	const rows = new Map<string, PatchRow[]>();
+	for (const thread of threads) {
+		const file = filesByPath.get(thread.path);
+		let shown = !!file?.patch && file.status !== "removed";
+		if (shown && thread.subject === "line") {
+			let known = rows.get(thread.path);
+			if (!known) {
+				known = patchRows(file?.patch ?? "");
+				rows.set(thread.path, known);
+			}
+			shown =
+				thread.line !== null &&
+				rowOf(known, { side: thread.side, line: thread.line }) >= 0;
+		}
+		if (shown)
+			byPath.set(thread.path, [...(byPath.get(thread.path) ?? []), thread]);
+		else loose.push(thread);
+	}
+	return { byPath, loose };
+}
+
+// The row a thread sits under: its last line, or line 0 for a file's own.
+export const threadRow = (thread: Thread) =>
+	thread.subject === "file" || thread.line === null
+		? { side: "RIGHT" as DiffSide, line: 0 }
+		: { side: thread.side, line: thread.line };
+
+// What a redraw of a row depends on, so a row with nothing new stays as it
+// is, with the cursor in its box.
+export function talkLook(threads: Thread[], draft: Draft | null, ui: TalkUi) {
+	const parts = threads.map((thread) => {
+		const reply = ui.replies.get(thread.id);
+		return [
+			thread.id,
+			thread.resolved,
+			ui.folds.get(thread.id),
+			thread.comments
+				.map((c) => `${c.id}${c.pending}${c.bodyHTML.length}`)
+				.join(),
+			reply ? `${reply.posting}${reply.error}` : "",
+		].join(":");
+	});
+	if (draft) parts.push(`draft:${draft.posting}:${draft.error}:${draft.cut}`);
+	return parts.join("|");
+}
+
+function linesText(
+	line: number | null,
+	startLine: number | null | undefined,
+): string {
+	if (line === null) return "";
+	return startLine && startLine !== line
+		? `Lines ${startLine}–${line}`
+		: `Line ${line}`;
+}
+
+const textOf = (html: string) =>
+	new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
+
+// The cursor goes into a box once the viewer has put its row on the page.
+function focusSoon(input: HTMLTextAreaElement, tries = 10) {
+	requestAnimationFrame(() => {
+		if (input.isConnected) {
+			input.focus();
+			input.setSelectionRange(input.value.length, input.value.length);
+		} else if (tries > 0) focusSoon(input, tries - 1);
+	});
+}
+
+// A box to write a comment in. Command or Control with Enter posts it.
+// Escape closes an empty box, and leaves one with text in it.
+function composer(
+	box: { text: string; posting: boolean; error: string | null; focus: boolean },
+	text: { placeholder: string; send: string; as: string },
+	on: { send: () => void; drop: () => void },
+): HTMLElement {
+	const form = el("div", "talk-compose", "");
+	const input = el("textarea", "", "") as HTMLTextAreaElement;
+	input.rows = 3;
+	input.placeholder = text.placeholder;
+	input.value = box.text;
+	input.disabled = box.posting;
+	const send = el(
+		"button",
+		"talk-send",
+		box.posting ? `${text.send}…` : text.send,
+	) as HTMLButtonElement;
+	send.type = "button";
+	send.disabled = box.posting || !box.text.trim();
+	send.title = `Post as ${text.as} (⌘Enter)`;
+	send.onclick = on.send;
+	const drop = el("button", "", "Cancel") as HTMLButtonElement;
+	drop.type = "button";
+	drop.disabled = box.posting;
+	drop.onclick = on.drop;
+	input.oninput = () => {
+		box.text = input.value;
+		send.disabled = !input.value.trim();
+	};
+	input.onkeydown = (event) => {
+		if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+			event.preventDefault();
+			on.send();
+		} else if (event.key === "Escape") {
+			event.preventDefault();
+			event.stopPropagation();
+			if (input.value.trim()) input.blur();
+			else on.drop();
+		}
+	};
+	const row = el("div", "row", "");
+	if (box.error) row.append(el("span", "refused", box.error));
+	row.append(drop, send);
+	form.append(input, row);
+	if (box.focus) {
+		box.focus = false;
+		focusSoon(input);
+	}
+	return form;
+}
+
+function commentBox(comment: ThreadComment): HTMLElement {
+	const box = el("article", "talk-comment", "");
+	const head = el("header", "", "");
+	// A deleted account has no picture.
+	if (comment.author.avatarUrl) {
+		const avatar = el("img", "talk-avatar", "") as HTMLImageElement;
+		avatar.src = comment.author.avatarUrl;
+		avatar.alt = "";
+		avatar.loading = "lazy";
+		head.append(avatar);
+	}
+	const link = el("a", "talk-link", "↗") as HTMLAnchorElement;
+	link.href = comment.url;
+	link.title = "Open on GitHub";
+	head.append(
+		el("b", "", comment.author.login),
+		el("span", "muted", ago(comment.createdAt, Date.now())),
+	);
+	if (comment.pending) {
+		const tag = el("span", "gen", "pending");
+		tag.title =
+			"Part of a review you started on GitHub. Only you see it until you submit that review.";
+		head.append(tag);
+	}
+	head.append(link);
+	const body = el("div", "markdown-body talk-body", "");
+	// GitHub sanitized this HTML when it rendered the comment.
+	body.innerHTML = comment.bodyHTML;
+	openLinksInNewTabs(body);
+	box.append(head, body);
+	return box;
+}
+
+// One thread: a line that says where it is and folds it, its comments, and
+// a reply. `loose` is a thread the diff does not show, listed under the
+// conversation with its file.
+export function threadBox(
+	thread: Thread,
+	ui: TalkUi,
+	actions: TalkActions,
+	loose = false,
+): HTMLElement {
+	const folded = ui.folds.get(thread.id) ?? (thread.resolved || loose);
+	const box = el(
+		"section",
+		["thread", thread.resolved && "resolved", folded && "folded"]
+			.filter(Boolean)
+			.join(" "),
+		"",
+	);
+	const head = el("div", "thread-head", "");
+	const fold = el("button", "thread-fold", "") as HTMLButtonElement;
+	fold.type = "button";
+	fold.title = folded ? "Show the thread" : "Fold the thread";
+	fold.onclick = () => actions.fold(thread, !folded);
+	fold.append(el("span", "sites-fold", folded ? "▸" : "▾"));
+	const lines =
+		thread.subject === "file"
+			? "File"
+			: linesText(thread.line ?? thread.originalLine, thread.startLine);
+	if (loose) fold.append(el("span", "thread-path", thread.path));
+	const where = el("button", "thread-where", lines) as HTMLButtonElement;
+	where.type = "button";
+	if (actions.showLines && !loose && thread.subject === "line") {
+		where.title = "Mark these lines in the diff";
+		where.onclick = () => actions.showLines?.(thread);
+	} else where.disabled = true;
+	head.append(fold, where);
+	if (thread.resolved) head.append(el("span", "gen resolved", "resolved"));
+	if (thread.outdated) {
+		const tag = el("span", "gen", "outdated");
+		tag.title = "The pull request changed these lines after the comment";
+		head.append(tag);
+	}
+	const first = thread.comments[0];
+	if (folded && first) {
+		const others = thread.comments.length - 1;
+		head.append(
+			el("b", "thread-by", first.author.login),
+			el("span", "thread-gist muted", textOf(first.bodyHTML).trim()),
+		);
+		if (others > 0)
+			head.append(
+				el(
+					"span",
+					"muted thread-more",
+					`+${count(others, "reply", "replies")}`,
+				),
+			);
+	}
+	box.append(head);
+	if (folded) return box;
+
+	for (const comment of thread.comments) box.append(commentBox(comment));
+	const reply = ui.replies.get(thread.id);
+	if (reply)
+		box.append(
+			composer(
+				reply,
+				{ placeholder: "Reply", send: "Reply", as: actions.viewer },
+				{
+					send: () => actions.sendReply(thread),
+					drop: () => actions.dropReply(thread),
+				},
+			),
+		);
+	else if (thread.replyTo !== null) {
+		const open = el("button", "link talk-reply", "Reply") as HTMLButtonElement;
+		open.type = "button";
+		open.onclick = () => actions.reply(thread);
+		box.append(open);
+	}
+	return box;
+}
+
+function draftBox(draft: Draft, actions: TalkActions): HTMLElement {
+	const box = el("section", "thread draft", "");
+	const { anchor } = draft;
+	const head = el("div", "thread-head", "");
+	head.append(
+		el(
+			"span",
+			"thread-where",
+			anchor.subject === "file"
+				? "Comment on the file"
+				: `Comment on ${linesText(anchor.line, anchor.startLine).toLowerCase()}`,
+		),
+	);
+	if (draft.cut)
+		head.append(
+			el(
+				"span",
+				"muted",
+				"GitHub takes lines of one hunk, so this is on the line you ended on.",
+			),
+		);
+	box.append(
+		head,
+		composer(
+			draft,
+			{ placeholder: "Write a comment", send: "Comment", as: actions.viewer },
+			{
+				send: () => actions.sendDraft(draft),
+				drop: () => actions.dropDraft(draft),
+			},
+		),
+	);
+	return box;
+}
+
+// What a row of the diff holds: the threads that end on a line, and the
+// comment being written there.
+export type TalkNote = { threads: Thread[]; draft: Draft | null };
+
+export function talkRow(
+	note: TalkNote,
+	ui: TalkUi,
+	actions: TalkActions,
+): HTMLElement {
+	const row = el("div", "talk", "");
+	for (const thread of note.threads) row.append(threadBox(thread, ui, actions));
+	if (note.draft) row.append(draftBox(note.draft, actions));
+	return row;
+}
+
+const VERDICT_TEXT: Record<string, [string, string]> = {
+	APPROVED: ["approved", "r-approved"],
+	CHANGES_REQUESTED: ["requested changes", "r-changes"],
+	COMMENTED: ["reviewed", ""],
+	DISMISSED: ["reviewed, since dismissed", "muted"],
+};
+
+function Entry({ entry }: { entry: TimelineEntry }) {
+	const body = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (body.current) openLinksInNewTabs(body.current);
+	}, [entry.bodyHTML]);
+	const [verb, cls] = entry.state
+		? VERDICT_TEXT[entry.state]
+		: ["commented", ""];
+	const line = (
+		<>
+			{entry.author.avatarUrl && (
+				<img
+					class="talk-avatar"
+					src={entry.author.avatarUrl}
+					alt=""
+					loading="lazy"
+				/>
+			)}
+			<b>{entry.author.login}</b>
+			<span class={cls}>{verb}</span>
+			<span class="muted">{ago(entry.at, Date.now())}</span>
+			{entry.lineComments > 0 && (
+				<span class="muted">
+					{count(entry.lineComments, "comment")} on the diff
+				</span>
+			)}
+			<a class="talk-link" href={entry.url} title="Open on GitHub">
+				↗
+			</a>
+		</>
+	);
+	// An approval without a summary is its line only.
+	if (!entry.bodyHTML.trim()) return <div class="talk-entry bare">{line}</div>;
+	return (
+		<details class="talk-entry" open={!entry.folded}>
+			<summary>{line}</summary>
+			<div
+				class="markdown-body talk-body"
+				ref={body}
+				// GitHub sanitized this HTML when it rendered the comment.
+				dangerouslySetInnerHTML={{ __html: entry.bodyHTML }}
+			/>
+		</details>
+	);
+}
+
+// A thread the diff does not show, drawn as in the diff.
+function LooseThread({ thread, talk }: { thread: Thread; talk: Talk }) {
+	const host = useRef<HTMLDivElement>(null);
+	const look = talkLook([thread], null, talk.ui);
+	const now = useRef<TalkActions | null>(talk.actions);
+	now.current = talk.actions;
+	const actions = useMemo(() => liveActions(now), []);
+	useEffect(() => {
+		host.current?.replaceChildren(threadBox(thread, talk.ui, actions, true));
+	}, [thread, look]);
+	return <div class="talk" ref={host} />;
+}
+
+// The pull request's own conversation, under the description: its comments
+// and its reviews with their summaries, oldest first, then the threads the
+// diff does not show.
+export function Conversation({ talk, loose }: { talk: Talk; loose: Thread[] }) {
+	const { data } = talk;
+	return (
+		<section class="conversation">
+			<div class="conversation-column">
+				<h2>
+					Conversation
+					{talk.loading && <i class="spinner" />}
+				</h2>
+				{talk.error && (
+					<p class="error">Could not load the discussion: {talk.error}</p>
+				)}
+				{data && data.timeline.length === 0 && loose.length === 0 && (
+					<p class="muted">No comments or reviews.</p>
+				)}
+				{data?.timeline.map((entry) => (
+					<Entry key={entry.id} entry={entry} />
+				))}
+				{loose.length > 0 && (
+					<>
+						<h3 title="On lines the pull request changed since, or in a file whose diff does not show">
+							{count(loose.length, "thread")} outside the diff
+						</h3>
+						{loose.map((thread) => (
+							<LooseThread key={thread.id} thread={thread} talk={talk} />
+						))}
+					</>
+				)}
+			</div>
+		</section>
+	);
+}

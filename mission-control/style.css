@@ -671,6 +671,12 @@ body.review-mode {
 	background: var(--mod-bg);
 	color: var(--fg);
 }
+/* The conversation's row sits right under the description's. */
+.desc-row.talk-row {
+	display: flex;
+	justify-content: space-between;
+	margin-top: 0;
+}
 /* The file tree draws in its own shadow root and reads these colours. */
 .file-list {
 	flex: 1;
@@ -753,8 +759,9 @@ body.review-mode {
    centred column of about 80 characters, in a larger size. Tables and code
    blocks may grow wider than the text, up to a wider limit, so they need
    not scroll. They grow equally on both sides and stay centred. One no
-   wider than the text starts at the text's left edge. */
-.reading-width .markdown-body {
+   wider than the text starts at the text's left edge. A comment's text
+   keeps to its card. */
+.reading-width .markdown-body:not(.talk-body) {
 	--text-width: 52rem;
 	--wide-width: 72rem;
 	--gutter: max(1.5rem, calc((100% - var(--text-width)) / 2));
@@ -766,12 +773,12 @@ body.review-mode {
 .reading-width .rendered .markdown-body {
 	padding-block: 2rem 4rem;
 }
-.reading-width .markdown-body > * {
+.reading-width .markdown-body:not(.talk-body) > * {
 	margin-left: var(--gutter);
 	max-width: min(var(--text-width), 100% - 3rem);
 }
 .reading-width
-	.markdown-body
+	.markdown-body:not(.talk-body)
 	> :is(table, pre, .highlight, markdown-accessiblity-table) {
 	width: max-content;
 	min-width: min(var(--text-width), 100% - 3rem);
@@ -894,10 +901,22 @@ body.review-mode {
 	justify-content: flex-end;
 	gap: 0.4rem;
 }
-.one-file.on {
+.one-file.on,
+.talk-toggle.on {
 	color: var(--fg);
 	background: var(--mod-bg);
 	border-color: var(--accent);
+}
+.talk-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+}
+.talk-toggle .count,
+.desc-row .count {
+	font-size: 0.75rem;
+	font-variant-numeric: tabular-nums;
+	color: var(--muted);
 }
 
 /* The key list that ? opens on the review page. */
@@ -1101,4 +1120,253 @@ body.review-mode {
 	:root:not([data-theme="light"]) .site-text span {
 		color: var(--site-dark);
 	}
+}
+
+/* Review comments, in a row under the line their thread ends on. A thread
+   is a card no wider than a column of text, so the diff stays the page. */
+.talk {
+	font-family: system-ui, -apple-system, sans-serif;
+	font-size: 0.85rem;
+	white-space: normal;
+	display: grid;
+	gap: 0.4rem;
+	padding: 0.4rem 0.75rem;
+	border-block: 1px solid var(--line);
+	background: var(--code-bg);
+}
+.thread {
+	max-width: 52rem;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--bg);
+	overflow: hidden;
+}
+.thread.draft {
+	border-color: var(--accent);
+}
+.thread-head {
+	display: flex;
+	align-items: baseline;
+	gap: 0.5rem;
+	padding: 0.2rem 0.6rem 0.2rem 0.3rem;
+	font-size: 0.8rem;
+	color: var(--muted);
+}
+.thread:not(.folded) > .thread-head {
+	border-bottom: 1px solid var(--line);
+}
+.thread.draft > .thread-head {
+	padding-left: 0.6rem;
+}
+.thread-head button {
+	border: 0;
+	border-radius: 4px;
+	background: none;
+	padding: 0 0.3rem;
+	color: inherit;
+}
+.thread-head button:not(:disabled):hover {
+	background: var(--code-bg);
+	color: var(--fg);
+}
+.thread-head button:disabled {
+	cursor: default;
+}
+.thread-fold {
+	display: inline-flex;
+	gap: 0.3rem;
+}
+.thread-path {
+	font-family: var(--diffs-font-family);
+	font-size: 0.75rem;
+}
+.thread-where {
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.thread-by {
+	color: var(--fg);
+	font-weight: 600;
+}
+/* A folded thread is one line: who wrote it and how it starts. */
+.thread-gist {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.thread-more {
+	white-space: nowrap;
+}
+.thread-head .resolved {
+	color: var(--add);
+}
+.talk-comment {
+	padding: 0.45rem 0.7rem 0.5rem;
+}
+.talk-comment + .talk-comment {
+	border-top: 1px solid var(--line);
+}
+.talk-comment header,
+.talk-entry summary,
+.talk-entry.bare {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+	font-size: 0.8rem;
+}
+.talk-avatar {
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+}
+.talk-link {
+	margin-left: auto;
+	color: var(--muted);
+	text-decoration: none;
+}
+.talk-link:hover {
+	color: var(--accent);
+}
+/* GitHub's styles with the page's palette, as for the description. */
+.markdown-body.talk-body {
+	margin-top: 0.3rem;
+	font-size: 13.5px;
+	background: none;
+	--fgColor-default: var(--fg);
+	--fgColor-muted: var(--muted);
+	--fgColor-accent: var(--accent);
+	--bgColor-muted: var(--code-bg);
+	--bgColor-neutral-muted: var(--code-bg);
+	--borderColor-default: var(--line);
+	--borderColor-muted: var(--line);
+	color: var(--fg);
+}
+.markdown-body.talk-body > :last-child {
+	margin-bottom: 0;
+}
+.talk-reply {
+	display: block;
+	margin: 0 0.7rem 0.45rem;
+	border: 0;
+	background: none;
+	padding: 0;
+	color: var(--accent);
+	font-size: 0.8rem;
+}
+.talk-compose {
+	display: grid;
+	gap: 0.4rem;
+	padding: 0.5rem 0.6rem;
+}
+.talk-comment + .talk-compose {
+	border-top: 1px solid var(--line);
+}
+.talk-compose textarea {
+	font: inherit;
+	color: inherit;
+	background: var(--code-bg);
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	padding: 0.4rem;
+	resize: vertical;
+}
+.talk-compose textarea:focus {
+	outline: none;
+	border-color: var(--accent);
+}
+.talk-compose .row {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 0.4rem;
+}
+.talk-compose .refused {
+	margin-right: auto;
+	color: var(--del);
+}
+.talk-compose button {
+	padding: 0.15rem 0.6rem;
+	font-size: 0.8rem;
+}
+.talk-send {
+	background: var(--mod-bg);
+	border-color: var(--accent);
+	color: var(--fg);
+	font-weight: 600;
+}
+.talk-compose button:disabled,
+.talk-compose textarea:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+/* A file's threads, counted in its header. */
+.talk-count {
+	color: var(--muted);
+}
+.talk-count.open {
+	color: var(--accent);
+}
+
+/* The conversation under the description: comments and reviews, each a
+   line that opens to its text. */
+.conversation {
+	margin: 0 0 12px;
+	padding: 0.8rem 1.2rem 1rem;
+	background: var(--bg);
+}
+:root[data-theme="dark"] .conversation {
+	background: var(--code-dark-bg, var(--bg));
+}
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) .conversation {
+		background: var(--code-dark-bg, var(--bg));
+	}
+}
+.conversation-column {
+	max-width: 52rem;
+}
+.reading-width .conversation-column {
+	margin-inline: auto;
+}
+.conversation h2,
+.conversation h3 {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	margin: 0 0 0.6rem;
+	font-size: 0.95rem;
+}
+.conversation h3 {
+	margin-top: 1rem;
+	font-size: 0.85rem;
+	color: var(--muted);
+}
+.talk-entry {
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	margin-bottom: 0.4rem;
+	background: var(--bg);
+}
+.talk-entry summary,
+.talk-entry.bare {
+	padding: 0.3rem 0.7rem;
+}
+.talk-entry summary {
+	cursor: pointer;
+}
+.talk-entry[open] summary {
+	border-bottom: 1px solid var(--line);
+}
+.talk-entry > .talk-body {
+	margin: 0;
+	padding: 0.5rem 0.7rem 0.6rem;
+}
+/* Threads the diff does not show are cards on the page, not rows of it. */
+.conversation .talk {
+	padding: 0;
+	border: 0;
+	background: none;
+	margin-bottom: 0.4rem;
 }
