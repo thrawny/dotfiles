@@ -17,7 +17,6 @@
     # thrawny/nix-pkgs plus this repo's own `just cache` bundle.
     "https://thrawny.cachix.org"
     "https://herdr.cachix.org"
-    "https://zmx.cachix.org"
   ];
 
   trustedPublicKeys = [
@@ -25,6 +24,5 @@
     "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
     "thrawny.cachix.org-1:RCPvyTqc1GNCRnAhHAaP2ZOnsWoaZQyhhCqf33lMOcg="
     "herdr.cachix.org-1:3nH7IStRsS0ASfdonA0DCRR2ZrSCeWitZ7Kwew0cR4I="
-    "zmx.cachix.org-1:9E7zdDiSiG9PnSl8RFHbZ3AW2NmIy/7SPK9rRwed7r4="
   ];
 }

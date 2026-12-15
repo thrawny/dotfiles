@@ -54,7 +54,6 @@
       url = "github:thrawny/nix-pkgs";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    zmx.url = "github:thrawny/zmx-flake";
     # Superlogical's Rex. Only the preview channel publishes releases so far;
     # the lock pins the exact release the channel URL names.
     rex = {
@@ -123,7 +122,6 @@
       llm-agents,
       nix-openclaw,
       thrawny-pkgs,
-      zmx,
       rex,
       rex-rune,
       quotabar,
@@ -186,7 +184,6 @@
           nvim-codediff
           nvim-monokai-pro
           thrawny-pkgs
-          zmx
           rex
           rex-rune
           ;
@@ -224,7 +221,6 @@
             srvos.nixosModules.desktop
             srvos.nixosModules.mixins-trusted-nix-caches
             home-manager.nixosModules.home-manager
-            zmx.nixosModules.cache
             {
               home-manager.extraSpecialArgs = flakeArgs;
             }
@@ -257,7 +253,6 @@
               thrawny-pkgs
               nurPkgs
               xremap-flake
-              zmx
               ;
           };
           modules = [
@@ -265,7 +260,6 @@
             srvos.nixosModules.mixins-trusted-nix-caches
             home-manager.nixosModules.home-manager
             disko.nixosModules.disko
-            zmx.nixosModules.cache
             {
               home-manager.extraSpecialArgs = flakeArgs;
             }

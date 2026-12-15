@@ -288,24 +288,6 @@
         "type": "github"
       }
     },
-    "flake-utils_4": {
-      "inputs": {
-        "systems": "systems_8"
-      },
-      "locked": {
-        "lastModified": 1791914995,
-        "narHash": "sha256-Zf/xfQEAasnwnmEfHqW/4hjDE/s44yn2hD4RuVIZRjA=",
-        "owner": "numtide",
-        "repo": "flake-utils",
-        "rev": "b7a79d3fea1e214f6d668d521cecec0c01e26544",
-        "type": "github"
-      },
-      "original": {
-        "owner": "numtide",
-        "repo": "flake-utils",
-        "type": "github"
-      }
-    },
     "helium-browser": {
       "inputs": {
         "nixpkgs": [
@@ -714,21 +696,6 @@
         "type": "github"
       }
     },
-    "nixpkgs_10": {
-      "locked": {
-        "lastModified": 1792812153,
-        "narHash": "sha256-T2+XBfNbf9pecLUWS4+RtuVNZ3W8K5taG5QdV71mWlk=",
-        "owner": "nixos",
-        "repo": "nixpkgs",
-        "rev": "674a2028661e550a97400c1cc992b9cca9a668a1",
-        "type": "github"
-      },
-      "original": {
-        "owner": "nixos",
-        "repo": "nixpkgs",
-        "type": "github"
-      }
-    },
     "nixpkgs_2": {
       "locked": {
         "lastModified": 1796459985,
@@ -1054,8 +1021,7 @@
         "rex-rune": "rex-rune",
         "srvos": "srvos",
         "thrawny-pkgs": "thrawny-pkgs",
-        "xremap-flake": "xremap-flake",
-        "zmx": "zmx"
+        "xremap-flake": "xremap-flake"
       }
     },
     "srvos": {
@@ -1170,21 +1136,6 @@
     },
     "systems_7": {
       "flake": false,
-      "locked": {
-        "lastModified": 1681028828,
-        "narHash": "sha256-Vy1rq5AaRuLzOxct8nz4T6wlgyUR7zLU309k9mBC768=",
-        "owner": "nix-systems",
-        "repo": "default",
-        "rev": "da67096a3b9bf56a91d16901293e51ba5b49a27e",
-        "type": "github"
-      },
-      "original": {
-        "owner": "nix-systems",
-        "repo": "default",
-        "type": "github"
-      }
-    },
-    "systems_8": {
       "locked": {
         "lastModified": 1681028828,
         "narHash": "sha256-Vy1rq5AaRuLzOxct8nz4T6wlgyUR7zLU309k9mBC768=",
@@ -1317,78 +1268,6 @@
       "original": {
         "owner": "mitchellh",
         "repo": "zig-overlay",
-        "type": "github"
-      }
-    },
-    "zig2nix": {
-      "inputs": {
-        "flake-utils": "flake-utils_4",
-        "nixpkgs": "nixpkgs_10"
-      },
-      "locked": {
-        "lastModified": 1792814003,
-        "narHash": "sha256-NsuVhkgT7NXnpBHQoexaNN1zUiKQbm7pYgBdp0oWwls=",
-        "owner": "Cloudef",
-        "repo": "zig2nix",
-        "rev": "acf1bfadaea32142703f1b7d966fe15d6576ac20",
-        "type": "github"
-      },
-      "original": {
-        "owner": "Cloudef",
-        "repo": "zig2nix",
-        "type": "github"
-      }
-    },
-    "zmx": {
-      "inputs": {
-        "zig2nix": "zig2nix",
-        "zmx-src": "zmx-src",
-        "zmx-src-main": "zmx-src-main"
-      },
-      "locked": {
-        "lastModified": 1796637539,
-        "narHash": "sha256-DMgfdw95n7Q5yzxIYEjSH7FFUIESszv1s4pfwTdxBdE=",
-        "owner": "thrawny",
-        "repo": "zmx-flake",
-        "rev": "a83557000b5b91e371e686feac372da2c96e2533",
-        "type": "github"
-      },
-      "original": {
-        "owner": "thrawny",
-        "repo": "zmx-flake",
-        "type": "github"
-      }
-    },
-    "zmx-src": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1795546946,
-        "narHash": "sha256-YMA9t2XhAC8Cror5czFXp88pWl4YJrDgt2DDLwloV6E=",
-        "owner": "neurosnap",
-        "repo": "zmx",
-        "rev": "89bced5a36a3d10baabeeb30582bf1776671ea40",
-        "type": "github"
-      },
-      "original": {
-        "owner": "neurosnap",
-        "ref": "v1.0.2",
-        "repo": "zmx",
-        "type": "github"
-      }
-    },
-    "zmx-src-main": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1796089191,
-        "narHash": "sha256-24yUlPtoMK0RqdzKBLoOC38Zt9xrdln30Gp1e47ZqjM=",
-        "owner": "neurosnap",
-        "repo": "zmx",
-        "rev": "c272caec4eab12b23b91cbac320e6745baa9dd57",
-        "type": "github"
-      },
-      "original": {
-        "owner": "neurosnap",
-        "repo": "zmx",
         "type": "github"
       }
     }

@@ -5,7 +5,6 @@
   llm-agents,
   nix-openclaw,
   thrawny-pkgs,
-  zmx,
   ...
 }:
 let
@@ -31,7 +30,6 @@ let
           ln -s ../../../.. "$codex_root/node_modules/openclaw"
         '';
     });
-  zmxPkg = zmx.packages.${system}.zmx-main;
   openclaw = import ./openclaw.nix {
     inherit config lib pkgs;
     codexPackage = llmPkgs.codex;
@@ -71,7 +69,7 @@ let
     llmPkgs.codex
     llmPkgs.pi
     llmPkgs.agent-browser
-    zmxPkg
+    pkgs.zmx
     pkgs.bashInteractive
     pkgs.bun
     pkgs.coreutils
@@ -369,7 +367,6 @@ lib.mkMerge [
     environment.systemPackages = [
       openclawPackage
       openclawAdmin
-      zmxPkg
       pkgs.podman-compose
     ]
     ++ commonPath;
