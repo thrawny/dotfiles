@@ -2344,7 +2344,9 @@ function Diff({
 			// A line number of API text is a link to its source.
 			// The library stops sideways scrolling at the code's edge, which
 			// blocks the two-finger swipe back. Lines wrap, so it can go.
-			unsafeCSS: `[data-code]{overscroll-behavior-x:auto}[data-line],[data-no-newline],[data-gutter-buffer],[data-column-number]{--mix-light:0%;--mix-dark:0%}${hasModules ? "[data-column-number]{cursor:pointer}" : ""}`,
+			// The library puts the + over the code's first characters. It sits
+			// at the line number's left edge here, so the code stays readable.
+			unsafeCSS: `[data-code]{overscroll-behavior-x:auto}[data-gutter-utility-slot]{right:unset;left:2px;justify-content:flex-start}[data-utility-button]{margin-right:0}[data-line],[data-no-newline],[data-gutter-buffer],[data-column-number]{--mix-light:0%;--mix-dark:0%}${hasModules ? "[data-column-number]{cursor:pointer}" : ""}`,
 			renderCodeViewHeader: () => headerHost,
 			// With the discussion on, a + beside a line opens a comment on it, a
 			// drag from the + takes a range, and a click on a line number marks
