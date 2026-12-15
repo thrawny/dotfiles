@@ -244,6 +244,10 @@ function changedLines(
 	return found;
 }
 
+// Shiki's JavaScript regex engine can take seconds or hang on some Go code,
+// where Oniguruma, its WebAssembly engine, takes milliseconds.
+const HIGHLIGHTER = "shiki-wasm";
+
 // The lines a diff shows around a change.
 const DIFF_CONTEXT = 3;
 
@@ -376,6 +380,7 @@ async function siteHighlight(
 	const highlighter = await getSharedHighlighter({
 		themes: [SITE_THEMES.light, SITE_THEMES.dark],
 		langs: [lang],
+		preferredHighlighter: HIGHLIGHTER,
 	});
 	const code: string[] = [];
 	for (let number = first; number <= last; number++)
@@ -2325,6 +2330,7 @@ function Diff({
 		const options = (): CodeViewOptions<Note, undefined> => ({
 			theme: { dark: "monokai", light: "github-light" },
 			themeType: isDark() ? "dark" : "light",
+			preferredHighlighter: HIGHLIGHTER,
 			diffStyle: "unified",
 			// An API diff holds the whole text, so the lines between its hunks
 			// can open. GitHub's patches hold the hunks only.
