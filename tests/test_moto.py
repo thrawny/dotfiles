@@ -1025,8 +1025,6 @@ def test_wake_resumes_the_session_at_the_same_worktree_path(
         "ABC-1-fix",
         "--path",
         cwd,
-        "--title",
-        "ABC-1 fix",
         "--resume",
         "s1",
     ]
@@ -1870,7 +1868,7 @@ def test_task_a_worker_started_is_left_to_that_worker(moto: ModuleType):
     with moto.tasks_for_update() as tasks:
         tasks["abc-1"] = task()
     args = argparse.Namespace(
-        repo="widgets", worktree=None, base=None, name=None, title="t", resume=None
+        repo="widgets", worktree=None, base=None, name="t", resume=None
     )
     with (
         patch.dict("os.environ", {"HERDR_PANE_ID": "w1:p1"}),
@@ -1910,8 +1908,7 @@ def test_the_driver_owns_a_task_it_launches_only_with_a_listed_flow(
         repo="widgets",
         worktree=None,
         base=None,
-        name=None,
-        title="t",
+        name="t",
         resume=None,
         flow=flow,
     )
@@ -1938,8 +1935,7 @@ def test_a_worker_hands_a_task_to_the_driver(moto: ModuleType):
         repo="widgets",
         worktree=None,
         base=None,
-        name=None,
-        title="t",
+        name="t",
         resume=None,
         to_driver=True,
         flow="ship",
@@ -2483,7 +2479,6 @@ at = ["09:00"]
 gate = "exit 3"
 deliver = "worker"
 repo = "widgets"
-title = "bug hunt"
 brief = "Hunt."
 """,
     )
@@ -2998,8 +2993,7 @@ def moto_home(moto: ModuleType, tmp_path: Path) -> Path:
 
 def role_spawn(**fields: Any) -> argparse.Namespace:
     return argparse.Namespace(
-        **{"repo": None, "worktree": None, "pane": None, "title": "notes review"}
-        | fields
+        **{"repo": None, "worktree": None, "pane": None, "name": "notes"} | fields
     )
 
 
@@ -3031,8 +3025,8 @@ def test_spawn_with_a_role_starts_in_moto_home_and_wake_keeps_the_role(
         str(moto_home),
         "--cwd",
         cwd,
-        "--title",
-        "notes review",
+        "--name",
+        "notes",
         "--model",
         "opus",
         "--effort",

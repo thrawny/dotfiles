@@ -231,7 +231,6 @@ JOB_FIELDS = {
     "worktree",
     "base",
     "agent",
-    "title",
 }
 # Marks a scheduled job's prompt, so the driver and a worker can tell it from
 # the driver's own messages and from the user's typing. It outranks neither.

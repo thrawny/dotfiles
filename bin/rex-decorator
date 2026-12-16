@@ -4,12 +4,12 @@ and show a worker's open question in the Rex sidebar.
 
 One long-lived process, started by hand in a tab of the Rex `background`
 session. Rex has no sidebar metadata, so the tokens go in the tab label after
-the task's title: `title  #12 ` for a PR, `title ABC-42` without one, and
-an eye while the worker babysits a PR. A key already in the title is not added. The PR icon's shape is its state, as on
+the agent name: `name  #12 ` for a PR, `name ABC-42` without one, and
+an eye while the worker babysits a PR. A key already in the name is not added. The PR icon's shape is its state, as on
 GitHub, and the mark after the number is checks and review.
 
 In a session whose label contains the task's key, the label leaves the key out
-and starts with the repo instead: `repo · title #12`.
+and starts with the repo instead: `repo · name #12`.
 
 A worker's question or blocker becomes a blocked status record with the id
 `moto`, written into the worker's terminal with OSC 7501. Rex shows a blocked
@@ -51,6 +51,8 @@ AGENTS_SCRIPT = Path(__file__).resolve().parent.parent / "moto/src/moto/rex_agen
 JIRA_KEY = re.compile(r"(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9]+-\d+)")
 # Titles are prose, so only an uppercase key counts there: "utf-8" is not one.
 TITLE_JIRA_KEY = re.compile(r"(?<![A-Za-z0-9])([A-Z][A-Z0-9]+-\d+)")
+# An agent name starts with its ticket key, if it has one, as in abc-123-retry.
+NAME_JIRA_KEY = re.compile(r"([a-z][a-z0-9]*-\d+)(?:-|$)")
 GITHUB_REMOTE = re.compile(r"github\.com[:/]([^/]+)/(.+?)(?:\.git)?/?$")
 DEFAULT_BRANCHES = {"main", "master", "HEAD"}
 # Nerd Font octicons, the same as herdr-decorator's.
@@ -198,7 +200,7 @@ def main_checkout_name(cwd: str) -> str | None:
 
 
 def tab_label(
-    title: str,
+    name: str,
     tokens: list[str],
     key: str | None,
     repo_name: str | None,
@@ -207,11 +209,11 @@ def tab_label(
     """The tab's label. A session that names the task's key already shows it, so
     the label drops the key and starts with the repo."""
     if key and repo_name and key.lower() in (session_label or "").lower():
-        title = re.sub(re.escape(key), "", title, flags=re.IGNORECASE)
-        title = " ".join(title.split()) or title
+        rest = re.sub(re.escape(key), "", name, flags=re.IGNORECASE)
+        name = " ".join(rest.split()).strip("-_ ") or name
         tokens = [t for t in tokens if t != key]
-        return " ".join([f"{repo_name} · {title}", *tokens])
-    return " ".join([title, *tokens])
+        return " ".join([f"{repo_name} · {name}", *tokens])
+    return " ".join([name, *tokens])
 
 
 @dataclass
@@ -225,11 +227,6 @@ class Worker:
     repo_name: str | None = None
     branch: str | None = None
     links: dict[str, str] = field(default_factory=dict)
-
-    @property
-    def title(self) -> str:
-        """The tab's own label: the task's title, or the agent name."""
-        return self.task.get("title") or self.name
 
     @property
     def pid(self) -> int | None:
@@ -371,9 +368,12 @@ def jira_browse_url() -> str | None:
     return out.stdout.strip() or None
 
 
-def jira_key(branch: str | None, titles: list[str | None]) -> str | None:
-    """The first Jira key in the branch, then in the titles."""
+def jira_key(branch: str | None, name: str, titles: list[str | None]) -> str | None:
+    """The first Jira key in the branch, then at the start of the agent name,
+    then in the titles."""
     if branch and (match := JIRA_KEY.search(branch)):
+        return match.group(1).upper()
+    if match := NAME_JIRA_KEY.match(name):
         return match.group(1).upper()
     for title in titles:
         match = TITLE_JIRA_KEY.search(title) if title else None
@@ -584,12 +584,14 @@ class Decorator:
             tokens: list[str] = []
             links: dict[str, str] = {}
             key = jira_key(
-                worker.branch, [(pr or {}).get("title"), worker.block.get("title")]
+                worker.branch,
+                worker.name,
+                [(pr or {}).get("title"), worker.block.get("title")],
             )
             if pr:
                 tokens.append(pr_label(pr))
                 links["pr"] = pr["url"]
-            elif key and key.lower() not in worker.title.lower():
+            elif key and key.lower() not in worker.name.lower():
                 tokens.append(key)
             if key and self.jira_base:
                 links["jira"] = f"{self.jira_base}/{key}"
@@ -604,7 +606,7 @@ class Decorator:
         if worker.block_id == self.driver_block:
             return  # the driver's window is named `driver` by hand
         label = tab_label(
-            worker.title,
+            worker.name,
             self.tokens.get(worker.block_id, []),
             self.keys.get(worker.block_id),
             self.repo_names.get(worker.block_id),

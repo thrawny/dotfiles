@@ -63,8 +63,10 @@ def deliver(name: str, job: dict[str, Any], verdict: str, output: str) -> str:
     if job["deliver"] == "driver" or broken:
         lead = f"The scheduled job {name} fired."
         return wake_driver(name, f"{lead}\n\n{text}")
-    spec = {key: job.get(key) for key in ("repo", "worktree", "base", "name", "title")}
+    spec = {key: job.get(key) for key in ("repo", "worktree", "base")}
     spec["name"] = job.get("agent") or name
+    if spec["worktree"] is True:
+        spec["worktree"] = spec["name"]
     info = start_worker(spec, f"{JOB_TAG} {text}\n\n{JOB_FOOTER}\n", None)
     return f"started {info['agent']}"
 

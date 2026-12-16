@@ -1,5 +1,6 @@
 """Repo lookup and agent naming without Herdr or model turns."""
 
+import argparse
 import importlib
 import os
 import subprocess
@@ -61,26 +62,37 @@ def test_requested_agent_name_is_validated(spawn: ModuleType):
         spawn.agent_name("Bad Name", "ignored")
 
 
-def test_title_becomes_the_claude_session_name(spawn: ModuleType):
-    assert spawn.title_args(None, "codex", False) == []
-    assert spawn.title_args("ABC-123 summary", "claude", False) == [
-        "--name",
-        "ABC-123 summary",
-    ]
-    assert spawn.title_args("fix retry timeouts", "claude", False) == [
-        "--name",
-        "fix retry timeouts",
-    ]
-    for bad in ("Fix retry", "one two three four", "two  spaces", " lead", ""):
-        with pytest.raises(spawn.SpawnError, match="one to three"):
-            spawn.title_args(bad, "claude", False)
-    with pytest.raises(spawn.SpawnError, match="--kind claude"):
-        spawn.title_args("ABC-123 summary", "codex", False)
-    # A resumed session keeps a name the user gave it by hand.
-    assert spawn.title_args("Widgets-001 API rebuild", "claude", True) == [
-        "--name",
-        "Widgets-001 API rebuild",
-    ]
+def test_a_new_worktree_branch_must_match_the_agent_name(
+    spawn: ModuleType, tmp_path: Path
+):
+    repo = tmp_path / "widgets"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+    subprocess.run(
+        ["git", "-C", str(repo), "commit", "-q", "--allow-empty", "-m", "init"],
+        check=True,
+        env={
+            **os.environ,
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@t",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@t",
+        },
+    )
+    subprocess.run(["git", "-C", str(repo), "branch", "pr-branch"], check=True)
+
+    def check(worktree: str, name: str, **extra: str) -> None:
+        args = argparse.Namespace(
+            repo=str(repo), worktree=worktree, name=name, pane=None, resume=None
+        )
+        for key, value in extra.items():
+            setattr(args, key, value)
+        spawn.check_branch_name(args)
+
+    check("abc-1-fix", "abc-1-fix")
+    check("pr-branch", "abc-1-review")
+    check("other", "abc-1-fix", resume="s1")
+    with pytest.raises(spawn.SpawnError, match="agent name abc-1-fix"):
+        check("other", "abc-1-fix")
 
 
 def test_resume_passes_the_session_id(spawn: ModuleType):

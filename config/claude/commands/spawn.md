@@ -18,7 +18,7 @@ The new session sees none of this conversation. It works only from the brief you
 1. **Pick the target.**
    - Repo: the current repo, unless the request or conversation points at another. Other repos live in `~/code/<repo>`. If it is missing, clone it there with `gh repo clone`.
    - Worktree: use one when the target repo is the one this session is editing, or when the request asks for one. Otherwise use the repo's main checkout.
-   - Branch, for a worktree: `<ticket>-<short-slug>` when a Jira ticket is known (as in `ABC-123-retry-timeouts`), otherwise a short kebab-case slug. New worktrees start from the fetched remote default branch. Pass `--base` only when the task builds on another branch.
+   - Name: `<ticket>-<short-slug>` in lower case when a Jira ticket is known (as in `abc-123-retry-timeouts`), otherwise a short kebab-case slug. It labels the tab and names the Claude session. A new worktree's branch is the same name. New worktrees start from the fetched remote default branch. Pass `--base` only when the task builds on another branch.
 2. **Write the brief.** Turn the request into a task for the new session:
    - The goal, and what counts as done.
    - What this conversation settled: decisions, constraints, approaches already ruled out, and the reasons.
@@ -29,10 +29,10 @@ The new session sees none of this conversation. It works only from the brief you
 3. **Launch once.** Pass the brief on stdin:
 
    ```bash
-   spawn-session [--repo <name-or-path>] [--worktree <branch>] [--base <ref>] <<'BRIEF'
+   spawn-session [--repo <name-or-path>] --name <name> [--worktree <name>] [--base <ref>] <<'BRIEF'
    <brief>
    BRIEF
    ```
 
    If it fails, report the error as it is. The session may have started anyway, so do not run it again.
-4. **Report** one line: the script's output line, plus the branch if you created a worktree.
+4. **Report** one line: the script's output line.

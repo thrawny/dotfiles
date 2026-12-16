@@ -36,9 +36,6 @@ CODE_DIR = Path.home() / "code"
 # Local files a fresh worktree needs but git does not carry, as in git-worktree-new.
 LOCAL_FILES = r"^(\.(env|env\..*|envrc|envrc\..*|secrets.*)|CLAUDE\.local\.md)$"
 NAME_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,31}")
-# One to three lowercase words; a ticket key such as ABC-123 keeps its case.
-TITLE_WORD = r"(?:[A-Z][A-Z0-9]*-[0-9]+|[a-z0-9][a-z0-9-]*)"
-TITLE_PATTERN = re.compile(rf"{TITLE_WORD}(?: {TITLE_WORD}){{0,2}}")
 ENV_PATTERN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*", re.S)
 SESSION_ID_PATTERN = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 # An alias such as sonnet, or a full name such as claude-opus-5-5[1m].
@@ -426,10 +423,9 @@ def submit_brief(name: str, pane: str, brief: str) -> None:
     )
 
 
-def name_claude_tab(tab_id: str) -> None:
-    """Label the tab claude, so it tells a Claude session from a tab of
-    servers. The agent name, not the label, carries the task."""
-    herdr("tab", "rename", tab_id, "claude")
+def name_tab(tab_id: str, name: str) -> None:
+    """Label the tab with the agent name, the one name the task shows."""
+    herdr("tab", "rename", tab_id, name)
 
 
 def hc(*args: str, timeout: int = 30, stdin: str | None = None) -> str:
@@ -669,6 +665,7 @@ def hc_spawn(
     repo, cwd, env = new_checkout(args, "hc")
     terminals = hc_terminals()
     name = hc_name(args.name, args.worktree or repo.name, terminals)
+    agent_args = agent_args + session_name_args(name, args)
     space = hc_space(cwd if args.worktree else repo, terminals)
     tab = f"tb{uuid.uuid4().hex}"
     family = [] if args.child else ["--no-parent"]
@@ -702,7 +699,7 @@ def hc_spawn(
             + f" before retrying: {error}"
         ) from error
     try:
-        hc_app("tab.rename", id=tab, name="claude")
+        hc_app("tab.rename", id=tab, name=name)
         if args.focus:
             hc_app("agent.focus", terminal=address)
     except SpawnError:
@@ -738,17 +735,17 @@ def rex_spawn(
     args: argparse.Namespace, brief: str, agent_args: list[str]
 ) -> dict[str, Any]:
     """Start the agent as a tab in the Rex session of its repo, which is the
-    main checkout's name also for a worktree. The tab shows the task's title,
-    or the agent name without one, and the block's label carries the name. The
-    task finds its worker by block id. A repo without a session gets one named
-    after it. With --group the tab goes to the session of that name instead,
-    which is created when missing. Rex has no parent terminals, so --child changes nothing and the
-    watch carries child reports, as under Herdr."""
+    main checkout's name also for a worktree. The tab and the block's label
+    both show the agent name. The task finds its worker by block id. A repo
+    without a session gets one named after it. With --group the tab goes to
+    the session of that name instead, which is created when missing. Rex has
+    no parent terminals, so --child changes nothing and the watch carries
+    child reports, as under Herdr."""
     repo, cwd, env = new_checkout(args, "Rex")
     found = rex_backend.blocks()
     taken = {rex_backend.label_name(b.get("label")) for b in found}
     name = agent_name(args.name, args.worktree or repo.name, taken)
-    tab_label = args.title or name
+    agent_args = agent_args + session_name_args(name, args)
     # A failed start stays on screen to inspect, as hc's --keep does. The Rex
     # app's server starts without the user's shell variables.
     command = ["--keep-open", "--json", "--"]
@@ -766,7 +763,7 @@ def rex_spawn(
             rex_backend.rex(
                 "window",
                 "new",
-                tab_label,
+                name,
                 "-s",
                 session,
                 "--cwd",
@@ -785,7 +782,7 @@ def rex_spawn(
                 "--cwd",
                 str(cwd),
                 "--window",
-                tab_label,
+                name,
                 *command,
                 timeout=60,
             )
@@ -840,21 +837,36 @@ def agent_name(
     return name
 
 
-def title_args(title: str | None, kind: str, resuming: bool) -> list[str]:
-    """The agent arguments that show this title as the Claude session name.
+def session_name_args(name: str, args: argparse.Namespace) -> list[str]:
+    """The agent arguments that make the agent name the Claude session name.
 
-    Only a new session's title must fit TITLE_PATTERN. A resumed session keeps
-    the name it has, which the user may have chosen by hand.
+    A resumed session keeps the name it has: an older task's title, or a name
+    the user chose by hand, which moto finds its transcript by.
     """
-    if title is None:
+    if args.kind != "claude" or args.resume:
         return []
-    if kind != "claude":
-        raise SpawnError(f"--title only works with --kind claude, not {kind}")
-    if not resuming and not TITLE_PATTERN.fullmatch(title):
-        raise SpawnError(
-            f"Title must be one to three lowercase words, such as 'ABC-123 summary': {title}"
-        )
-    return ["--name", title]
+    return ["--name", name]
+
+
+def check_branch_name(args: argparse.Namespace) -> None:
+    """Refuse a new worktree branch that differs from the agent name.
+
+    The branch may differ only when it exists already, such as a PR's branch.
+    """
+    branch, name = args.worktree, args.name
+    if not branch or not name or branch == name or args.pane or args.resume:
+        return
+    repo = resolve_repo(args.repo)
+    for ref in (f"refs/heads/{branch}", f"refs/remotes/origin/{branch}"):
+        try:
+            run(["git", "rev-parse", "--verify", "--quiet", ref], cwd=repo)
+            return
+        except SpawnError:
+            continue
+    raise SpawnError(
+        f"A new branch takes the agent name {name}, not {branch}; pass"
+        + " --worktree alone, or an existing branch"
+    )
 
 
 def resume_args(session_id: str | None, kind: str) -> list[str]:
@@ -939,13 +951,12 @@ def main() -> int:
         help="Under Rex, open the tab in the Rex session of this name, created"
         + " when missing, instead of the repo's session; Herdr and hc ignore it",
     )
-    parser.add_argument("--name", help="Herdr agent name; default: from branch or repo")
-    parser.add_argument("--kind", default="claude", help="Herdr agent kind")
     parser.add_argument(
-        "--title",
-        help="Claude session name: one to three lowercase words, a ticket key keeps its"
-        + " case; any name with --resume",
+        "--name",
+        help="Agent name, also the Claude session name and the tab's label;"
+        + " default: from branch or repo. A new --worktree branch must match it",
     )
+    parser.add_argument("--kind", default="claude", help="Herdr agent kind")
     parser.add_argument(
         "--resume",
         metavar="SESSION_ID",
@@ -997,9 +1008,9 @@ def main() -> int:
         agent_args = (
             session_args(args.session_id, args.resume, args.kind)
             + resume_args(args.resume, args.kind)
-            + title_args(args.title, args.kind, bool(args.resume))
             + model_args(args.model, args.effort, args.kind)
         )
+        check_branch_name(args)
         if under_rex or under_hc:
             spawn, where = (
                 (rex_spawn, "Rex block") if under_rex else (hc_spawn, "hc terminal")
@@ -1039,9 +1050,14 @@ def main() -> int:
         name = agent_name(args.name, args.worktree or repo.name)
         location = f"{pane['workspace_id']} tab {pane['tab_id']} at {pane['cwd']}"
         try:
-            start_agent(name, args.kind, pane["pane_id"], agent_args)
+            start_agent(
+                name,
+                args.kind,
+                pane["pane_id"],
+                agent_args + session_name_args(name, args),
+            )
             if args.kind == "claude":
-                name_claude_tab(pane["tab_id"])
+                name_tab(pane["tab_id"], name)
             if brief:
                 submit_brief(name, pane["pane_id"], brief)
         except (SpawnError, subprocess.TimeoutExpired) as error:

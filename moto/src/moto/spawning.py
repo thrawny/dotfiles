@@ -48,7 +48,6 @@ def start_worker(
         "worktree",
         "base",
         "name",
-        "title",
         "resume",
         "pane",
         "group",
@@ -77,7 +76,6 @@ def start_worker(
             "workspace_id": info["workspace_id"],
             "tab_id": info["tab_id"],
             "cwd": info["cwd"],
-            "title": spec.get("title"),
             "started": now,
             "told": now,
             "report": None,
@@ -104,7 +102,6 @@ def start_worker(
             repo=info["repo"],
             branch=info.get("branch"),
             worktree=info["cwd"] if info.get("branch") else None,
-            title=spec.get("title"),
             session=spec.get("resume"),
             parent=parent,
             requested_by=requested_by,
@@ -169,7 +166,6 @@ def cmd_spawn(args: argparse.Namespace) -> int:
             "worktree",
             "base",
             "name",
-            "title",
             "resume",
             "pane",
             "group",
@@ -183,6 +179,9 @@ def cmd_spawn(args: argparse.Namespace) -> int:
         spec["host"] = read_tasks()[parent].get("host")
     if spec["host"] and (spec["pane"] or getattr(args, "role", None)):
         raise MotoError("--host opens a new tab on that host, so no --pane or --role")
+    # A bare --worktree names the branch after the agent.
+    if spec["worktree"] is True:
+        spec["worktree"] = spec["name"]
     for flag, default in SPAWN_DEFAULTS.items():
         spec[flag] = spec[flag] or default
     if role := getattr(args, "role", None):

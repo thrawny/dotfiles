@@ -66,7 +66,14 @@ def parser() -> argparse.ArgumentParser:
         help="For a session that works inside MOTO_HOME: start it with MOTO_ROLE"
         + " set, so it loads MOTO_HOME/roles/ROLE.md; no --worktree or --pane",
     )
-    spawn.add_argument("--worktree", metavar="BRANCH", help="Work in a linked worktree")
+    spawn.add_argument(
+        "--worktree",
+        metavar="BRANCH",
+        nargs="?",
+        const=True,
+        help="Work in a linked worktree on a branch named after the agent. A"
+        + " BRANCH that differs from --name must exist already, such as a PR's",
+    )
     spawn.add_argument("--base", help="Base ref for a new worktree")
     spawn.add_argument(
         "--group",
@@ -76,12 +83,11 @@ def parser() -> argparse.ArgumentParser:
         + " one ticket or batch sit together. Herdr and hc ignore it",
     )
     spawn.add_argument(
-        "--name", help="Agent name, shown in Herdr or as the Rex block label"
-    )
-    spawn.add_argument(
-        "--title",
+        "--name",
         required=True,
-        help="Claude session name: up to three lowercase words, as in 'ABC-123 summary'",
+        help="Agent name, the one name the task shows: its tab, its Claude"
+        + " session and its worktree branch. A ticket key and a short slug, as"
+        + " in abc-123-retry-timeouts, or a short slug",
     )
     spawn.add_argument(
         "--resume",

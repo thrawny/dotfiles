@@ -365,11 +365,13 @@ def find_session(cwd: str, title: str) -> str:
 
 
 def task_title(task: dict[str, Any], agent: dict[str, Any] | None) -> str:
-    """The worker's Claude session name, which spawn records and Claude shows as the pane title."""
+    """The worker's Claude session name, which Claude shows as the pane title.
+
+    Spawn names the session after the agent. An older task recorded a title
+    that named it instead.
+    """
     if title := task.get("title"):
         return title
     if agent and (title := agent.get("terminal_title_stripped")):
         return title
-    raise MotoError(
-        f"{task['agent']} has no recorded title and no live pane to read one from"
-    )
+    return str(task["agent"])

@@ -20,7 +20,9 @@ marks it, so a session that wandered off to a worktree or another repo stands
 out.
 
 $jira is the first Jira key in the branch name, then the PR title, then the
-pane's terminal title, which a Claude session sets to its session title.
+pane's terminal title, which a Claude session sets to its session name. A moto
+worker's session name is its agent name, which starts with its key, if it has
+one, in lower case, as in abc-123-retry.
 
 A worker that bin/moto started reports questions and blockers to
 $XDG_STATE_HOME/moto/tasks.json, and $moto shows the latest one while the worker
@@ -55,6 +57,8 @@ TTL_MS = POLL_SECONDS * 3 * 1000
 JIRA_KEY = re.compile(r"(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9]+-\d+)")
 # Titles are prose, so only an uppercase key counts there: "utf-8" is not one.
 TITLE_JIRA_KEY = re.compile(r"(?<![A-Za-z0-9])([A-Z][A-Z0-9]+-\d+)")
+# A moto agent name starts with its ticket key, if it has one, as in abc-123-retry.
+NAME_JIRA_KEY = re.compile(r"([a-z][a-z0-9]*-\d+)(?:-[a-z0-9_-]*)?")
 GITHUB_REMOTE = re.compile(r"github\.com[:/]([^/]+)/(.+?)(?:\.git)?/?$")
 DEFAULT_BRANCHES = {"main", "master", "HEAD"}
 LIFECYCLE_EVENTS = [
@@ -509,8 +513,13 @@ def jira_key(pane: Pane, pr: dict[str, Any] | None) -> str | None:
 
 
 def title_key(title: str | None) -> str | None:
-    match = TITLE_JIRA_KEY.search(title) if title else None
-    return match.group(1) if match else None
+    if not title:
+        return None
+    if match := TITLE_JIRA_KEY.search(title):
+        return match.group(1)
+    if match := NAME_JIRA_KEY.fullmatch(title):
+        return match.group(1).upper()
+    return None
 
 
 def decorate(

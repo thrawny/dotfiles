@@ -341,8 +341,7 @@ def wake_task(name: str, text: str, sender: str | None) -> str:
         raise MotoError(f"The checkout {cwd} is gone")
     else:
         command += ["--env", f"{WORKER_ENV}=1"]
-    if title := snooze.get("title") or task.get("title"):
-        command += ["--title", title]
+    # The resumed session keeps its Claude name, which an older task's title set.
     command += ["--resume", session]
     if task.get("parent"):
         command.append("--child")
@@ -356,6 +355,7 @@ def wake_task(name: str, text: str, sender: str | None) -> str:
         info: dict[str, Any] = json.loads(output)
     except ValueError as error:
         raise MotoError(f"spawn-session printed no JSON: {output.strip()}") from error
+    title = snooze.get("title") or task.get("title")
     return woken(name, info, cwd, title, session, text, sender, linked, branch)
 
 
@@ -380,8 +380,6 @@ def wake_remote(
         command += ["--worktree", str(branch), "--path", cwd]
     else:
         command += ["--env", f"{WORKER_ENV}=1"]
-    if title := snooze.get("title") or task.get("title"):
-        command += ["--title", title]
     command += ["--resume", session]
     if task.get("parent"):
         command.append("--child")
@@ -391,6 +389,7 @@ def wake_remote(
     stdin = f"{tag(sender)} {text}\n" if text else ""
     info = spawn_session(command, stdin, host)
     remote.forget_transcripts(host, session)
+    title = snooze.get("title") or task.get("title")
     return woken(name, info, cwd, title, session, text, sender, linked, branch)
 
 

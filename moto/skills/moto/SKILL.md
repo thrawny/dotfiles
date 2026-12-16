@@ -31,19 +31,17 @@ Spawn when part of the task belongs in another session: work in another repo, or
 - **A task the user owns from the start**, such as a review session: `moto spawn --user`. The driver hears only its `--to-driver` reports.
 
 ```bash
-moto spawn --repo widgets --worktree fix-login-redirect \
-  --title "ABC-123 login redirect" <<'EOF'
+moto spawn --repo widgets --name abc-123-login-redirect --worktree <<'EOF'
 Fix the login redirect loop in widgets. ...
 EOF
 ```
 
 - `--repo` (required): a repo name under `~/code`, or a path with a `/` or a leading `~`. It must be a git checkout.
-- `--title` (required): one to three words separated by single spaces. Each word is lowercase letters, digits and hyphens. A ticket key such as `ABC-123` keeps its capitals. `"fix login"` passes, `"Fix login"` and `"fix: login"` fail.
+- `--name <agent>` (required): the task's one name. It labels the tab, names the Claude session and, with `--worktree`, the branch. Write the ticket key and a short slug in lower case, as in `abc-123-retry-timeouts`, or a short slug without a ticket. It must match `[a-z][a-z0-9_-]{0,31}`.
 - The brief goes on stdin and must not be empty. Write it for a session that knows nothing: the goal, where to look. With `--flow`, moto adds the flow line. moto adds the tag and the report rules.
-- `--worktree <branch>` gives the worker its own linked worktree. Read the target repo's `AGENTS.md` first: leave it out when the repo commits on main. `--base <ref>` picks the new branch's start, by default the remote's default branch.
+- `--worktree` gives the worker its own linked worktree on a branch named after the agent. Read the target repo's `AGENTS.md` first: leave it out when the repo commits on main. `--worktree <branch>` reuses a branch that exists, such as a PR's. A new branch must match `--name`. `--base <ref>` picks the new branch's start, by default the remote's default branch.
 - `--host <label>` runs the worker on another machine, named by its label in `rex hosts`. Its repo must sit at the same place under that machine's home. Use it only when the user names the machine. A helper you spawn runs on your machine unless you pass `--host`.
-- `--group <session>`: under Rex, open the worker's tab in the Rex session of that name, created when missing, instead of its repo's session. Use it so workers on one ticket or batch sit together, as in `CON-820 platform music`. The tab keeps the task title. Herdr and hc ignore it. `moto close` ends the session when its last worker closes.
-- `--name <agent>`: the agent name, `[a-z][a-z0-9_-]{0,31}`. Default: the branch name, or the repo name.
+- `--group <session>`: under Rex, open the worker's tab in the Rex session of that name, created when missing, instead of its repo's session. Use it so workers on one ticket or batch sit together, as in `ABC-820 platform music`. The tab keeps the agent name. Herdr and hc ignore it. `moto close` ends the session when its last worker closes.
 - `--flow ship|verify|grill|answer`: optional. moto opens the brief with a `Flow: <flow>.` line, unless your brief already starts with one. It also saves the flow on the task and shows it in `moto list --json`.
 - `--model` and `--effort low|medium|high|xhigh|max`: set them only when the brief or the user asks. Defaults: `opus` and `medium`.
 

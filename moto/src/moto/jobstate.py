@@ -135,8 +135,6 @@ def job_problem(job: dict[str, Any]) -> str | None:
         return "no brief, and no .md file of the same name beside it"
     if deliver == "worker" and not job.get("repo"):
         return "a worker job needs a repo"
-    if deliver == "worker" and not job.get("title"):
-        return "a worker job needs a title, the Claude session name"
     stale = job.get("stale_after")
     if stale is not None and (not isinstance(stale, int) or stale <= 0):
         return "stale_after must be a whole number of minutes"

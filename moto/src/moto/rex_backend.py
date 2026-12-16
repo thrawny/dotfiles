@@ -7,7 +7,7 @@ block id where it wants a session, so no call here looks up a block's session.
 
 Claude Code reports its state to Rex through the Program Status Protocol, so
 the agent status comes from Rex itself. moto keeps a task's name in the
-block's label. The tab's label is the task's title, and a task finds its
+block's label, and the tab's label shows the same name. A task finds its
 worker by block id.
 """
 

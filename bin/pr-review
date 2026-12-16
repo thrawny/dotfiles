@@ -533,7 +533,7 @@ BRIEF
 # for them to type. moto does not track that one until it reports: its first
 # `moto report --to-driver` adopts it as a task the user owns.
 start_review_agent() {
-  local pane=$1 number=$2 repo=$3 branch=$4 title word='[a-z0-9][a-z0-9-]*'
+  local pane=$1 number=$2 repo=$3 branch=$4 name
   local claude_cmd=claude spawn_opts=()
   if [[ -n $model ]]; then
     printf -v claude_cmd '%s --model %q' "$claude_cmd" "$model"
@@ -553,12 +553,12 @@ start_review_agent() {
     "$herdr_bin" pane run "$pane" "$claude_cmd" >/dev/null
     return 0
   fi
-  title="review $repo $number"
-  # moto titles are one to three lowercase words; an odd repo name falls back.
-  [[ $title =~ ^$word\ $word\ $word$ ]] || title="pr review $number"
+  name="review-$repo-$number"
+  # moto agent names are short lowercase slugs; an odd repo name falls back.
+  [[ $name =~ ^[a-z][a-z0-9_-]{0,31}$ ]] || name="review-$number"
   if review_brief "$number" "$repo" |
     moto spawn --json --user --repo "$repo" --worktree "$branch" --pane "$pane" \
-      --title "$title" ${spawn_opts[@]+"${spawn_opts[@]}"} >/dev/null
+      --name "$name" ${spawn_opts[@]+"${spawn_opts[@]}"} >/dev/null
   then
     return 0
   fi

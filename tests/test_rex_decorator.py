@@ -48,6 +48,20 @@ def test_other_sessions_keep_the_label(decorator: ModuleType):
     )
 
 
+def test_session_with_the_key_drops_it_from_the_agent_name(decorator: ModuleType):
+    label = decorator.tab_label(
+        "abc-123-retry", ["#30"], "ABC-123", "widgets", "ABC-123 platform music"
+    )
+    assert label == "widgets · retry #30"
+
+
+def test_jira_key_comes_from_the_start_of_the_agent_name(decorator: ModuleType):
+    assert decorator.jira_key("main", "abc-123-retry", []) == "ABC-123"
+    assert decorator.jira_key("main", "abc-123", []) == "ABC-123"
+    assert decorator.jira_key("main", "retry-abc-123", []) is None
+    assert decorator.jira_key("main", "utf8-fix", []) is None
+
+
 def test_unknown_repo_keeps_the_label(decorator: ModuleType):
     label = decorator.tab_label("medium kind", [], "ABC-123", None, "ABC-123 group")
     assert label == "medium kind"
