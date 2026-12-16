@@ -1282,14 +1282,6 @@ local settings: OmniWMSettings = {
             binding = "Unassigned",
             id = "moveColumnToWorkspace.9",
         },
-        {
-            binding = "Unassigned",
-            id = "toggleShellWidget.media",
-        },
-        {
-            binding = "Unassigned",
-            id = "toggleShellWidget.workspaces",
-        },
     },
     island = {
         enabled = false,
