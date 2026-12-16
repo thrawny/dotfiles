@@ -64,6 +64,7 @@ local settings: OmniWMSettings = {
             id = "2DE9390B-0DB4-4D0C-9ABA-06F76F1D4EA9",
             minHeight = 600,
             minWidth = 800,
+            scratchpad = 2,
         },
         {
             bundleId = "com.hnc.Discord",
@@ -115,6 +116,7 @@ local settings: OmniWMSettings = {
             bundleId = "com.1password.1password",
             id = "0024F0D9-33F1-51C7-896F-1CB9732C864E",
             layout = "float",
+            scratchpad = 1,
         },
         {
             bundleId = "com.docker.docker",
