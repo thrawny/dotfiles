@@ -2,12 +2,12 @@
 
 Workspace names must be numbers; `displayName` carries the labels main, web and code.
 
-`settings.toml` is linked to `~/.config/omniwm/settings.toml`; OmniWM reloads edits without `just switch`.
+`settings.luau` and `shell.luau` are linked to `~/.config/omniwm/settings.luau` and `~/.config/omniwm/shell/shell.luau`. OmniWM reloads edits without `just switch`.
+OmniWM writes `omniwm-config.d.luau` and `shell/omniwm.d.luau`, the Luau types for those files, on every start. Read them for valid keys and hotkey action IDs, and leave them unlinked.
 Bindings follow `config/hypr/lua/binds.lua` (niri-like), with the same Option-key chords where OmniWM has an equivalent.
 
-The schema is strict: one unknown or duplicate hotkey `id`, or one missing required key, rejects the whole file. Keep every default key.
-To see the current defaults and action IDs, move the file aside, start OmniWM and read the file it writes.
-The written defaults leave out some valid IDs, such as `consumeOrExpelWindowLeft` and `consumeOrExpelWindowRight`. A rejected file is moved to `settings.toml.corrupt`.
+Version 0.9 replaced the TOML config with Luau and converted it once at first start. A Homebrew update replaces the app on disk but not the running process: restart OmniWM after one, or `omniwmctl` fails with `protocol_mismatch`.
+`shell-widgets/workspaces` is a fork of the default widget with an `alwaysShown` option. After an OmniWM update, check `omniwmctl query shell-widgets`: a `fallback` state means the fork broke. Re-fork it from `~/.config/omniwm/shell/default/widgets/workspaces` and reapply the lines marked `dotfiles:`.
 
 Differences from the Hyprland binds:
 
@@ -16,5 +16,5 @@ Differences from the Hyprland binds:
 - Unavailable in 0.7.6: new Ghostty window (Option+Return), directional monitor focus, window groups' next (Option+Shift+G), Option+Shift+W (close the workspace) and Option+B.
 - Number keys use fixed workspace IDs, not Hyprland's position in the workspace list. OmniWM's `switchWorkspaceSlot.N` counts per monitor, so it would move `code` off Option+3.
 - Option+scroll has no workspace switch. Option+Shift+scroll scrolls columns (`scrollModifierKey`).
-- Option+O toggles 1Password (scratchpad 1) and Option+P toggles Spotify (scratchpad 2). OmniWM rules cannot assign a scratchpad, so the `omniwm-scratchpads` launchd agent runs `scratchpad-assign` on every window change. A new slot needs an entry there, a hotkey and a label. Unlike Hyprland, the toggle does not launch a closed app.
+- Option+O toggles 1Password (scratchpad 1) and Option+P toggles Spotify (scratchpad 2). The `omniwm-scratchpads` launchd agent runs `scratchpad-assign` on every window change. A new slot needs an entry there, a hotkey and a label. Since 0.9 an app rule takes a `scratchpad` slot, which could replace the agent. Unlike Hyprland, the toggle does not launch a closed app.
 - Monitors are placed by `[monitors] ranking`: first connected entry is the main monitor, the next is secondary. `code` (workspace 3) uses secondary.
