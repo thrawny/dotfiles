@@ -4,6 +4,7 @@ Workspace names must be numbers; `displayName` carries the labels main, web and 
 
 `settings.luau` and `shell.luau` are linked to `~/.config/omniwm/settings.luau` and `~/.config/omniwm/shell/shell.luau`. OmniWM reloads edits without `just switch`.
 OmniWM writes `omniwm-config.d.luau` and `shell/omniwm.d.luau`, the Luau types for those files, on every start. Read them for valid keys and hotkey action IDs, and leave them unlinked.
+Leave `toggleShellWidget.*` hotkeys out of `settings.luau` unless one gets a binding: OmniWM adds them, and a second copy makes it reject the whole file.
 Bindings follow `config/hypr/lua/binds.lua` (niri-like), with the same Option-key chords where OmniWM has an equivalent.
 
 Version 0.9 replaced the TOML config with Luau and converted it once at first start. A Homebrew update replaces the app on disk but not the running process: restart OmniWM after one, or `omniwmctl` fails with `protocol_mismatch`.
