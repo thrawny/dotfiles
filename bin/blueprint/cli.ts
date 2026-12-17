@@ -54,10 +54,10 @@ Hidden directories, dependencies, and symlinks are excluded from discovery.
 --jira links Jira keys such as ABC-123 in Markdown prose to URL/ABC-123.
 --jira-projects ABC,DEF limits the keys to those projects.
 --repos serves the docs of every checkout where an agent session runs in a
-Herdr pane, and on /all/ the docs on origin's default branch of each git repo
-directly under the folder.
+Rex pane (or a Herdr pane, without Rex), and on /all/ the docs on origin's
+default branch of each git repo directly under the folder.
 --exclude-workspace NAMES (comma-separated, default background) skips panes in
-Herdr workspaces with those labels.`,
+Rex sessions or Herdr workspaces with those labels.`,
 		);
 		return;
 	}

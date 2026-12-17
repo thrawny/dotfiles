@@ -1,7 +1,8 @@
 import type { EngineInterface, Register } from 'claude-code'
 
-// Inside Herdr, Claude Code only draws images with CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1:
-// Herdr answers the terminal probe as libghostty, which Claude Code does not trust for images.
+// Inside Herdr, Claude Code only draws images with CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1,
+// which settings.json sets: Herdr answers the terminal probe as libghostty, which Claude Code
+// does not trust for images.
 
 // Base64 PNG per path, so a redraw does not read the file again.
 const cache = new Map<string, string | null>()

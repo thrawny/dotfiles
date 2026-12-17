@@ -64,7 +64,7 @@ function unique(ids: Map<string, string>, key: string, id: string) {
 	return candidate;
 }
 
-/** A checkout with an agent session in Herdr: its working tree, with the files git tracks or does not ignore. */
+/** A checkout with an agent session in Rex or Herdr: its working tree, with the files git tracks or does not ignore. */
 class Checkout implements Source {
 	docs: Document[] = [];
 	files = new Set<string>();
@@ -290,8 +290,32 @@ class Origin implements Source {
 type Location = { toplevel: string; common: string; branch: string };
 
 /**
- * Asks Herdr which folders have an agent session running right now: the cwd
- * of every pane whose agent is set, except panes in an excluded workspace.
+ * Asks Rex which folders have an agent session running right now: the cwd of
+ * every pane whose foreground program is an agent, except panes in an excluded
+ * session.
+ */
+async function rexFolders(excluded: ReadonlySet<string>) {
+	const script = join(import.meta.dir, "agent-folders.lua");
+	const { bytes, code } = await run([
+		"rex",
+		"--autostart=false",
+		"do",
+		script,
+		`exclude=${[...excluded].join(",")}`,
+		"--json",
+	]);
+	if (code !== 0) return null;
+	try {
+		const { folders } = JSON.parse(decoder.decode(bytes));
+		return new Set<string>(Array.isArray(folders) ? folders : []);
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Asks Herdr the same, for a machine without Rex: the cwd of every pane whose
+ * agent is set, except panes in an excluded workspace.
  */
 async function herdrFolders(excluded: ReadonlySet<string>) {
 	type Lists = {
@@ -384,7 +408,7 @@ ${groups}<p class="empty" id="empty" ${count ? "hidden" : ""}>${count ? "No matc
 }
 
 /**
- * Serves the docs of the checkouts where an agent session runs in Herdr, and of every repo under
+ * Serves the docs of the checkouts where an agent session runs in Rex or Herdr, and of every repo under
  * codeDir as origin's default branch has them.
  */
 export function reposSite(
@@ -401,19 +425,22 @@ export function reposSite(
 	const checkoutIds = new Map<string, string>();
 	const checkouts = new Map<string, Checkout>();
 	const origins = new Map<string, Origin>();
-	let herdrMissing = false;
+	let sessionsMissing = false;
 	let polling: Promise<void> = Promise.resolve();
 	let reposListed: Promise<void> | undefined;
 
 	async function poll() {
-		const folders = await herdrFolders(excluded);
+		const folders =
+			(await rexFolders(excluded)) ?? (await herdrFolders(excluded));
 		if (!folders) {
-			if (!herdrMissing)
-				console.error("blueprint-serve: herdr workspace or pane list failed");
-			herdrMissing = true;
+			if (!sessionsMissing)
+				console.error(
+					"blueprint-serve: neither Rex nor Herdr listed its panes",
+				);
+			sessionsMissing = true;
 			return;
 		}
-		herdrMissing = false;
+		sessionsMissing = false;
 		const located = await Promise.all([...folders].map(locate));
 		const open = new Map<string, Location>();
 		for (const location of located)
@@ -567,8 +594,8 @@ export function reposSite(
 						return `<section class="repo" data-group><h2>${escapeHTML(repo)}</h2>${sections}</section>`;
 					})
 					.join("");
-				const note = herdrMissing
-					? "Herdr did not answer, so this list may be out of date."
+				const note = sessionsMissing
+					? "Neither Rex nor Herdr answered, so this list may be out of date."
 					: `${checkouts.size} ${checkouts.size === 1 ? "checkout" : "checkouts"} with an agent session, read from the working tree.`;
 				return library("open", note, groups, count);
 			}

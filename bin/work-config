@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Print one value from the private work config.
 
-The work tools here (pr-review, herdr-decorator) are public; the values that
+The work tools here (pr-review, rex-decorator, herdr-decorator) are public; the values that
 tie them to an employer are not. Those live in a TOML file outside this repo,
 at $WORK_CONFIG or ~/.config/work/config.toml, and every tool reads them
 through this command so the lookup rules live in one place.

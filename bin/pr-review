@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Pick an open PR labelled ready-for-review and waiting on your team, and open
 # it as a codediff review in that repo's Herdr workspace, or in place in a Rex
-# tab or a plain terminal. The team, label and extra repos come from the private
+# tab or a plain terminal. --worktree opens a Herdr worktree workspace, or a
+# tab in the repo's Rex session. The team, label and extra repos come from the private
 # work config, read with work-config.
 # Nothing is checked out: `:CodeReview pr` fetches refs/pull/N/head into a
 # temporary ref, diffs it against the merge base, and deletes the ref again, so
@@ -68,8 +69,9 @@ The list leaves out PRs created more than 30 days ago. -a shows them.
                   or not, your own included, of any age. ctrl-a toggles it in
                   the picker
   -j, --jira      Open the Jira ticket for REPO NUMBER instead of reviewing
-  -w, --worktree  Check the PR branch out in a Herdr worktree, with Claude Code
-                  and Neovim side by side, instead of reviewing
+  -w, --worktree  Check the PR branch out in a worktree, with Claude Code and
+                  Neovim side by side in a Herdr workspace or a Rex tab,
+                  instead of reviewing
       --review    With --worktree, have Claude explain and review the PR at
                   once, as a moto task the driver tracks. The brief comes from
                   briefs/pr-review.md in MOTO_HOME when that file exists.
@@ -437,7 +439,6 @@ open_worktree() {
   [[ $number =~ ^[0-9]+$ ]] || fail "not a PR number: $number"
   local dir="$code_dir/$repo"
   ensure_clone "$repo" "$dir"
-  herdr_up || fail 'a worktree review needs Herdr'
 
   local pr branch
   pr=$(gh pr view --repo "$org/$repo" "$number" --json headRefName,isCrossRepository) ||
@@ -457,6 +458,11 @@ open_worktree() {
     git -C "$dir" fetch --quiet origin "+refs/heads/$branch:refs/remotes/origin/$branch" ||
       fail "could not fetch $branch"
     sha=$(git -C "$dir" rev-parse "origin/$branch")
+  fi
+
+  if ! herdr_up; then
+    open_worktree_rex "$repo" "$number" "$branch" "$sha" "$dir"
+    return 0
   fi
 
   # A checkout already on the branch may hold unpushed work, so only
@@ -479,6 +485,16 @@ open_worktree() {
     return 0
   fi
 
+  prepare_branch "$dir" "$branch" "$sha" "$number"
+  split_claude_nvim "$("$herdr_bin" worktree create --cwd "$dir" --branch "$branch" \
+    --path "$(git -C "$dir" worktree-go "$branch")" \
+    --label "$repo#$number" "$focus")" "$number" "$repo" "$branch"
+}
+
+# Point the local branch at the PR for a new worktree, keeping any local
+# commits the PR does not have.
+prepare_branch() {
+  local dir=$1 branch=$2 sha=$3 number=$4
   if ! git -C "$dir" show-ref --verify --quiet "refs/heads/$branch"; then
     git -C "$dir" branch --quiet "$branch" "$sha"
     [[ $branch == "pr-$number" ]] ||
@@ -486,13 +502,66 @@ open_worktree() {
   elif git -C "$dir" merge-base --is-ancestor "$branch" "$sha"; then
     git -C "$dir" update-ref "refs/heads/$branch" "$sha"
   else
-    # Local commits the PR does not have. Keep them and say so.
     report "$branch has local commits not on the PR; opening it as it is"
   fi
+}
 
-  split_claude_nvim "$("$herdr_bin" worktree create --cwd "$dir" --branch "$branch" \
-    --path "$(git -C "$dir" worktree-go "$branch")" \
-    --label "$repo#$number" "$focus")" "$number" "$repo" "$branch"
+# Rex has no worktree workspaces, so git makes the checkout, and the review
+# gets a tab in the repo's Rex session: Claude on the left, Neovim on the right.
+# With --review, moto makes the worktree and the tab, as for any worker.
+open_worktree_rex() {
+  local repo=$1 number=$2 branch=$3 sha=$4 dir=$5 checkout session block
+  checkout=$(git -C "$dir" worktree list --porcelain |
+    awk -v ref="branch refs/heads/$branch" '/^worktree /{path = substr($0, 10)} $0 == ref {print path; exit}')
+  if [[ -n $checkout ]]; then
+    git -C "$checkout" merge --quiet --ff-only "$sha" >/dev/null 2>&1 ||
+      report "$branch could not fast-forward to the PR; opening it as it is"
+  else
+    prepare_branch "$dir" "$branch" "$sha" "$number"
+  fi
+
+  if ((brief)) && command -v moto >/dev/null 2>&1; then
+    local name spawned spawn_opts=()
+    [[ -z $model ]] || spawn_opts+=(--model "$model")
+    [[ -z $effort ]] || spawn_opts+=(--effort "$effort")
+    name="review-$repo-$number"
+    [[ $name =~ ^[a-z][a-z0-9_-]{0,31}$ ]] || name="review-$number"
+    spawned=$(review_brief "$number" "$repo" |
+      moto spawn --json --user --repo "$repo" --worktree "$branch" \
+        --name "$name" ${spawn_opts[@]+"${spawn_opts[@]}"}) ||
+      fail "moto could not start the review of $repo#$number"
+    session=$(jq -r '.workspace_id // empty' <<<"$spawned")
+    block=$(jq -r '.pane_id // empty' <<<"$spawned")
+    checkout=$(jq -r '.cwd // empty' <<<"$spawned")
+  else
+    if [[ -z $checkout ]]; then
+      checkout=$(cd "$dir" && "$(dirname "$self")/git-worktree-new" "$branch" | tail -n 1) ||
+        fail "could not check out $branch"
+    fi
+    read -r session block < <(rex_review_tab "$repo" "$number" "$checkout")
+  fi
+  [[ -n $session && -n $block && -n $checkout ]] || fail 'Rex did not report a pane to run in'
+  rex split -s "$session" -b "$block" --split=right --focus=false -c "$checkout" \
+    -- nvim "+CodeReview pr $number" >/dev/null ||
+    report "could not open Neovim beside the review of $repo#$number"
+}
+
+# A tab running Claude in the repo's Rex session, or a new session for the
+# repo. Prints the session id and the tab's block id.
+rex_review_tab() {
+  local repo=$1 number=$2 checkout=$3 session claude_argv=(claude)
+  [[ -z $model ]] || claude_argv+=(--model "$model")
+  [[ -z $effort ]] || claude_argv+=(--effort "$effort")
+  session=$(rex ls --json | jq -r --arg r "$repo" \
+    'first(.sessions[] | select(.label == $r) | .session_id) // empty')
+  if [[ -n $session ]]; then
+    rex window new "$repo#$number" -s "$session" --cwd "$checkout" \
+      "--focus=$([[ $focus == --focus ]] && echo true || echo false)" --json \
+      -- "${claude_argv[@]}" | jq -r --arg s "$session" '"\($s) \(.block_ids[0] // "")"'
+  else
+    rex new "$repo" --cwd "$checkout" --window "$repo#$number" --json \
+      -- "${claude_argv[@]}" | jq -r '"\(.session_id) \(.initial_windows[0].block_ids[0] // "")"'
+  fi
 }
 
 # The brief for a --review agent. Work-specific review steps, such as which

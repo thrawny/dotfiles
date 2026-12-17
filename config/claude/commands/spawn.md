@@ -1,5 +1,5 @@
 ---
-description: Start a new session in a Herdr tab that begins work on a task from this conversation
+description: Start a new session in a Herdr or Rex tab that begins work on a task from this conversation
 argument-hint: <task, in your own words>
 disable-model-invocation: true
 ---

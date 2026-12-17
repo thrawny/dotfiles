@@ -2,7 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 export default function (pi: ExtensionAPI) {
 	pi.registerCommand("fork-window", {
-		description: "Fork this conversation into a Herdr tab or Hyprland window",
+		description: "Fork this conversation into a Herdr or Rex tab, or a Hyprland window",
 		handler: async (args, ctx) => {
 			if (args.trim()) {
 				ctx.ui.notify("Usage: /fork-window", "error");
