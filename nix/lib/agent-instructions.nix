@@ -20,12 +20,6 @@ rec {
     - `du` (don't understand): explain the point again in simpler terms, with less jargon and a concrete example, then ask the same question again.
   '';
 
-  unslop = ''
-    ## Unslop
-
-    Invoke the `unslop` skill before drafting or editing prose intended for people, including documentation, READMEs, ADRs, PR descriptions, release notes, commit messages, and emails.
-  '';
-
   docs = ''
     ## Docs
 
@@ -36,12 +30,6 @@ rec {
     ## Issue tracker
 
     Default to my personal Linear workspace for issues and tickets, including `to-tickets`. Explicit user requests and repository instructions take precedence. Use the available Linear integration; ask if the target team or project is ambiguous. For agent-ready tickets, use the `ready-for-agent` label; if it is missing, ask which existing label to use.
-  '';
-
-  goModernize = ''
-    ## Go modernization
-
-    After creating or modifying Go files, run `golangci-lint run --no-config --enable-only=modernize --max-issues-per-linter=0 --max-same-issues=0 --uniq-by-line=false --new-from-rev=<base> --fix ./...` from each touched module's root, with golangci-lint v2.6.0 or newer. `<base>` is the commit before the task's first change: `HEAD` while the work is uncommitted, or the branch's merge base once it is committed. The linter type-checks the whole module but reports and fixes only lines changed since `<base>`, untracked files included. Never pass file paths: a file alone fails type-checking. Review the diff, then rerun without `--fix` and address remaining suggestions before finishing.
   '';
 
   ephemeralTools = ''
@@ -85,11 +73,6 @@ rec {
       agents = [ "pi" ];
     }
     {
-      name = "unslop";
-      text = unslop;
-      agents = [ "claude" ];
-    }
-    {
       name = "docs";
       text = docs;
       agents = allAgents;
@@ -101,11 +84,6 @@ rec {
         "claude"
         "codex"
       ];
-    }
-    {
-      name = "goModernize";
-      text = goModernize;
-      agents = allAgents;
     }
     {
       name = "issueTracker";

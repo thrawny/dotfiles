@@ -37,7 +37,6 @@
     "moto-wrap"
   ];
   dotfiles.agentInstructions.issueTracker.enable = false;
-  dotfiles.agentInstructions.unslop.enable = false;
 
   home.packages = with pkgs; [
     terraform
