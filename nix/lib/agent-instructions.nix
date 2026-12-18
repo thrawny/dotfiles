@@ -17,6 +17,15 @@ rec {
     When clarification is needed, use an available structured question tool that supports the current mode. Prefer asynchronous questions when available, and continue independent work while waiting. If no suitable tool is available, ask in plain text. Never treat an unanswered question as approval.
   '';
 
+  quickAnswers = ''
+    ## Quick answers
+
+    The user may answer any question you ask, in a grill or elsewhere, with a code instead of a full reply. A code can follow an option number, as in "3 - tnt", and then qualifies that choice.
+
+    - `tnt` (tentative): accepted for now, but the user lacks the information or knowledge for a firm yes or no. Treat the point as settled enough to go on, mark it tentative wherever the decision is recorded, and come back to it if later facts challenge it.
+    - `du` (don't understand): explain the point again in simpler terms, with less jargon and a concrete example, then ask the same question again.
+  '';
+
   unslop = ''
     ## Unslop
 
@@ -133,6 +142,14 @@ rec {
     {
       name = "questions";
       text = questions;
+      agents = [
+        "claude"
+        "codex"
+      ];
+    }
+    {
+      name = "quickAnswers";
+      text = quickAnswers;
       agents = [
         "claude"
         "codex"
