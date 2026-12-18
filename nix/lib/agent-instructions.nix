@@ -11,12 +11,6 @@ let
   };
 in
 rec {
-  questions = ''
-    ## Questions
-
-    When clarification is needed, use an available structured question tool that supports the current mode. Prefer asynchronous questions when available, and continue independent work while waiting. If no suitable tool is available, ask in plain text. Never treat an unanswered question as approval.
-  '';
-
   quickAnswers = ''
     ## Quick answers
 
@@ -53,23 +47,7 @@ rec {
   ephemeralTools = ''
     ## Ephemeral tools
 
-    Before you reach for a one-off, check with `command -v <cmd>` that the tool is missing.
-    If a needed tool/library is missing, prefer reproducible one-offs over ad hoc scripts or global installs.
-
-    Prefer `, <cmd> ...` for one-off CLI tools by executable name.
-    Examples: `, magick in.png out.jpg`, `, tesseract in.png stdout`.
-
-    Use `nix shell nixpkgs#<pkg> -c <cmd> ...` when you need an explicit package, multiple tools, or comma fails.
-    Use `nix run` only when the package's default app is exactly the command you need.
-
-    For PDF-to-Markdown extraction, prefer `pymupdf4llm`.
-
-    Use `uv run --with <pkg> python ...` for Python libs not available in the current environment.
-    Examples: `uv run --with pillow python image.py`, `uv run --with pandas --with openpyxl python sheet.py`.
-
-    For inline heredoc Python scripts that make HTTP requests, prefer `requests` via `uv run --with requests python` over Python stdlib modules like `urllib.request` or `http.client`.
-
-    PDF example: `import pymupdf4llm; print(pymupdf4llm.to_markdown("document.pdf"))`.
+    Run a missing CLI with `, <cmd>` or `nix shell nixpkgs#<pkg> -c <cmd>`, and a missing Python library with `uv run --with <pkg> python`, rather than installing it.
   '';
 
   shellPortability = ''
@@ -92,26 +70,6 @@ rec {
     - Never inspect or edit `.secrets*`; sandbox startup handles them. Use targeted `printenv VAR` checks; `env`/`printenv` are sandbox-redacted.
   '';
 
-  # on: block name -> bool, whether that block is enabled for this host.
-  backgroundTasks = on: ''
-    ## Background tasks and long-running processes
-
-    Run builds, tests, linters, and other gates in the foreground — their result decides your next step, so backgrounding them only adds latency and invites moving on without the verdict. Reserve background tasks for work that genuinely runs while you do something else: delegated agent turns, such as Claude subagents or a gauntlet review, and bounded readiness waits.
-
-    Only background commands that provably exit. The completion notification only fires on process exit, so a never-terminating background command hangs silently forever.
-
-    - Never background a persistent service or a supervisor/restart loop.${
-      if on "zmxRule" then
-        " Dev stacks and servers run in zmx (`zmx run -d`), which survives the session and is visible to other sessions. Inspect via `zmx history`; on observed failure restart once, never via a loop."
-      else if on "rexRule" then
-        " Inside Rex, dev stacks and servers run in a tab of your session, opened with `rex run --focus=false` as the `rex` skill shows, so the user sees them. On observed failure restart once, never via a loop."
-      else
-        ""
-    }
-    - Readiness waits must be bounded and must match failure output as well as the ready banner: `timeout 300 bash -c 'until <ready-or-failed>; do sleep 2; done'`, or use the Monitor tool, which enforces a timeout.
-    - Before ending a session or handing off, stop background tasks you started; anything deliberately left running must be named in the handoff.
-  '';
-
   piWorkflow = ''
     Prefer `fd` over `find` for file discovery when available; it is faster, respects ignore files by default, and has friendlier syntax.
 
@@ -120,9 +78,7 @@ rec {
 
   # Each agent gets the blocks that list it, in this order. Every block is a
   # `dotfiles.agentInstructions.<name>.enable` option. `default` is a bool or a
-  # function of the host platform, and is true when left out. `text` is a string,
-  # or a function of `on` (block name -> bool) when it changes with other blocks.
-  # A block with no agents only carries its option.
+  # function of the host platform, and is true when left out.
   blocks = [
     {
       name = "piWorkflow";
@@ -138,14 +94,6 @@ rec {
       name = "docs";
       text = docs;
       agents = allAgents;
-    }
-    {
-      name = "questions";
-      text = questions;
-      agents = [
-        "claude"
-        "codex"
-      ];
     }
     {
       name = "quickAnswers";
@@ -187,24 +135,6 @@ rec {
       agents = allAgents;
       default = platform: !platform.isDarwin;
     }
-    {
-      name = "backgroundTasks";
-      text = backgroundTasks;
-      agents = [ "claude" ];
-    }
-    {
-      # Switch off on a host whose dev stacks run somewhere other than zmx.
-      name = "zmxRule";
-      text = "";
-      agents = [ ];
-    }
-    {
-      # Switch on, with zmxRule off, on a host whose dev stacks run in Rex tabs.
-      name = "rexRule";
-      text = "";
-      agents = [ ];
-      default = false;
-    }
   ];
 
   defaultFor =
@@ -219,11 +149,11 @@ rec {
     enabled:
     let
       isEnabled = block: enabled.${block.name} or (defaultFor linux block);
-      on = name: isEnabled (builtins.head (builtins.filter (block: block.name == name) blocks));
-      textOf = block: if builtins.isFunction block.text then block.text on else block.text;
       textsFor =
         agent:
-        map textOf (builtins.filter (block: builtins.elem agent block.agents && isEnabled block) blocks);
+        map (block: block.text) (
+          builtins.filter (block: builtins.elem agent block.agents && isEnabled block) blocks
+        );
     in
     {
       claudeGlobal = render "# Global Claude Code Instructions" (textsFor "claude");

@@ -38,8 +38,6 @@
   ];
   dotfiles.agentInstructions.issueTracker.enable = false;
   dotfiles.agentInstructions.unslop.enable = false;
-  dotfiles.agentInstructions.zmxRule.enable = false;
-  dotfiles.agentInstructions.rexRule.enable = true;
 
   home.packages = with pkgs; [
     terraform
