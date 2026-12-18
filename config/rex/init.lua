@@ -333,6 +333,28 @@ rex.action{
   end,
 }
 
+-- Back to the tab you came from, in any session. Pressing it again returns, so
+-- it toggles between two tabs. Rex's focus history knows the order.
+rex.action{
+  name = "tab_toggle",
+  title = "Tabs: Back to the Previous Tab",
+  run = function(ctx)
+    local window_id
+    for _, tab in ipairs(tabs()) do
+      if tab.blocks[ctx.block_id] then
+        window_id = tab.window_id
+      end
+    end
+    local back = rex.call("focus_history.reverse", { not_window_id = window_id })
+    if back and back.reversed then
+      rex.client.queue("session.select", {
+        session_id = back.session_id,
+        window_id = back.window_id,
+      })
+    end
+  end,
+}
+
 -- Show a session in the app that ran the action.
 local function show(session_id, window_id)
   rex.client.queue("session.select", { session_id = session_id, window_id = window_id })
@@ -536,7 +558,7 @@ rex.bind("cmd+l", "client.tab.next")
 rex.bind("ctrl+shift+h", "client.tab.previous")
 rex.bind("ctrl+shift+l", "client.tab.next")
 rex.bind("cmd+m", "pane.focus_next")
-rex.bind("shift+cmd+m", "client.navigate.back")
+rex.bind("shift+cmd+m", "tab_toggle")
 
 -- Text size is the app's terminal font size setting, so one press changes every
 -- tab. Rex's own zoom keys only change the current tab, so they move to Shift.
