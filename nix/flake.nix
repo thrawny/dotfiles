@@ -79,10 +79,6 @@
       url = "github:vercel-labs/agent-browser";
       flake = false;
     };
-    cursor-plugins = {
-      url = "github:cursor/plugins";
-      flake = false;
-    };
     mattpocock-skills = {
       url = "github:mattpocock/skills";
       flake = false;
@@ -127,7 +123,6 @@
       quotabar,
       hex,
       agent-browser,
-      cursor-plugins,
       mattpocock-skills,
       janestreet-skills,
       anthropic-skills,
@@ -157,7 +152,6 @@
         inherit
           agent-browser
           anthropic-skills
-          cursor-plugins
           herdr
           herdr-core-skills
           janestreet-skills

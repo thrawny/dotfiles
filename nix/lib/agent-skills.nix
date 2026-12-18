@@ -2,7 +2,6 @@
   agent-browser,
   anthropic-skills,
   containerAssets,
-  cursor-plugins,
   herdr,
   herdr-core-skills,
   janestreet-skills,
@@ -107,11 +106,6 @@ let
     codebase-design.source = mattpocock-skills + "/skills/engineering/codebase-design";
     improve-codebase-architecture.source =
       mattpocock-skills + "/skills/engineering/improve-codebase-architecture";
-    unslop = {
-      source = cursor-plugins + "/pstack/skills/unslop";
-      # Upstream disables automatic invocation; global instructions rely on the model invoking it.
-      patches = [ ../patches/skills/unslop-enable-model-invocation.patch ];
-    };
   };
 
   # A host gets these only by naming them in dotfiles.agentSkills.enabled.
