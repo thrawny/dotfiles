@@ -9,7 +9,8 @@
 
 local TERMINAL = "com.superlogical.terminal"
 local SHELL = TERMINAL .. ".shell"
--- Cmd+O visits blocked agents first, then finished ones not yet visited.
+-- Cmd+O visits agents with a blocked or finished state you have not looked at
+-- yet, blocked first, as the sidebar's blue dot does.
 local TIER = { blocked = 1, error = 2, done = 2 }
 local HOME = os.getenv("HOME") or ""
 -- The server starts without the login shell's PATH, which has moto and the
@@ -120,10 +121,10 @@ rex.action{
   end,
 }
 
--- Block id to the updated_at of the finished state it was visited in. Rex
+-- Block id to the updated_at of the blocked or finished state it was visited in. Rex
 -- does not expose its own viewed flag to Lua. The table lives in a state file
 -- so a config reload keeps it. A new turn changes updated_at, so the agent
--- counts again once it finishes that turn.
+-- counts again once it finishes or blocks again.
 local STATE_DIR = (os.getenv("XDG_STATE_HOME") or (HOME .. "/.local/state")) .. "/rex"
 local VISITS = STATE_DIR .. "/visits.json"
 rex.exec({ "mkdir", "-p", STATE_DIR })
@@ -153,7 +154,7 @@ local function save_visits()
 end
 
 local function mark_visited(agent)
-  if agent and TIER[agent.state] == 2 and visited[agent.block_id] ~= agent.updated_at then
+  if agent and TIER[agent.state] and visited[agent.block_id] ~= agent.updated_at then
     visited[agent.block_id] = agent.updated_at
     save_visits()
   end
@@ -220,7 +221,7 @@ end
 
 rex.action{
   name = "agent_attention",
-  title = "Agents: Cycle Blocked, Then Unvisited Done",
+  title = "Agents: Cycle Unvisited Blocked, Then Done",
   args = { peek = "boolean?" },
   run = function(ctx, args)
     local ranked = {}
