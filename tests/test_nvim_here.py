@@ -40,7 +40,13 @@ class World:
             "LOG": str(self.log),
             "PANES": "[]",
         }
-        for key in ("XDG_RUNTIME_DIR", "NVIM", "HERDR_TAB_ID", "HERDR_WORKSPACE_ID"):
+        for key in (
+            "XDG_RUNTIME_DIR",
+            "NVIM",
+            "HERDR_TAB_ID",
+            "HERDR_WORKSPACE_ID",
+            "REX_BLOCK",
+        ):
             self.env.pop(key, None)
 
     def panes(self, *panes: dict[str, str]) -> None:
