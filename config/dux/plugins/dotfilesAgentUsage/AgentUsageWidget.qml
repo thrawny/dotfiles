@@ -11,8 +11,6 @@ import qs.Modules.Plugins
 PluginComponent {
     id: root
 
-    // Codex is hidden for now; add "codex" to show it again.
-    readonly property var shown: ["claude"]
     property var providers: []
     property string generatedAt: ""
 
@@ -75,7 +73,7 @@ PluginComponent {
             try {
                 const snapshot = JSON.parse(stdout);
                 root.generatedAt = snapshot.generated_at || "";
-                root.providers = (snapshot.providers || []).filter(provider => root.shown.includes(provider.id));
+                root.providers = snapshot.providers || [];
             } catch (error) {
                 console.warn("dotfilesAgentUsage: bad snapshot JSON", error);
             }
