@@ -161,11 +161,10 @@ in
   # because this laptop joins untrusted networks.
   programs.steam = {
     enable = true;
-    # Hyprland leaves X11 windows unscaled, so Steam matches the built-in
-    # panel's 5/3 scale itself. It looks large on external monitors.
-    package = pkgs.steam.override {
-      extraEnv.STEAM_FORCE_DESKTOPUI_SCALING = "1.67";
-    };
+    # Hyprland leaves X11 windows unscaled, so Steam scales itself for the
+    # built-in panel. It ignores fractions here and no longer reads
+    # STEAM_FORCE_DESKTOPUI_SCALING.
+    package = pkgs.steam.override { extraEnv.GDK_SCALE = "2"; };
     extraCompatPackages = [ pkgs.proton-ge-bin ];
   };
 
