@@ -157,6 +157,13 @@ in
     zerotierone.enable = false;
   };
 
+  # The module also enables 32-bit graphics. Its firewall options stay off
+  # because this laptop joins untrusted networks.
+  programs.steam = {
+    enable = true;
+    extraCompatPackages = [ pkgs.proton-ge-bin ];
+  };
+
   users.users.${config.dotfiles.username} = {
     # Keep T3 available after logout; suspend still pauses the laptop.
     linger = true;
