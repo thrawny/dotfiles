@@ -127,11 +127,11 @@ in
       # that hypridle's hyprlock holds, and crash.
       loginctlLockIntegration = false;
       customPowerActionLock = "pidof hyprlock || hyprlock";
-      # Closer to the custom bar: its font, 24-hour clock, no motion or
-      # elevation.
-      fontFamily = "CaskaydiaMono Nerd Font";
+      # Inter for the interface, Caskaydia for monospace text. Closer to the
+      # custom bar: 24-hour clock, no motion or elevation.
+      fontFamily = "Inter Variable";
       monoFontFamily = "CaskaydiaMono Nerd Font";
-      fontWeight = 700;
+      fontWeight = 500;
       clockFormat = "24h";
       clockDateFormat = "yyyy-MM-dd";
       reduceMotion = true;
