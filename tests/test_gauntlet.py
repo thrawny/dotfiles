@@ -134,7 +134,7 @@ def test_retry_classification(diagnostic, expected):
 def _claude_json(result, model_used):
     # Shape of `claude -p --output-format json`. A forked /code-review reports
     # num_turns 0 even when it ran; only modelUsage shows a model was called.
-    usage = {"claude-opus-5-5": {"outputTokens": 10}} if model_used else {}
+    usage = {"claude-opus-5-6": {"outputTokens": 10}} if model_used else {}
     return json.dumps(
         {
             "type": "result",
@@ -170,7 +170,7 @@ def _claude_json(result, model_used):
                     "session_id": "3f2a9c4e-1b7d-4a29-9e0f-8c4291d6b7aa",
                     "duration_ms": 40123,
                     "errors": ["invalid model"],
-                    "modelUsage": {"claude-opus-5-5": {}},
+                    "modelUsage": {"claude-opus-5-6": {}},
                 }
             ),
             "terminal",
