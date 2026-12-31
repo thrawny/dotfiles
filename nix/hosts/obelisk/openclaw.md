@@ -197,6 +197,25 @@ on a copy of the new generation's config. The stopped-service backup of
 and configs, the pre-upgrade env file and drop-in, and the GC roots removed to
 make room are in `/srv/backups/openclaw/upgrade-20261211T132105Z/`.
 
+The December 31, 2026 upgrade from 2026.12.3 to 2026.12.20 migrated the shared
+database from schema 41 to 42 and the agent databases from 43 to 48. Doctor
+suggested the same config additions as on December 11; the Nix config runs
+without them. The stopped-service backup is on thrawny-z13 under
+`~/Backups/obelisk/openclaw-2026.12.20-upgrade-20261231T203631Z/`. Doctor's log
+and config, and the pre-upgrade env file and drop-in, are in
+`/srv/backups/openclaw/upgrade-20261231/`. The GC root
+`openclaw-20261231-rollback-system` keeps the matching generation.
+
+To rehearse a migration first, unpack a copy of the state on thrawny-z13 and run
+Doctor on it in `bwrap --unshare-all`. Keep the network off: a copy that refreshes
+an OAuth login can invalidate the live one. The gateway wrapper turns Nix mode on
+when `OPENCLAW_NIX_MODE` is unset, so set it to `0` for Doctor.
+
+`just nix::deploy obelisk` can exit with an error when the switch restarts
+tailscaled under its SSH connection. The switch continues in a systemd unit on
+Obelisk; read its result with
+`journalctl -u nixos-rebuild-switch-to-configuration` before retrying.
+
 The config has no `commands.ownerAllowFrom`. Approving a Telegram DM pairing
 code with `openclaw-admin pairing approve` saves the approval, then fails with
 `NixModeConfigMutationError` when it tries to record the first owner, and skips
