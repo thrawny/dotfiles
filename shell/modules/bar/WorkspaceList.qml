@@ -18,7 +18,7 @@ Flickable {
     readonly property color surface: workspaceColors.surface || Theme.surface
     readonly property color accent: workspaceColors.accent || Theme.accent
     readonly property color accentAlt: workspaceColors.accentAlt || Theme.accent
-    readonly property color onAccent: workspaceColors.onAccent || Theme.background
+    readonly property color accentForeground: workspaceColors.onAccent || Theme.background
     readonly property color urgentForeground: workspaceColors.urgentFg || Theme.foreground
     readonly property color urgentBackground: workspaceColors.urgentBg || Theme.warning
     contentWidth: row.width + 2 * (outerPadding + buttonMargin)
@@ -86,7 +86,7 @@ Flickable {
                     font: workspaceButton.font
                     verticalAlignment: Text.AlignVCenter
                     elide: Text.ElideRight
-                    color: workspaceButton.attention ? root.urgentForeground : workspaceButton.visibleWorkspace ? root.accentAlt : workspaceButton.selected ? root.onAccent : workspaceButton.hovered ? root.foreground : root.muted
+                    color: workspaceButton.attention ? root.urgentForeground : workspaceButton.visibleWorkspace ? root.accentAlt : workspaceButton.selected ? root.accentForeground : workspaceButton.hovered ? root.foreground : root.muted
                 }
                 background: Rectangle {
                     id: pill
