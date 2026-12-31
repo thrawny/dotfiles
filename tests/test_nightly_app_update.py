@@ -117,6 +117,15 @@ def test_auth_readiness_uses_effective_selection_and_hides_profile_identity():
     assert diagnostics.auth_summary(data)["expiry_warning"] is True
     profile["remainingMs"] = 0
     assert diagnostics.auth_summary(data)["selection_ready"] is False
+    del profile["remainingMs"]
+    assert diagnostics.auth_summary(data)["selection_ready"] is False
+    profile["status"] = "expired"
+    assert diagnostics.auth_summary(data)["selection_ready"] is False
+    profile["status"] = "ok"
+    assert diagnostics.auth_summary(data)["selection_ready"] is True
+    profile["expiresAt"] = 1
+    assert diagnostics.auth_summary(data)["selection_ready"] is False
+    del profile["expiresAt"]
     profile["remainingMs"] = 1000
     data["auth"]["runtimeAuthRoutes"][0].update(
         {"status": "unavailable", "runtimeStatus": "unavailable"}

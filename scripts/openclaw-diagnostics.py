@@ -58,6 +58,22 @@ raise SystemExit(subprocess.run(args, input=sys.stdin.read(), text=True).returnc
 """
 
 
+def profile_usable(profile):
+    """Whether a selected login works now, by its status and any reported expiry."""
+    if profile["status"] == "static":
+        return True
+    remaining = profile["remaining_ms"]
+    if remaining is None:
+        # OpenClaw 2026.12.20 reports no expiry for a login it can refresh.
+        # A failed refresh changes the status to "expired".
+        return profile["status"] == "ok" and profile["expires_at_ms"] is None
+    return (
+        profile["status"] in {"ok", "expiring"}
+        and isinstance(remaining, (int, float))
+        and remaining > 0
+    )
+
+
 def auth_summary(data):
     """Effective selection matters: an unselected healthy login proves nothing."""
     auth = data["auth"]
@@ -111,15 +127,7 @@ def auth_summary(data):
         )
         and all(
             provider["effective"]
-            and all(
-                profile["status"] in {"ok", "expiring", "static"}
-                and (
-                    profile["status"] == "static"
-                    or isinstance(profile["remaining_ms"], (int, float))
-                    and profile["remaining_ms"] > 0
-                )
-                for profile in provider["effective"]
-            )
+            and all(profile_usable(profile) for profile in provider["effective"])
             for provider in providers
         ),
     }
